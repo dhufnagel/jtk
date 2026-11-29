@@ -12,6 +12,7 @@ mod logging;
 mod modernization;
 mod naming;
 mod options;
+mod project;
 mod security;
 mod simplifications;
 mod suppression;
@@ -19,6 +20,7 @@ mod testing;
 mod tree;
 
 use std::path::Path;
+use std::sync::Arc;
 
 use crate::formatter::FormatError;
 
@@ -207,6 +209,7 @@ rules! {
     ExceptionNotThrown "B219" [] [],
     SerialVersionUid "B241" [] [],
     ThrowNull "B280" [] [],
+    UnusedMethod "B285" [] [],
     ThreadRun "K001" [] ["DontCallThreadRun"],
     ThreadNotStarted "K002" [] [],
     ThreadStop "K006" [] [],
@@ -346,6 +349,7 @@ pub struct Edit {
 
 pub use fix::{apply_fix, fix, fix_with};
 pub use options::RuleOptions;
+pub use project::ProjectIndex;
 
 /// The enabled rules: those matching a `select` prefix (the default rules if there are none, all rules for `ALL`) or
 /// an `extend` prefix and no `ignore` prefix, and whose suggestions the project's Java version supports (all if it is
@@ -429,6 +433,15 @@ pub struct Settings {
     pub selection: Selection,
     pub options: RuleOptions,
     pub fixes: FixPolicy,
+    /// The names used in the whole project, for the rules that need them; they are not checked without it.
+    pub project: Option<Arc<ProjectIndex>>,
+}
+
+impl Settings {
+    /// Whether a selected rule needs the names used in the whole project.
+    pub fn needs_project(&self) -> bool {
+        self.selection.includes(Rule::UnusedMethod)
+    }
 }
 
 impl From<Selection> for Settings {
@@ -458,7 +471,7 @@ fn lint_on_current_thread(
     let unit = jtk_parser::parser::parse_cached(text)
         .map_err(|error| FormatError::at_offset(text, error.offset, "syntax error"))?;
     let mut diagnostics = Vec::new();
-    let mut context = tree::Context::new(text, &settings.options, path);
+    let mut context = tree::Context::new(text, &settings.options, path, settings.project.as_deref());
     tree::check(&unit, &mut context, &settings.selection, &mut diagnostics);
     let suppressions = suppression::Suppressions::find(&unit, text, context.tokens());
     diagnostics.retain(|d| !suppressions.suppresses(d));

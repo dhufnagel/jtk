@@ -108,6 +108,14 @@ Checkstyle equivalents; on the Checkstyle test inputs, they report 99% of Checks
 `scripts/compare-with-pmd.sh` does the same with PMD 7, on the code of PMD's rule tests
 (`scripts/extract-pmd-test-code.py`).
 
+`B285` reports public, protected and package-private methods that are used nowhere in the project (IntelliJ's
+`unused`). It needs the names used in the whole project, so only `jtk`, `jtk lint` and `jtk check` report it, not the
+language server: they read the files given, all `.java` files below the directory of their `jtk.toml` (only the files
+given if there is none), and the templates and resources of the option `used-in`. Like `B027`, it matches by name
+only. Annotated methods and the entry points of Jakarta EE and Quarkus are not reported: CDI observers, JAX-RS
+providers, JPA converters, servlets, `@RegisterForReflection` and `@TemplateData` classes, implementations of
+`@Path` interfaces, and getters and setters of the types that JSON-B or Jackson bind in REST resources.
+
 `jtk`, `jtk lint` and `jtk check` take files and directories; in directories they check the `.java` files that no
 `.gitignore` file ignores. `jtk check` changes no files and so takes no fix options.
 
@@ -172,6 +180,7 @@ Rules with parameters, with their defaults:
 | `A015` | `ignore-numbers = [-1, 0, 1, 2]` |
 | `C004` | `method-maximum = 50`, `class-maximum = 1500`, `record-maximum = 150`, `file-maximum = 2000` |
 | `C022` | `report-level = 15` |
+| `B285` | `visibilities = ["public", "protected", "package-private"]`; `entry-point-annotations`, the annotations of a class or parameter that make methods entry points (by default those of Jakarta EE and Quarkus); `entry-point-patterns = []`, methods as `Class.method` with `*`, such as `"*Dto.get*"`; `used-in = ["**/src/main/resources/**", "**/src/main/webapp/**"]`, the templates and resources whose words count as uses of methods and, as `{item.price}`, of getters |
 | other `C` rules | `max`: C001 10, C003 3, C005 30, C006 150, C007 2000, C008 10, C009 20, C010 7, C011 8, C013 1, C014–C016 1, C021 4 |
 
 Violations are suppressed by `// jtk:ignore` or `// jtk:ignore[S001]` on their line, and by

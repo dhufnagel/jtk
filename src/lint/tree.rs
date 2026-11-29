@@ -6,7 +6,7 @@ use std::cell::OnceCell;
 use std::ops::Range;
 use std::path::Path;
 
-use crate::lint::{Diagnostic, Rule, RuleOptions, Selection};
+use crate::lint::{Diagnostic, ProjectIndex, Rule, RuleOptions, Selection};
 use jtk_parser::ast::{K, LitKind, Tag, Tree};
 use jtk_parser::lexer::{RawKind, lex};
 
@@ -18,12 +18,19 @@ pub(super) struct Context<'t> {
     pub options: &'t RuleOptions,
     /// The path of the checked file, if known.
     pub path: Option<&'t Path>,
+    /// The names used in the whole project, if known.
+    pub project: Option<&'t ProjectIndex>,
     tokens: OnceCell<Tokens>,
 }
 
 impl<'t> Context<'t> {
-    pub fn new(text: &'t str, options: &'t RuleOptions, path: Option<&'t Path>) -> Context<'t> {
-        Context { text, ancestors: Vec::new(), options, path, tokens: OnceCell::new() }
+    pub fn new(
+        text: &'t str,
+        options: &'t RuleOptions,
+        path: Option<&'t Path>,
+        project: Option<&'t ProjectIndex>,
+    ) -> Context<'t> {
+        Context { text, ancestors: Vec::new(), options, path, project, tokens: OnceCell::new() }
     }
 
     pub fn parent(&self) -> Option<&'t Tree> {

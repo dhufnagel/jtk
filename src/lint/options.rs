@@ -51,6 +51,8 @@ pub struct RuleOptions {
     pub throws_count: Max,
     #[serde(rename = "C022")]
     pub cognitive_complexity: CognitiveComplexity,
+    #[serde(rename = "B285")]
+    pub unused_method: UnusedMethod,
 }
 
 impl Default for RuleOptions {
@@ -79,6 +81,7 @@ impl Default for RuleOptions {
             nested_try_depth: Max { max: 1 },
             throws_count: Max { max: 4 },
             cognitive_complexity: CognitiveComplexity::default(),
+            unused_method: UnusedMethod::default(),
         }
     }
 }
@@ -179,6 +182,66 @@ impl Default for CognitiveComplexity {
     fn default() -> Self {
         CognitiveComplexity { report_level: 15 }
     }
+}
+
+/// Which methods B285 reports, and where else than in Java code the project uses methods.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct UnusedMethod {
+    /// The visibilities of the methods reported.
+    pub visibilities: Vec<Visibility>,
+    /// Annotations (by simple name) that make the methods of the annotated class, or a method with an annotated
+    /// parameter, entry points that frameworks call.
+    pub entry_point_annotations: Vec<String>,
+    /// Methods that are entry points, as `Class.method` with `*` for any characters, such as `*Dto.get*`.
+    pub entry_point_patterns: Vec<String>,
+    /// The files besides Java files, as globs relative to the directory of `jtk.toml`, whose words count as uses of
+    /// methods of that name and, as in templates, of getters of that property.
+    pub used_in: Vec<String>,
+}
+
+impl Default for UnusedMethod {
+    /// The entry points of Jakarta EE and Quarkus that are not annotated methods, and the directories of their
+    /// templates and resources.
+    fn default() -> Self {
+        UnusedMethod {
+            visibilities: vec![Visibility::Public, Visibility::Protected, Visibility::PackagePrivate],
+            entry_point_annotations: strings(&[
+                // CDI: observer and disposer methods.
+                "Observes",
+                "ObservesAsync",
+                "Disposes",
+                // JAX-RS providers: exception mappers, filters, interceptors, message body readers and writers.
+                "Provider",
+                // JPA attribute converters, servlets, filters and listeners, interceptors, decorators, message-driven
+                // beans, JSF converters and validators, WebSocket endpoints.
+                "Converter",
+                "WebServlet",
+                "WebFilter",
+                "WebListener",
+                "Interceptor",
+                "Decorator",
+                "MessageDriven",
+                "FacesConverter",
+                "FacesValidator",
+                "ServerEndpoint",
+                // Quarkus: classes used by reflection, Qute template data, configuration mappings.
+                "RegisterForReflection",
+                "TemplateData",
+                "ConfigMapping",
+            ]),
+            entry_point_patterns: Vec::new(),
+            used_in: strings(&["**/src/main/resources/**", "**/src/main/webapp/**"]),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Visibility {
+    Public,
+    Protected,
+    PackagePrivate,
 }
 
 fn strings(values: &[&str]) -> Vec<String> {

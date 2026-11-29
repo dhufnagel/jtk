@@ -97,6 +97,11 @@ impl Config {
         Ok(Config { dir: dir.unwrap_or_default(), file, exclude, per_file_ignores })
     }
 
+    /// The directory of the configuration file; `None` for the defaults, which apply where there is none.
+    pub fn dir(&self) -> Option<&Path> {
+        (!self.dir.as_os_str().is_empty()).then_some(&self.dir)
+    }
+
     /// Whether a file found in a directory given on the command line is excluded.
     pub fn is_excluded(&self, file: &Path) -> bool {
         matches(&self.exclude, &self.relative(file))
@@ -128,7 +133,7 @@ impl Config {
             Some(version) => selection.with_java_version(version),
             None => selection,
         };
-        Ok(Settings { selection, options: lint.options.clone(), fixes: fix_policy(lint)? })
+        Ok(Settings { selection, options: lint.options.clone(), fixes: fix_policy(lint)?, project: None })
     }
 
     fn relative(&self, file: &Path) -> PathBuf {
@@ -142,7 +147,7 @@ fn fix_policy(lint: &LintSection) -> Result<FixPolicy, String> {
 }
 
 /// Patterns as in `.gitignore` files: `*` does not match `/`, and `**` matches any directories.
-fn glob_set(patterns: &[String]) -> Result<GlobSet, String> {
+pub(crate) fn glob_set(patterns: &[String]) -> Result<GlobSet, String> {
     let mut builder = GlobSetBuilder::new();
     for pattern in patterns {
         let pattern = pattern.trim_end_matches('/');

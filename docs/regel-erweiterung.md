@@ -32,15 +32,17 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 
 ## 2. Ergebnis
 
-**837 neue, distinkte Regeln**, davon 329 auf Stufe 1, 283 auf Stufe 2 und 225 auf Stufe 2*; 287 mit sicherem Fix, 166 mit unsicherem Fix; 69 Kandidaten für das Standard-Regelset (★). Dazu kommen 416 Regeln der Tools, die bestehende jtk-Regeln schon abdecken (Abschnitt 4), und 861 ungeeignete (Abschnitt 6). Abschnitt 5 ordnet alle Eclipse-Clean-Ups und Save-Actions zu.
+**838 neue, distinkte Regeln**, davon 329 auf Stufe 1, 283 auf Stufe 2, 225 auf Stufe 2* und 1 auf Stufe 3; 287 mit sicherem Fix, 166 mit unsicherem Fix; 69 Kandidaten für das Standard-Regelset (★). Dazu kommen 416 Regeln der Tools, die bestehende jtk-Regeln schon abdecken (Abschnitt 4), und 860 ungeeignete (Abschnitt 6). Abschnitt 5 ordnet alle Eclipse-Clean-Ups und Save-Actions zu.
 
 **Stand 25.11.2026:** 66 der 69 ★-Regeln sind umgesetzt und im Standard-Set (`src/lint/`, neue Gruppen T, L, K, V). Nicht umgesetzt sind S023 und P016, die nach der Stichprobe nur kosmetisch sind, und M041, das ab Java 18 (UTF-8 als Standard-Charset, JEP 400) kaum noch zutrifft. Wo eine Regel ohne Typen enger ist als im Original, beschreibt das ihr Modulkommentar. Auf digitale-praxis und miya-documentation melden die neuen Regeln 6 Verstöße (S137 3×, M043 2×, S113 1×), alle echt; die Fixes sind zusammen mit der Formatierung idempotent.
 
 **Nachtrag 25.11.2026:** Nach einem Abgleich mit SonarQube (miya-documentation, Backend) sind zusätzlich A020, A101, B148, B174, L008, S030 und S155 umgesetzt und im Standard-Set (✅ umgesetzt in der Tabelle). Abweichend vom Katalog: B148 hat einen sicheren Fix (`now(ZoneId.systemDefault())` ist gleichwertig), A101 einen unsicheren (Löschen des Kommentars), S155 meldet nur `toList()`/`toUnmodifiableList()`, weil `Stream` kein `toSet()` hat. Von 129 offenen Sonar-Issues findet jtk damit 57; der Rest ist Field Injection (62, bewusst nicht umgesetzt), verworfene Regeln (A016, C018), Daten- und Taint-Analyse oder Regex-Komplexität.
 
+**Nachtrag 29.11.2026:** B285 (unbenutzte public-, protected- und package-private-Methode, IntelliJ `unused`) ist umgesetzt, nicht im Standard-Set. Die Regel braucht als erste die Namen des ganzen Projekts (Stufe 3): Die CLI liest dafür alle Java-Dateien unter dem Verzeichnis der `jtk.toml` und die Templates und Ressourcen der Option `used-in`. Einstiegspunkte von Jakarta EE und Quarkus (`@Observes`, `@Provider`, `@RegisterForReflection`, JSON-Binding von REST-DTOs, Implementierungen von `@Path`-Interfaces, …) sind ausgenommen, siehe `src/lint/bugs/unused_method.rs`. Auf dem Backend von digitale-praxis meldet sie mit konfiguriertem Template-Verzeichnis 81 Methoden; eine Einzelprüfung der ersten Fassung (145 Treffer) ergab 61 Fehlalarme (Qute-Templates, CDI-Observer, JSON-B), die die Ausnahmen jetzt alle abfangen.
+
 | Kategorie | Neue Regeln | Codes | ★ |
 |---|---:|---|---:|
-| B Fehlerquellen | 250 | B035–B284 | 19 |
+| B Fehlerquellen | 251 | B035–B285 | 19 |
 | E Exceptions und Ressourcen (neu) | 15 | E001–E015 | 0 |
 | S Vereinfachungen | 165 | S023–S187 | 12 |
 | M Modernisierung | 45 | M017–M061 | 2 |
@@ -55,11 +57,11 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 | L Logging (neu) | 11 | L001–L011 | 4 |
 | K Nebenläufigkeit (neu) | 64 | K001–K064 | 13 |
 | V Sicherheit (neu) | 14 | V001–V014 | 2 |
-| **Summe** | **837** | | **69** |
+| **Summe** | **838** | | **69** |
 
-Regeln je Quelle (eine Regel zählt bei jedem Tool, aus dem sie stammt): IntelliJ IDEA Community 490, Error Prone 323, PMD 7 144, Apache NetBeans java.hints 92, Picnic Error Prone Support 79, Palantir baseline-error-prone 52, Modernizer Maven Plugin 19, forbidden-apis 4, javac `-Xlint` 20, Eclipse JDT Compiler 21, Eclipse JDT Clean-Ups 11.
+Regeln je Quelle (eine Regel zählt bei jedem Tool, aus dem sie stammt): IntelliJ IDEA Community 491, Error Prone 323, PMD 7 144, Apache NetBeans java.hints 92, Picnic Error Prone Support 79, Palantir baseline-error-prone 52, Modernizer Maven Plugin 19, forbidden-apis 4, javac `-Xlint` 20, Eclipse JDT Compiler 21, Eclipse JDT Clean-Ups 11.
 
-Legende: **Stufe** 1 = rein syntaktisch, 2 = Symboltabelle der Datei bzw. Import-Auflösung, 2* = nur für Ausdrücke mit lokal bekanntem Typ (Literal, `new X()`, lokal deklarierte Variable, Feld, Parameter), also mit geringerer Trefferquote als im Original, aber ohne Fehlalarme. **Fix** ✅ sicher, ⚠️ unsicher (nur mit `--unsafe-fixes`), – keiner. **★** Kandidat für das Standard-Regelset. **Herkunft** nennt alle Tools und Regelnamen, aus denen die Regel zusammengeführt ist.
+Legende: **Stufe** 1 = rein syntaktisch, 2 = Symboltabelle der Datei bzw. Import-Auflösung, 3 = Namen aller Dateien des Projekts (nur `jtk lint`, `jtk check` und `jtk`, nicht der Language Server), 2* = nur für Ausdrücke mit lokal bekanntem Typ (Literal, `new X()`, lokal deklarierte Variable, Feld, Parameter), also mit geringerer Trefferquote als im Original, aber ohne Fehlalarme. **Fix** ✅ sicher, ⚠️ unsicher (nur mit `--unsafe-fixes`), – keiner. **★** Kandidat für das Standard-Regelset. **Herkunft** nennt alle Tools und Regelnamen, aus denen die Regel zusammengeführt ist.
 
 Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T** Tests (JUnit 4/5, TestNG, AssertJ, Hamcrest, Mockito), **L** Logging (SLF4J, Log4j 2, java.util.logging), **K** Nebenläufigkeit, **V** Sicherheit.
 
@@ -319,6 +321,7 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | B282 | AutoCloseable/Ressourcen-Stream nicht in try-with-resources | 2* | ⚠️ | intellij:AutoCloseableResource, errorprone:StreamResourceLeak | `Files.lines(p).count()` → `try (Stream<String> s = Files.lines(p))` |  |
 | B283 | try-with-resources schließt System.out/err | 2 | – | errorprone:ClosingStandardOutputStreams | `try (PrintStream p = System.out) {}` |  |
 | B284 | Bitmaske mit > 0 statt != 0 geprüft | 1 | ⚠️ | eclipse-cleanup:CHECK_SIGN_OF_BITWISE_OPERATION | `(flags & MASK) > 0` → `(flags & MASK) != 0` | falsch, wenn die Maske das Vorzeichenbit enthält |
+| B285 | Unbenutzte public-, protected- oder package-private-Methode ✅ umgesetzt | 3 | – | intellij:unused | `public void helper() {}` — nirgends im Projekt aufgerufen | Ergänzt B027; nur Namensabgleich, Einstiegspunkte von Frameworks ausgenommen |
 
 ### E: Exceptions und Ressourcen (neu)
 
@@ -1261,7 +1264,7 @@ Alle Einträge aus `CleanUpConstants` (eclipse.jdt.ui, `master`), gruppiert wie 
 | TYP | braucht Typen beliebiger Ausdrücke, Overload-Auflösung oder die Klassenhierarchie außerhalb der Datei | 203 |
 | FLUSS | braucht Datenfluss-, Nullness- oder interprozedurale Analyse | 47 |
 | LIB | betrifft eine Bibliothek außerhalb von JDK, JUnit, TestNG, AssertJ, Hamcrest, Mockito, SLF4J, Log4j 2, JUL und Guava | 260 |
-| IDE | Editor-Funktion, Refactoring ohne Befund oder Projekt-, Build-, Modul- und Classfile-Ebene | 140 |
+| IDE | Editor-Funktion, Refactoring ohne Befund oder Projekt-, Build-, Modul- und Classfile-Ebene | 139 |
 | GESCHMACK | Gegenregel oder Stilmeinung, die mit dem Palantir-Stil oder bestehenden jtk-Regeln kollidiert | 117 |
 | ALT | für Java 17+ gegenstandslos (JUnit 3, alte APIs) oder ein Fehler, den javac ohnehin meldet | 49 |
 | FMT | Layout oder Imports, die der Formatter übernimmt | 15 |
@@ -1302,9 +1305,9 @@ Alle Einträge aus `CleanUpConstants` (eclipse.jdt.ui, `master`), gruppiert wie 
 
 </details>
 
-<details><summary>IDE (140)</summary>
+<details><summary>IDE (139)</summary>
 
-- **IntelliJ IDEA Community:** AssertionCanBeIf, BooleanMethodIsAlwaysInverted, ClassIndependentOfModule, ClassOnlyUsedInOneModule, ClassOnlyUsedInOnePackage, ClassOverriddenAtRuntime, ClassUnconnectedToPackage, ClassWithTooManyDependencies, ClassWithTooManyDependents, ClassWithTooManyTransitiveDependencies, ClassWithTooManyTransitiveDependents, ConstantExpression, CyclicClassDependency, CyclicPackageDependency, Dependency, DeprecatedClassUsageInspection, DisjointPackage, ExceptionPackage, ExtractMethodRecommender, FieldCanBeMovedToSubclass, FrequentlyUsedInheritorInspection, HTML, IllegalDependencyOnInternalPackage, InconsistentLanguageLevel, InterfaceNeverImplemented, Java9ModuleExportsPackageToItself, Java9RedundantRequiresStatement, Java9ReflectionClassVisibility, Java9UndeclaredServiceUsage, JavaEmptyModuleInfoFile, JavaModuleDefinition, JavaModuleNaming, JavaRequiresAutoModule, LambdaBodyCanBeCodeBlock, LambdaCanBeReplacedWithAnonymous, LambdaParameterTypeCanBeSpecified, Local_CustomHtmlAttributes, Local_CustomHtmlTags, Local_NotRequiredHtmlAttributes, MethodRefCanBeReplacedWithLambda, MigrateAssertToMatcherAssert, MigrateFromJavaLangIo, MissingFinalNewline, MissingPackageInfo, MisspelledHeader, ModuleWithTooFewClasses, ModuleWithTooManyClasses, MultiCatchCanBeSplit, OptionalToIf, PackageDotHtmlMayBePackageInfo, PackageInMultipleModules, PackageWithTooFewClasses, PackageWithTooManyClasses, PatternVariablesCanBeReplacedWithCast, ReassignedVariable, RecordCanBeClass, RemoveLiteralUnderscores, SerializableCanHaveDefaultSerialUID, Since15, StaticFieldCanBeMovedToUse, StaticImportCanBeUsed, StaticMethodOnlyUsedInOneClass, StreamToLoop, SuspiciousPackagePrivateAccess, SwitchLabeledRuleCanBeCodeBlock, TestFailedLine, TestInProductSource, TextBlockBackwardMigration, TryStatementWithMultipleResources, UnnecessaryModuleDependencyInspection, UnusedLibrary, WeakerAccess, unused
+- **IntelliJ IDEA Community:** AssertionCanBeIf, BooleanMethodIsAlwaysInverted, ClassIndependentOfModule, ClassOnlyUsedInOneModule, ClassOnlyUsedInOnePackage, ClassOverriddenAtRuntime, ClassUnconnectedToPackage, ClassWithTooManyDependencies, ClassWithTooManyDependents, ClassWithTooManyTransitiveDependencies, ClassWithTooManyTransitiveDependents, ConstantExpression, CyclicClassDependency, CyclicPackageDependency, Dependency, DeprecatedClassUsageInspection, DisjointPackage, ExceptionPackage, ExtractMethodRecommender, FieldCanBeMovedToSubclass, FrequentlyUsedInheritorInspection, HTML, IllegalDependencyOnInternalPackage, InconsistentLanguageLevel, InterfaceNeverImplemented, Java9ModuleExportsPackageToItself, Java9RedundantRequiresStatement, Java9ReflectionClassVisibility, Java9UndeclaredServiceUsage, JavaEmptyModuleInfoFile, JavaModuleDefinition, JavaModuleNaming, JavaRequiresAutoModule, LambdaBodyCanBeCodeBlock, LambdaCanBeReplacedWithAnonymous, LambdaParameterTypeCanBeSpecified, Local_CustomHtmlAttributes, Local_CustomHtmlTags, Local_NotRequiredHtmlAttributes, MethodRefCanBeReplacedWithLambda, MigrateAssertToMatcherAssert, MigrateFromJavaLangIo, MissingFinalNewline, MissingPackageInfo, MisspelledHeader, ModuleWithTooFewClasses, ModuleWithTooManyClasses, MultiCatchCanBeSplit, OptionalToIf, PackageDotHtmlMayBePackageInfo, PackageInMultipleModules, PackageWithTooFewClasses, PackageWithTooManyClasses, PatternVariablesCanBeReplacedWithCast, ReassignedVariable, RecordCanBeClass, RemoveLiteralUnderscores, SerializableCanHaveDefaultSerialUID, Since15, StaticFieldCanBeMovedToUse, StaticImportCanBeUsed, StaticMethodOnlyUsedInOneClass, StreamToLoop, SuspiciousPackagePrivateAccess, SwitchLabeledRuleCanBeCodeBlock, TestFailedLine, TestInProductSource, TextBlockBackwardMigration, TryStatementWithMultipleResources, UnnecessaryModuleDependencyInspection, UnusedLibrary, WeakerAccess
 - **Error Prone:** BootclasspathShadowing, ClasspathShadowing, Java8ApiChecker
 - **Apache NetBeans java.hints:** ? (?), ? (General), ? (general), Convert Lambda Parameter Type to 'var' Type (suggestions), Convert integer constant to different base (suggestions), Create Subclass (suggestions), DN_AnnoProcessor_ObsoleteSupportedSource (rules15), DN_CanUseVT (suggestions), DN_CheckRegex (general), DN_ConvertTextBlockToString (rules15), DN_FlipOperands (suggestions), DN_ForLoopToFunctionalHint (general), DN_ImplementMethods (suggestions), DN_InvertIf (suggestions), DN_ToOrIf (suggestions), DN_addExplicitLambdaParameters (suggestions), DN_expression2Return (suggestions), DN_lambda2Class (suggestions), DN_memberReference2Lambda (suggestions), DN_org.netbeans.modules.java.hints.suggestions.Move.moveInitialization (suggestions), DN_org.netbeans.modules.java.hints.suggestions.Tiny.extractIf (suggestions), DN_splitIfCondition (suggestions), Expand Enhanced For Loop (suggestions), Fill Missing Cases to Switch (suggestions), Flip .equals (suggestions), Inline Redundant Variable (suggestions), Replace chain of ifs with switch (suggestions), Split Declaration (suggestions), Static imports (rules15)
 - **javac `-Xlint`:** classfile, exports, incubating, missing-explicit-ctor, module, opens, output-file-clash, path, preview, requires-automatic, requires-transitive-automatic, restricted

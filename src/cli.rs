@@ -8,8 +8,10 @@
 //! Differences: only the Palantir style is supported (`--palantir` is accepted and implied, `--aosp` is rejected),
 //! and diagnostics come from this port's parser rather than javac.
 
+use std::collections::HashSet;
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use crate::config::{Configs, LintArguments, java_files};
@@ -17,7 +19,7 @@ use crate::formatter::{
     FormatError, FormatOptions, fix_imports, format_and_lint, format_file, format_replacements_with_reflow,
     spawn_with_large_stack,
 };
-use crate::lint::{self, Diagnostic, Selection, Settings};
+use crate::lint::{self, Diagnostic, ProjectIndex, Selection, Settings};
 use crate::newlines;
 use crate::output::Replacement;
 
@@ -677,7 +679,66 @@ fn lint_jobs(o: &LintOptions, err: &mut dyn Write) -> Result<(Vec<LintJob>, bool
         let format = config.format_options(FormatOptions::default());
         jobs.push(LintJob { file: file.to_string(), text, settings, format });
     }
+    if jobs.iter().any(|job| job.settings.needs_project()) {
+        let project = Arc::new(project_index(&jobs, &mut configs)?);
+        for job in &mut jobs {
+            job.settings.project = Some(project.clone());
+        }
+    }
     Ok((jobs, all_ok))
+}
+
+/// The names used in the project of the files to lint: in these files, in all Java files below the directories of
+/// their configurations, except those ignored or excluded, and in the files of B285's option `used-in` there.
+/// Files that cannot be read are left out.
+///
+/// Built from the texts before fixing: names that a fix of another rule removes still count as used in this run.
+fn project_index(jobs: &[LintJob], configs: &mut Configs) -> Result<ProjectIndex, String> {
+    let mut roots = Vec::new();
+    let mut resources = Vec::new();
+    for job in jobs {
+        if let Some(dir) = configs.for_file(Path::new(&job.file))?.dir() {
+            let dir_name = dir.to_string_lossy().into_owned();
+            if !roots.contains(&dir_name) {
+                roots.push(dir_name);
+                resources.extend(resource_files(dir, &job.settings.options.unused_method.used_in)?);
+            }
+        }
+    }
+    let mut seen: HashSet<PathBuf> = jobs.iter().filter_map(|job| std::path::absolute(&job.file).ok()).collect();
+    let others: Vec<String> = java_files(&roots, configs)?
+        .into_iter()
+        .filter(|file| std::path::absolute(file).is_ok_and(|path| seen.insert(path)))
+        .collect();
+    let mut indexes = map_parallel(jobs, |job| ProjectIndex::of_file(&job.text));
+    indexes.extend(map_parallel(&others, |file| {
+        std::fs::read_to_string(file).map(|text| ProjectIndex::of_file(&text)).unwrap_or_default()
+    }));
+    resources.sort();
+    resources.dedup();
+    indexes.extend(map_parallel(&resources, |file| {
+        std::fs::read_to_string(file).map(|text| ProjectIndex::of_resource(&text)).unwrap_or_default()
+    }));
+    Ok(ProjectIndex::merge(indexes))
+}
+
+/// The files besides Java files below the directory that match the globs relative to it, except those ignored by
+/// `.gitignore` files and those larger than 1 MB, which are rarely templates.
+fn resource_files(dir: &Path, globs: &[String]) -> Result<Vec<PathBuf>, String> {
+    const MAX_SIZE: u64 = 1 << 20;
+    let globs = crate::config::glob_set(globs)?;
+    let mut files = Vec::new();
+    for entry in ignore::WalkBuilder::new(dir).build() {
+        let entry = entry.map_err(|e| e.to_string())?;
+        let path = entry.path();
+        let is_file = entry.file_type().is_some_and(|t| t.is_file());
+        let is_small = entry.metadata().is_ok_and(|m| m.len() <= MAX_SIZE);
+        let relative = path.strip_prefix(dir).unwrap_or(path);
+        if is_file && is_small && path.extension().is_none_or(|e| e != "java") && globs.is_match(relative) {
+            files.push(path.to_path_buf());
+        }
+    }
+    Ok(files)
 }
 
 /// Parses the options and prepares the files of `jtk lint` or `jtk check`, or prints the usage or configuration

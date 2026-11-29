@@ -167,15 +167,15 @@ fn member_removal(member: &Tree, context: &Context) -> Edit {
 }
 
 /// The names used in the file, by name only: a use of any field or method with the name counts.
-struct UsedNames<'a> {
+pub(in crate::lint) struct UsedNames<'a> {
     variables: HashSet<&'a str>,
-    methods: HashSet<&'a str>,
+    pub methods: HashSet<&'a str>,
     /// The names of methods declared more than once.
     overloaded: HashSet<&'a str>,
 }
 
 impl<'a> UsedNames<'a> {
-    fn find(unit: &'a Tree, text: &'a str) -> UsedNames<'a> {
+    pub fn find(unit: &'a Tree, text: &'a str) -> UsedNames<'a> {
         let mut names = UsedNames { variables: HashSet::new(), methods: HashSet::new(), overloaded: HashSet::new() };
         let mut declared = HashSet::new();
         names.visit_children(unit, None, false, text, &mut declared);

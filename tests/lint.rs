@@ -822,3 +822,9 @@ interface I { int lower = 1; }
         ]
     );
 }
+
+#[test]
+fn unused_methods_need_the_project() {
+    // Without the names used in the project, as in the language server, nothing is reported.
+    assert_eq!(violations("B285", "class A { public void f() {} }\n"), Vec::<String>::new());
+}

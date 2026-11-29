@@ -149,3 +149,168 @@ fn reports_as_json() {
     });
     assert_eq!((code, report), (1, expected));
 }
+
+const SERVICE: &str = "public class Service {
+    public void used() {}
+    public void unused() {}
+    protected void unusedProtected() {}
+    void unusedPackagePrivate() {}
+    private void unusedPrivate() {}
+    void calledByName() {}
+    void referenced() {}
+    @Override public String toString() { return \"\"; }
+    public static void main(String[] args) {}
+    @Deprecated void annotated() {}
+    Service() {}
+    Runnable r = new Runnable() { public void tick() {} };
+    interface Api { void unusedInInterface(); }
+}
+";
+
+const CLIENT: &str = "class Client {
+    void f(Service s) {
+        s.used();
+        Runnable r = s::referenced;
+    }
+    String name = \"calledByName\";
+}
+";
+
+#[test]
+fn unused_methods_are_found_in_the_whole_project() {
+    let files = [
+        ("jtk.toml", "[lint]\nselect = [\"B285\"]\n"),
+        ("src/main/java/Service.java", SERVICE),
+        ("src/test/java/Client.java", CLIENT),
+    ];
+    let d = Dir::new("unused-methods", &files);
+    let expected = "src/main/java/Service.java:3:17: B285 Unused public method 'unused'
+src/main/java/Service.java:4:20: B285 Unused protected method 'unusedProtected'
+src/main/java/Service.java:5:10: B285 Unused package-private method 'unusedPackagePrivate'
+src/main/java/Service.java:14:26: B285 Unused public method 'unusedInInterface'
+";
+    // Uses in files that are not checked count too.
+    let (code, out, _) = jtk(&d, &["lint", &d.path("src/main/java/Service.java")]);
+    assert_eq!((code, out.as_str()), (1, expected));
+    let in_client = "src/test/java/Client.java:2:10: B285 Unused package-private method 'f'\n";
+    assert_eq!(jtk(&d, &["lint", &d.path("")]).1, format!("{expected}{in_client}"));
+}
+
+#[test]
+fn without_a_configuration_only_the_checked_files_are_the_project() {
+    let d = Dir::new("unused-methods-no-config", &[("Service.java", SERVICE), ("Client.java", CLIENT)]);
+    let (_, out, _) = jtk(&d, &["lint", "--select", "B285", &d.path("Service.java")]);
+    assert!(out.contains("Unused public method 'used'"), "{out}");
+    let (_, out, _) = jtk(&d, &["lint", "--select", "B285", &d.path("")]);
+    assert!(!out.contains("'used'"), "{out}");
+}
+
+#[test]
+fn entry_points_of_jakarta_ee_and_quarkus_are_used() {
+    let resource = "@Path(\"/items\")
+public class ItemResource {
+    @GET public List<ItemDto> list() { return List.of(); }
+    @POST public void create(@Valid CreateItem body, @PathParam(\"id\") Query query) {}
+    @UserMessage(\"\"\"
+        {item.getPrompt()}
+        \"\"\")
+    String ask(Item item);
+}
+";
+    let items = "class ItemDto { public String getName() { return \"\"; } public void unusedOnDto() {} }
+class CreateItem { public void setName(String name) {} }
+class Query { public void setId(String id) {} }
+class Metadata { public void setHidden(boolean hidden) {} public void unusedOnMetadata() {} }
+class Item {
+    public String getPrompt() { return \"\"; }
+    public BigDecimal getPrice() { return null; }
+    public boolean isZero() { return false; }
+    public void setPrice(BigDecimal price) {}
+}
+class Events {
+    void onStart(@Observes StartupEvent event) {}
+    void notAnObserver(@NotNull String s) {}
+}
+@Provider
+class NotFoundMapper implements ExceptionMapper<NotFoundException> {
+    public Response toResponse(NotFoundException e) { return null; }
+    public void helper() {}
+}
+class Validator implements ConstraintValidator<Valid, String> {
+    public boolean isValid(String value, ConstraintValidatorContext context) { return true; }
+}
+class NoSupertype { public boolean isValid(String value) { return true; } }
+@SuppressWarnings(\"unused\")
+class Kept { public void unused() {} }
+class Patterns { public void keptByPattern() {} void packagePrivate() {} }
+class Reader { Metadata read(Jsonb jsonb, String s) { return jsonb.fromJson(s, Metadata.class); } }
+";
+    let template = "<p>{item.price}</p>{#if item.isZero}0{/if}";
+    let config = "[lint]\nselect = [\"B285\"]\n\n[lint.options.B285]\nentry-point-patterns = [\"Patterns.kept*\"]\n";
+    let files = [
+        ("jtk.toml", config),
+        ("src/main/java/ItemResource.java", resource),
+        ("src/main/java/Items.java", items),
+        ("src/main/resources/templates/item.html", template),
+    ];
+    let d = Dir::new("entry-points", &files);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("src/main/java")]);
+    assert_eq!(
+        out,
+        "src/main/java/Items.java:1:68: B285 Unused public method 'unusedOnDto'
+src/main/java/Items.java:3:27: B285 Unused public method 'setId'
+src/main/java/Items.java:4:71: B285 Unused public method 'unusedOnMetadata'
+src/main/java/Items.java:9:17: B285 Unused public method 'setPrice'
+src/main/java/Items.java:13:10: B285 Unused package-private method 'notAnObserver'
+src/main/java/Items.java:23:36: B285 Unused public method 'isValid'
+src/main/java/Items.java:26:54: B285 Unused package-private method 'packagePrivate'
+src/main/java/Items.java:27:25: B285 Unused package-private method 'read'
+"
+    );
+
+    // Only the visibilities asked for.
+    let config = format!("{config}visibilities = [\"public\"]\n");
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("src/main/java")]);
+    assert!(!out.contains("package-private"), "{out}");
+}
+
+#[test]
+fn jax_rs_resources_need_only_path() {
+    // Quarkus finds resources by `@Path` alone; their methods are entry points by their own annotations.
+    let resource = "@Path(\"/items\")
+public class ItemResource {
+    @GET public List<String> list() { return format(List.of()); }
+    @Path(\"{id}\") public ItemSubResource item() { return new ItemSubResource(); }
+    List<String> format(List<String> items) { return items; }
+    public void helper() {}
+}
+";
+    // An interface as the OpenAPI generator writes it, implemented without `@Override`.
+    let api = "@Path(\"/orders\")
+public interface OrderApi {
+    @GET List<Order> listOrders(@QueryParam(\"q\") String q);
+}
+";
+    let implementation = "public class OrderResource implements OrderApi {
+    public List<Order> listOrders(String q) { return List.of(); }
+    public void deleteAll() {}
+}
+class Standalone { public List<Order> listOrders(String q) { return List.of(); } }
+";
+    let files = [
+        ("jtk.toml", "[lint]\nselect = [\"B285\"]\n"),
+        ("src/main/java/ItemResource.java", resource),
+        ("src/main/java/OrderApi.java", api),
+        ("src/main/java/OrderResource.java", implementation),
+    ];
+    let d = Dir::new("jax-rs", &files);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("src/main/java")]);
+    assert_eq!(
+        out,
+        "src/main/java/ItemResource.java:6:17: B285 Unused public method 'helper'
+src/main/java/OrderResource.java:3:17: B285 Unused public method 'deleteAll'
+src/main/java/OrderResource.java:5:39: B285 Unused public method 'listOrders'
+"
+    );
+}

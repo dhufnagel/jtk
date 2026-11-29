@@ -28,6 +28,7 @@ mod pattern_variable_assignment;
 mod shared_b;
 pub(super) mod string_literal_equality;
 pub(super) mod unused_local_variable;
+mod unused_method;
 mod unused_private_member;
 
 mod print_stack_trace;
@@ -65,6 +66,7 @@ mod return_null_collection;
 use super::Rule;
 
 use jtk_parser::ast::Tag;
+pub(super) use unused_private_member::UsedNames;
 
 /// The checks on the AST, with the kinds of trees each checks.
 pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
@@ -119,6 +121,7 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::ExceptionNotThrown, &[Tag::ExprStmt], exception_not_thrown::check),
     (Rule::SerialVersionUid, &[Tag::Vars], serial_version_uid::check),
     (Rule::ThrowNull, &[Tag::Throw], throw_null::check),
+    (Rule::UnusedMethod, &[Tag::CompilationUnit], unused_method::check),
     // Batch 7.
     (Rule::DefaultTimeZone, &[Tag::MethodInvocation], default_time_zone::check),
     (Rule::ReturnNullCollection, &[Tag::Return], return_null_collection::check),

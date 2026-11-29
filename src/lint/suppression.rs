@@ -162,7 +162,10 @@ fn warning_suppresses(warning: &str, rule: Rule) -> bool {
     }
     // The token javac and IDEs use for unused code.
     if warning == "unused" {
-        return matches!(rule, Rule::UnusedLocalVariable | Rule::UnusedPrivateMember | Rule::UnusedParameter);
+        return matches!(
+            rule,
+            Rule::UnusedLocalVariable | Rule::UnusedPrivateMember | Rule::UnusedParameter | Rule::UnusedMethod
+        );
     }
     if warning == "PMD" {
         return !rule.pmd_names().is_empty();
