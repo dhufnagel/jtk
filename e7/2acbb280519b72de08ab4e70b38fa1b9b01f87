@@ -1,0 +1,34 @@
+src/lint/bugs/operator_precedence.rs
+  s_651fcf16029a35::t_98870b7a2b3f19 1-35
+  s_651fcf16029a35::t_97a81169bac7f8 36
+README.md
+  s_651fcf16029a35::t_14acaf5ddc6ca9 78
+docs/regel-analyse.md
+  s_651fcf16029a35::t_b1a0e686194546 123,137,270
+docs/regel-erweiterung.md
+  s_651fcf16029a35::t_7d40424f0b9f10 1124
+src/lint/bugs.rs
+  s_651fcf16029a35::t_6015e25b41378b 26,91
+src/lint/mod.rs
+  s_651fcf16029a35::t_e13cc7664bd0c0 93,294-295
+src/lint/simplifications/unnecessary_parentheses.rs
+  s_651fcf16029a35::t_27d7492d78bc72 4-6,8,119
+tests/lint.rs
+  s_651fcf16029a35::t_e05cb100dedc03 536-571,579,585,592
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e72acbb280519b72de08ab4e70b38fa1b9b01f87",
+  "prompts": {},
+  "sessions": {
+    "s_651fcf16029a35": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a48cb7fc-3031-43c6-8aeb-4b11a9b083fe",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Dominik Hufnagel <dominik.hufnagel@buchner.de>"
+    }
+  }
+}
