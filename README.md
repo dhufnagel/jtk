@@ -75,7 +75,7 @@ runs, chosen for few false alarms:
 
 | Codes | Rules |
 |---|---|
-| `B001`–`B004`, `B007`, `B009`–`B011`, `B014`–`B017`, `B019` | likely bugs: equals/hashCode, empty catch, fall-through, `==` on strings, null checks, ... |
+| `B001`–`B004`, `B007`, `B009`–`B011`, `B014`–`B017`, `B019`, `B030` | likely bugs: equals/hashCode, empty catch, fall-through, `==` on strings, null checks, unclear operator precedence (`a && b \|\| c`), ... |
 | `B026`, `B027` | unused local variables, private fields and methods |
 | `S001`–`S003`, `S006`–`S008` | simplifications: braces, boolean expressions, parentheses, semicolons, modifiers |
 | `M001`, `M002`, `M004`, `M006`, `M007`, `M009`, `M010` | modernizations and Eclipse save actions: `instanceof` patterns (Java 16), switch rules (Java 14), diamond operator (Java 7), `var` (Java 10), enhanced `for`, text blocks (Java 15), multi-catch (Java 7) |

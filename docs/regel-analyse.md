@@ -120,7 +120,7 @@ EC = Eclipse-Save-Action.
 | B027 ★ | Unbenutztes privates Feld / private Methode | CS UnusedPrivateField, PMD UnusedPrivateField/UnusedPrivateMethod, EP UnusedMethod | ⚠️ | 2 |
 | B028 | Unbenutzter Parameter (private Methoden) | PMD UnusedFormalParameter | – | 2 |
 | ~~B029~~ | nicht umgesetzt: Feld verdeckt durch Variable/Parameter | CS HiddenField | – | – |
-| B030 | Operator-Präzedenz unklar (`a && b \|\| c`) | EP OperatorPrecedence | ✅ | 1 |
+| B030 ★ | Operator-Präzedenz unklar (`a && b \|\| c`, `a << b + 1`) | EP OperatorPrecedence | ✅ | 1 |
 | B031 | Pattern-Variable neu zugewiesen | CS PatternVariableAssignment | – | 1 |
 | B032 | Fehlender `case null` bei Pattern-Switch | CS MissingNullCaseInSwitch | – | 1 |
 | B033 | `finalize()` überhaupt deklariert | CS NoFinalizer | – | 1 |
@@ -134,7 +134,7 @@ EC = Eclipse-Save-Action.
 | S003 ★ | `x == true`, `!false`, `c ? true : x` | CS SimplifyBooleanExpression, PMD SimplifiedTernary | ✅ | 1 |
 | S004 | Zusammenfassbare `if` | PMD CollapsibleIfStatements | ✅ | 1 |
 | S005 | Lokale Variable nur für `return` | PMD UnnecessaryLocalBeforeReturn | ✅ | 1 |
-| S006 ★ | Überflüssige Klammern | CS UnnecessaryParentheses, PMD UselessParentheses, EP UnnecessaryParentheses, EC „Remove unnecessary parentheses“ | ✅ | 1 |
+| S006 ★ | Überflüssige Klammern; die Klammern, die B030 verlangt, bleiben (wie PMD `ignoreClarifying`) | CS UnnecessaryParentheses, PMD UselessParentheses, EP UnnecessaryParentheses, EC „Remove unnecessary parentheses“ | ✅ | 1 |
 | S007 ★ | Überflüssige Semikolons (Typ, Member, Enum, try-Ressource), leere Anweisung | CS UnnecessarySemicolon*, EmptyStatement, PMD UnnecessarySemicolon, EC | ✅ | 1 |
 | S008 ★ | Überflüssige Modifier (`public` im Interface usw.) | CS RedundantModifier, PMD UnnecessaryModifier, EC | ✅ | 1 |
 | S009 | Annotationen vor den Modifier-Keywords | CS ModifierOrder (Annotationsteil) | ✅ | 1 |
@@ -267,7 +267,7 @@ Checkstyle-Quellcode identisch. Alle Fixes zusammen (safe und unsafe) lassen com
 ## 7. Empfohlenes Standard-Regelset (★)
 
 Ziel: nach dem Umstieg kaum Fehlalarme, viele automatische Fixes. Etwa 25 Regeln:
-B001–B004, B007, B009–B011, B014–B017, B019, B026, B027 · S001–S003, S006–S008 · M001, M004 · N001–N012.
+B001–B004, B007, B009–B011, B014–B017, B019, B026, B027, B030 · S001–S003, S006–S008 · M001, M004 · N001–N012.
 Alles andere wird pro Projekt eingeschaltet, idealerweise automatisch aus einer importierten `checkstyle.xml`,
 einem PMD-Ruleset oder `org.eclipse.jdt.ui.prefs`.
 

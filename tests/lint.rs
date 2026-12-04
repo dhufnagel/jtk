@@ -534,25 +534,62 @@ fn simplify_boolean_expression() {
 }
 
 #[test]
+fn operator_precedence() {
+    let source = "class A {
+    boolean f(boolean a, boolean b, boolean c, int x, int y) {
+        boolean d = a && b || c;
+        boolean e = a || b && c;
+        int s = x << y + 1;
+        int t = x + y >> 2;
+        boolean ok = (a && b) || c || (a && (b || c));
+        int u = x + y * 2 - (x << 1);
+        return a && b && c || d && e;
+    }
+}
+";
+    assert_eq!(
+        violations("B030", source),
+        ["3:21 B030", "4:26 B030", "5:22 B030", "6:17 B030", "9:16 B030", "9:31 B030"]
+    );
+    let expected = "class A {
+    boolean f(boolean a, boolean b, boolean c, int x, int y) {
+        boolean d = (a && b) || c;
+        boolean e = a || (b && c);
+        int s = x << (y + 1);
+        int t = (x + y) >> 2;
+        boolean ok = (a && b) || c || (a && (b || c));
+        int u = x + y * 2 - (x << 1);
+        return (a && b && c) || (d && e);
+    }
+}
+";
+    assert_eq!(fixed("B030", source), expected);
+    // S006 keeps the parentheses B030 adds, so both fixes together are stable.
+    assert_eq!(fixed("B030,S006", source), expected);
+    assert_eq!(fixed("B030,S006", expected), expected);
+}
+
+#[test]
 fn unnecessary_parentheses() {
     let source = "class A {
     int f(int a, boolean b, Object o) {
         int x = (a + 1);
         if ((b)) { x = (a); }
         switch (a) { case(1): return (x); default: }
-        boolean c = (a > 0 && b) || (!b) || (a + 1) > 2;
+        boolean c = (a > 0 && b) || (!b) || (a + 1) > 2 || (a == 0);
         java.util.function.IntUnaryOperator op = (y) -> y + 1;
         return ((String) o).length() + (a - 1) * 2;
     }
 }
 ";
+    // `(a > 0 && b)` inside `||` clarifies the precedence (B030) and stays.
     assert_eq!(lines_of("S006", source), [3, 4, 4, 5, 5, 6, 6, 7]);
     let expected = "class A {
     int f(int a, boolean b, Object o) {
         int x = a + 1;
         if (b) { x = a; }
         switch (a) { case 1: return x; default: }
-        boolean c = a > 0 && b || !b || (a + 1) > 2;
+        boolean c = (a > 0 && b) || !b || (a + 1) > 2 || a == 0;
         java.util.function.IntUnaryOperator op = y -> y + 1;
         return ((String) o).length() + (a - 1) * 2;
     }

@@ -1,9 +1,11 @@
 //! S006: parentheses that change nothing (Checkstyle UnnecessaryParentheses, PMD UselessParentheses, Error Prone
 //! UnnecessaryParentheses): around a name or literal, a whole value (returned, assigned, passed as argument, lambda
 //! body, `case` label, guard or assertion), a single lambda parameter, other parentheses, or an operation that binds
-//! tighter than the one around it (`(a && b) || c`). Like Checkstyle, associativity is not considered: `(a + b) + c`
-//! is not reported.
+//! tighter than the one around it (`(a == b) || c`). Like Checkstyle, associativity is not considered: `(a + b) + c`
+//! is not reported. Like PMD's `ignoreClarifying`, parentheses that make an easily misread precedence explicit are
+//! kept: those that B030 asks for, such as `(a && b) || c`.
 
+use crate::lint::bugs::operator_precedence;
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, Tree};
@@ -114,6 +116,7 @@ fn binds_tighter(inner: &Tree, parent: &Tree, is: &impl Fn(&Tree) -> bool, conte
             matches!(outer, "&&" | "||")
                 && CONDITIONAL_OPERATORS.contains(&op.as_str())
                 && (precedence(op) > precedence(outer) || op == outer)
+                && !operator_precedence::is_confusing(op, outer)
         }
         K::InstanceOf { .. } => is_conditional_context && precedence("instanceof") > precedence(outer),
         K::Unary { .. } => is_conditional_context,

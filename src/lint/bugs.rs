@@ -23,6 +23,7 @@ mod missing_super_call;
 mod missing_switch_default;
 mod modified_control_variable;
 mod null_check;
+pub(super) mod operator_precedence;
 mod parameter_assignment;
 mod pattern_variable_assignment;
 mod shared_b;
@@ -87,6 +88,7 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::ModifiedControlVariable, &[Tag::For, Tag::ForEach], modified_control_variable::check),
     (Rule::JumbledIncrementer, &[Tag::For], jumbled_incrementer::check),
     (Rule::NullCheck, &[Tag::Binary], null_check::check),
+    (Rule::OperatorPrecedence, &[Tag::Binary], operator_precedence::check),
     (Rule::BigDecimalDouble, &[Tag::NewClass], big_decimal_double::check),
     (Rule::SuspiciousOctalEscape, &[Tag::Literal], suspicious_octal_escape::check),
     (Rule::DoubleCheckedLocking, &[Tag::If], double_checked_locking::check),
