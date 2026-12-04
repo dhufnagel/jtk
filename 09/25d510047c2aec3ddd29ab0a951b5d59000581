@@ -1,0 +1,31 @@
+Cargo.lock
+  s_651fcf16029a35::t_afba283a0e5a48 292,308
+Cargo.toml
+  s_651fcf16029a35::t_293c9539348ff9 5
+README.md
+  s_651fcf16029a35::t_53571b24f8df79 208,278
+crates/jtk-parser/README.md
+  s_651fcf16029a35::t_806bb207db1aae 14
+editors/vscode/README.md
+  s_651fcf16029a35::t_c5d97d32d28f9c 60
+editors/vscode/package-lock.json
+  s_651fcf16029a35::t_1c16931b966d9d 3,9
+editors/vscode/package.json
+  s_651fcf16029a35::t_c0979f80f5437a 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0925d510047c2aec3ddd29ab0a951b5d59000581",
+  "prompts": {},
+  "sessions": {
+    "s_651fcf16029a35": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a48cb7fc-3031-43c6-8aeb-4b11a9b083fe",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Dominik Hufnagel <dominik.hufnagel@buchner.de>"
+    }
+  }
+}
