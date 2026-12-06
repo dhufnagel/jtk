@@ -861,6 +861,22 @@ interface I { int lower = 1; }
 }
 
 #[test]
+fn archunit_rules_keep_their_names() {
+    // ArchUnit reports a rule under its field name, so these fields are named like methods.
+    let source = "import com.tngtech.archunit.junit.ArchTest;
+class A {
+    @ArchTest
+    static final ArchRule apisShouldBePublic = null;
+    @com.tngtech.archunit.junit.ArchTest
+    public static final ArchRule entitiesShouldBeFinal = null;
+    @NotAnArchTest
+    static final ArchRule notARule = null;
+}
+";
+    assert_eq!(violations("N004", source), ["8:27 N004"]);
+}
+
+#[test]
 fn unused_methods_need_the_project() {
     // Without the names used in the project, as in the language server, nothing is reported.
     assert_eq!(violations("B285", "class A { public void f() {} }\n"), Vec::<String>::new());

@@ -6,7 +6,7 @@
 //! | N001 | classes, interfaces, enums, annotations, records | TypeName |
 //! | N002 | methods | MethodName |
 //! | N003 | instance fields | MemberName |
-//! | N004 | `static final` fields and interface fields | ConstantName |
+//! | N004 | `static final` fields and interface fields, except ArchUnit rules (`@ArchTest`) | ConstantName |
 //! | N005 | other `static` fields | StaticVariableName |
 //! | N006 | local variables | LocalVariableName, LocalFinalVariableName |
 //! | N007 | method, constructor and lambda parameters | ParameterName, LambdaParameterName |
@@ -152,13 +152,20 @@ pub fn method_name(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnos
     if method.ret.is_none() || is_annotation_element(context) {
         return;
     }
-    let is_override = method.mods.annotations.iter().any(|a| match &a.kind {
-        K::Annotation { ty, .. } => context.source(ty).ends_with("Override"),
-        _ => false,
-    });
-    if !is_override {
+    if !has_annotation(&method.mods, "Override", context) {
         report(Rule::MethodName, &method.name, method.name_pos, Format::LowerCamel, diagnostics);
     }
+}
+
+/// Whether the declaration is annotated with the simple name `name`, imported or fully qualified.
+fn has_annotation(mods: &Mods, name: &str, context: &Context) -> bool {
+    mods.annotations.iter().any(|annotation| match &annotation.kind {
+        K::Annotation { ty, .. } => {
+            let ty = context.source(ty);
+            ty == name || ty.strip_suffix(name).is_some_and(|qualifier| qualifier.ends_with('.'))
+        }
+        _ => false,
+    })
 }
 
 /// The fields of a declaration if their names are checked by `rule`.
@@ -175,9 +182,15 @@ pub fn member_name(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnos
     }
 }
 
+/// Skipped: the serialization fields, whose names Java prescribes, and ArchUnit rules (`@ArchTest`), which ArchUnit
+/// reports under their field name, so they are named like test methods.
 pub fn constant_name(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
     let fields = fields_of(tree, context, Rule::ConstantName);
-    for field in fields.iter().filter(|f| !matches!(f.name.as_str(), "serialVersionUID" | "serialPersistentFields")) {
+    let is_named_by_convention = |field: &&VarDecl| {
+        matches!(field.name.as_str(), "serialVersionUID" | "serialPersistentFields")
+            || has_annotation(&field.mods, "ArchTest", context)
+    };
+    for field in fields.iter().filter(|f| !is_named_by_convention(f)) {
         report_variable(Rule::ConstantName, field, Format::Constant, diagnostics);
     }
 }
