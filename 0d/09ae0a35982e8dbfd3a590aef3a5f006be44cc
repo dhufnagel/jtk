@@ -1,0 +1,21 @@
+src/lint/naming.rs
+  s_651fcf16029a35::t_7dd84fbd4b0234 9,155,160-170,185-186,189-193
+tests/lint.rs
+  s_651fcf16029a35::t_885d7b04d9ad7e 863-878
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0d09ae0a35982e8dbfd3a590aef3a5f006be44cc",
+  "prompts": {},
+  "sessions": {
+    "s_651fcf16029a35": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a48cb7fc-3031-43c6-8aeb-4b11a9b083fe",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Dominik Hufnagel <dominik.hufnagel@buchner.de>"
+    }
+  }
+}
