@@ -210,7 +210,7 @@ Fix where code is written, and only check in CI, so that no manual clean-up rema
   ```yaml
   repos:
     - repo: https://github.com/dhufnagel/jtk
-      rev: v0.9.2
+      rev: v0.10.0
       hooks:
         - id: jtk
   ```
@@ -306,7 +306,7 @@ packages the VS Code extension once per platform, and creates a draft GitHub rel
 
 1. Set the version in `Cargo.toml`, `Cargo.lock`, `editors/vscode/package.json` and `package-lock.json`, and in the
    examples of `README.md`, `editors/vscode/README.md` and `crates/jtk-parser/README.md`; commit, and push.
-2. Tag the commit: `git tag -a v0.9.2 -m "Release 0.9.2" && git push origin v0.9.2` (the tag must match the version
+2. Tag the commit: `git tag -a v0.10.0 -m "Release 0.10.0" && git push origin v0.10.0` (the tag must match the version
    in `Cargo.toml`).
 3. Review the draft release on GitHub and publish it.
 
