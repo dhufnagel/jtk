@@ -47,6 +47,8 @@ struct LintSection {
     /// Rule code prefixes whose unsafe fixes count as safe.
     extend_safe_fixes: Vec<String>,
     options: RuleOptions,
+    /// The baseline file with the frozen violations.
+    baseline: Option<String>,
 }
 
 /// The rule selection given on the command line, which overrides the configured one.
@@ -134,6 +136,11 @@ impl Config {
             None => selection,
         };
         Ok(Settings { selection, options: lint.options.clone(), fixes: fix_policy(lint)?, project: None })
+    }
+
+    /// The configured baseline file, whose violations are frozen.
+    pub fn baseline(&self) -> Option<PathBuf> {
+        self.file.lint.baseline.as_ref().map(|path| self.dir.join(path))
     }
 
     fn relative(&self, file: &Path) -> PathBuf {

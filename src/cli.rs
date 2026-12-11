@@ -8,12 +8,13 @@
 //! Differences: only the Palantir style is supported (`--palantir` is accepted and implied, `--aosp` is rejected),
 //! and diagnostics come from this port's parser rather than javac.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+use crate::baseline::{Baseline, Violation};
 use crate::config::{Configs, LintArguments, java_files};
 use crate::formatter::{
     FormatError, FormatOptions, fix_imports, format_and_lint, format_file, format_replacements_with_reflow,
@@ -404,6 +405,9 @@ and prints the violations that remain, one per line: file:line:column: CODE mess
   --config FILE   The jtk.toml to use instead of the nearest one in each file's directory or above.
   --output-format FORMAT  text (default) or json: one JSON object with the unformatted files and the
                   violations, each with file, line, column, code, message and fix (safe, unsafe or null).
+  --baseline FILE  Do not report the violations frozen in the baseline file (instead of the configured one).
+  --no-baseline   Report the frozen violations too.
+  --write-baseline  Freeze the current violations: write them to the baseline instead of reporting them.
 Exits with 1 if violations remain or a file cannot be processed, and with 2 on usage or configuration errors.
 
 Commands:
@@ -576,6 +580,9 @@ Prints one line per rule violation: file:line:column: CODE message. Directories 
   --config FILE   The jtk.toml to use instead of the nearest one in each file's directory or above.
   --output-format FORMAT  text (default) or json: one JSON object with the unformatted files and the
                   violations, each with file, line, column, code, message and fix (safe, unsafe or null).
+  --baseline FILE  Do not report the violations frozen in the baseline file (instead of the configured one).
+  --no-baseline   Report the frozen violations too.
+  --write-baseline  Freeze the current violations: write them to the baseline instead of reporting them.
 Exits with 1 if there are violations or errors, and with 2 on usage or configuration errors.";
 
 const CHECK_USAGE: &str = "Usage: jtk check [options] path(s)
@@ -591,6 +598,9 @@ without a command fixes and formats the files.
   --config FILE   The jtk.toml to use instead of the nearest one in each file's directory or above.
   --output-format FORMAT  text (default) or json: one JSON object with the unformatted files and the
                   violations, each with file, line, column, code, message and fix (safe, unsafe or null).
+  --baseline FILE  Do not report the violations frozen in the baseline file (instead of the configured one).
+  --no-baseline   Report the frozen violations too.
+  --write-baseline  Freeze the current violations: write them to the baseline instead of reporting them.
 Exits with 1 if a file is not formatted, has violations or errors, and with 2 on usage or configuration errors.";
 
 /// Options of `jtk lint` and `jtk check`.
@@ -602,6 +612,9 @@ struct LintOptions {
     arguments: LintArguments,
     config: Option<String>,
     json: bool,
+    baseline: Option<String>,
+    no_baseline: bool,
+    write_baseline: bool,
 }
 
 /// Parses the options of a command: `jtk check` changes no files, so it takes no fix options; `jtk` always fixes
@@ -613,6 +626,7 @@ fn parse_lint_options(args: &[String], command: Command) -> Result<LintOptions, 
     let mut arguments = LintArguments::default();
     let mut config = None;
     let mut json = false;
+    let (mut baseline, mut no_baseline, mut write_baseline) = (None, false, false);
     let mut it = args.iter();
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -624,6 +638,9 @@ fn parse_lint_options(args: &[String], command: Command) -> Result<LintOptions, 
             "--java" => arguments.java = Some(parse_java_version(it.next())?),
             "--config" => config = Some(it.next().ok_or("missing configuration file")?.clone()),
             "--output-format" => json = parse_output_format(it.next())?,
+            "--baseline" => baseline = Some(it.next().ok_or("missing baseline file")?.clone()),
+            "--no-baseline" => no_baseline = true,
+            "--write-baseline" => write_baseline = true,
             flag if flag.starts_with('-') => return Err(format!("unknown option: {flag}")),
             path => paths.push(path.to_string()),
         }
@@ -631,9 +648,23 @@ fn parse_lint_options(args: &[String], command: Command) -> Result<LintOptions, 
     if paths.is_empty() {
         return Err("no files given".to_string());
     }
+    if no_baseline && (baseline.is_some() || write_baseline) {
+        return Err("--no-baseline cannot be used with --baseline or --write-baseline".to_string());
+    }
     Selection::new(arguments.select.clone(), arguments.ignore.clone())?.extended(arguments.extend_select.clone())?;
     let in_place = command == Command::Fix;
-    Ok(LintOptions { paths, in_place, fix, unsafe_fixes, arguments, config, json })
+    Ok(LintOptions {
+        paths,
+        in_place,
+        fix,
+        unsafe_fixes,
+        arguments,
+        config,
+        json,
+        baseline,
+        no_baseline,
+        write_baseline,
+    })
 }
 
 /// Whether the output format is JSON.
@@ -664,6 +695,8 @@ struct LintJob {
     text: String,
     settings: Settings,
     format: FormatOptions,
+    /// The baseline with the frozen violations: the one given with `--baseline`, or the configured one.
+    baseline: Option<PathBuf>,
 }
 
 /// The files to lint: reads the files given and found in the directories given, and finds their configurations.
@@ -677,7 +710,12 @@ fn lint_jobs(o: &LintOptions, err: &mut dyn Write) -> Result<(Vec<LintJob>, bool
         let config = configs.for_file(Path::new(file))?;
         let settings = config.lint_settings(Path::new(file), &o.arguments)?;
         let format = config.format_options(FormatOptions::default());
-        jobs.push(LintJob { file: file.to_string(), text, settings, format });
+        let baseline = match &o.baseline {
+            _ if o.no_baseline => None,
+            Some(path) => Some(PathBuf::from(path)),
+            None => config.baseline(),
+        };
+        jobs.push(LintJob { file: file.to_string(), text, settings, format, baseline });
     }
     if jobs.iter().any(|job| job.settings.needs_project()) {
         let project = Arc::new(project_index(&jobs, &mut configs)?);
@@ -743,7 +781,11 @@ fn resource_files(dir: &Path, globs: &[String]) -> Result<Vec<PathBuf>, String> 
 
 /// Parses the options and prepares the files of `jtk lint` or `jtk check`, or prints the usage or configuration
 /// error and returns the exit code.
-fn prepare(args: &[String], command: Command, err: &mut dyn Write) -> Result<(LintOptions, Vec<LintJob>, bool), i32> {
+fn prepare(
+    args: &[String],
+    command: Command,
+    err: &mut dyn Write,
+) -> Result<(LintOptions, Vec<LintJob>, bool, Baselines), i32> {
     let o = parse_lint_options(args, command).map_err(|message| {
         let usage = match command {
             Command::Lint => LINT_USAGE,
@@ -753,21 +795,23 @@ fn prepare(args: &[String], command: Command, err: &mut dyn Write) -> Result<(Li
         let _ = writeln!(err, "{message}\n\n{usage}");
         2
     })?;
-    let (jobs, all_ok) = lint_jobs(&o, err).map_err(|message| {
-        let _ = writeln!(err, "{message}");
-        2
-    })?;
-    Ok((o, jobs, all_ok))
+    let (jobs, all_ok, baselines) = lint_jobs(&o, err)
+        .and_then(|(jobs, all_ok)| Baselines::load(&jobs, o.write_baseline).map(|b| (jobs, all_ok, b)))
+        .map_err(|message| {
+            let _ = writeln!(err, "{message}");
+            2
+        })?;
+    Ok((o, jobs, all_ok, baselines))
 }
 
 /// `jtk lint`: reports the rule violations in the given files.
 fn lint_files(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let (o, jobs, mut all_ok) = match prepare(args, Command::Lint, err) {
+    let (o, jobs, mut all_ok, baselines) = match prepare(args, Command::Lint, err) {
         Ok(prepared) => prepared,
         Err(code) => return code,
     };
     let results = map_parallel(&jobs, |job| lint_input(job, &o));
-    let mut report = Report::new(o.json, out);
+    let mut report = Report::new(o.json, baselines, out);
     for (job, result) in jobs.iter().zip(results) {
         let file = &job.file;
         match result {
@@ -778,7 +822,7 @@ fn lint_files(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 
                     let _ = writeln!(err, "{file}: could not write file: {e}");
                     all_ok = false;
                 }
-                all_ok &= report.violations(file, &text, &diagnostics);
+                all_ok &= report.violations(job, &text, &diagnostics);
             }
             Err(e) => {
                 let _ = writeln!(err, "{file}:{e}");
@@ -786,7 +830,7 @@ fn lint_files(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> i32 
             }
         }
     }
-    report.finish();
+    all_ok &= report.finish(err);
     if all_ok { 0 } else { 1 }
 }
 
@@ -810,12 +854,12 @@ enum Command {
 
 /// `jtk check` and `jtk`: formats and lints the given files in one pass.
 fn check_files(args: &[String], command: Command, out: &mut dyn Write, err: &mut dyn Write) -> i32 {
-    let (o, jobs, mut all_ok) = match prepare(args, command, err) {
+    let (o, jobs, mut all_ok, baselines) = match prepare(args, command, err) {
         Ok(prepared) => prepared,
         Err(code) => return code,
     };
     let results = map_parallel(&jobs, |job| check_input(job, &o));
-    let mut report = Report::new(o.json, out);
+    let mut report = Report::new(o.json, baselines, out);
     for (job, result) in jobs.iter().zip(results) {
         let (file, input) = (&job.file, &job.text);
         let (formatted, diagnostics) = match result {
@@ -837,9 +881,9 @@ fn check_files(args: &[String], command: Command, out: &mut dyn Write, err: &mut
             all_ok = false;
         }
         let on_disk = if o.in_place { &formatted } else { input };
-        all_ok &= report.violations(file, on_disk, &diagnostics);
+        all_ok &= report.violations(job, on_disk, &diagnostics);
     }
-    report.finish();
+    all_ok &= report.finish(err);
     if all_ok { 0 } else { 1 }
 }
 
@@ -852,18 +896,108 @@ fn check_input(job: &LintJob, o: &LintOptions) -> Result<(String, Vec<Diagnostic
     format_and_lint(&fixed, linted, Some(Path::new(&job.file)), &job.format, &job.settings)
 }
 
+/// The baselines of the checked files, by path.
+struct Baselines {
+    /// With `--write-baseline`: the violations found are frozen instead of reported.
+    write: bool,
+    by_path: BTreeMap<PathBuf, FrozenViolations>,
+}
+
+/// A baseline and what this run found in it.
+struct FrozenViolations {
+    baseline: Baseline,
+    /// The checked files, relative as in the baseline.
+    checked: HashSet<String>,
+    /// With `--write-baseline`, the violations found.
+    found: Vec<Violation>,
+}
+
+impl Baselines {
+    /// Reads the baselines of the files; a baseline to write need not exist yet, but each file needs one.
+    fn load(jobs: &[LintJob], write: bool) -> Result<Baselines, String> {
+        let mut by_path = BTreeMap::new();
+        for job in jobs {
+            let Some(path) = &job.baseline else {
+                if write {
+                    return Err(format!(
+                        "{}: no baseline to write: give --baseline FILE or set baseline in jtk.toml",
+                        job.file
+                    ));
+                }
+                continue;
+            };
+            if !by_path.contains_key(path) {
+                let baseline = if write { Baseline::load_or_empty(path)? } else { Baseline::load(path)? };
+                let frozen = FrozenViolations { baseline, checked: HashSet::new(), found: Vec::new() };
+                by_path.insert(path.clone(), frozen);
+            }
+        }
+        Ok(Baselines { write, by_path })
+    }
+
+    /// Whether the violation is frozen in the file's baseline, or is to be frozen with `--write-baseline`.
+    fn is_frozen(&mut self, job: &LintJob, line: &str, d: &Diagnostic) -> bool {
+        let Some(frozen) = job.baseline.as_ref().and_then(|path| self.by_path.get_mut(path)) else {
+            return false;
+        };
+        let violation = frozen.baseline.dir.violation(&job.file, d.rule.code(), &d.message, line);
+        if self.write {
+            frozen.found.push(violation);
+            true
+        } else {
+            frozen.baseline.take(&violation)
+        }
+    }
+
+    /// Notes that the file was checked.
+    fn checked(&mut self, job: &LintJob) {
+        if let Some(frozen) = job.baseline.as_ref().and_then(|path| self.by_path.get_mut(path)) {
+            frozen.checked.insert(frozen.baseline.dir.relative(&job.file));
+        }
+    }
+
+    /// Writes the baselines with `--write-baseline`, otherwise notes the frozen violations that are gone; returns
+    /// whether all could be written.
+    fn finish(self, err: &mut dyn Write) -> bool {
+        let mut all_ok = true;
+        for (path, FrozenViolations { baseline, checked, found }) in self.by_path {
+            let path_name = path.display();
+            if !self.write {
+                let fixed = baseline.fixed(&checked);
+                if fixed > 0 {
+                    let _ =
+                        writeln!(err, "{path_name}: {fixed} frozen violations are gone; --write-baseline removes them");
+                }
+                continue;
+            }
+            let count = found.len();
+            match baseline.write(&path, &checked, found) {
+                Ok(()) => {
+                    let _ = writeln!(err, "{path_name}: froze {count} violations");
+                }
+                Err(message) => {
+                    let _ = writeln!(err, "{message}");
+                    all_ok = false;
+                }
+            }
+        }
+        all_ok
+    }
+}
+
 /// The unformatted files and the violations: printed as they are found as `file: not formatted` and
 /// `file:line:column: CODE message` lines, or collected and printed at the end as one JSON object.
 struct Report<'a> {
     out: &'a mut dyn Write,
     json: bool,
+    baselines: Baselines,
     unformatted: Vec<String>,
     violations: Vec<serde_json::Value>,
 }
 
 impl<'a> Report<'a> {
-    fn new(json: bool, out: &'a mut dyn Write) -> Report<'a> {
-        Report { out, json, unformatted: Vec::new(), violations: Vec::new() }
+    fn new(json: bool, baselines: Baselines, out: &'a mut dyn Write) -> Report<'a> {
+        Report { out, json, baselines, unformatted: Vec::new(), violations: Vec::new() }
     }
 
     fn unformatted(&mut self, file: &str) {
@@ -874,19 +1008,25 @@ impl<'a> Report<'a> {
         }
     }
 
-    /// Reports the violations of a file; returns whether there were none.
+    /// Reports the violations of a file, except those frozen in the baseline; returns whether none were reported.
     /// The diagnostics are ordered by position, so lines are counted from the previous one rather than from the start.
-    fn violations(&mut self, file: &str, text: &str, diagnostics: &[Diagnostic]) -> bool {
+    fn violations(&mut self, job: &LintJob, text: &str, diagnostics: &[Diagnostic]) -> bool {
+        self.baselines.checked(job);
         let (mut counted_to, mut lines_before) = (0, 0);
+        let mut reported = false;
         for d in diagnostics {
             let (line_in_rest, column) = newlines::line_column(&text[counted_to..], d.offset - counted_to);
             let line = lines_before + line_in_rest;
             let line_start = text[..d.offset].rfind(['\n', '\r']).map_or(0, |i| i + 1).max(counted_to);
             lines_before = line - 1;
             counted_to = line_start;
-            self.violation(file, line, column, d);
+            let line_end = text[d.offset..].find(['\n', '\r']).map_or(text.len(), |i| d.offset + i);
+            if !self.baselines.is_frozen(job, &text[line_start..line_end], d) {
+                self.violation(&job.file, line, column, d);
+                reported = true;
+            }
         }
-        diagnostics.is_empty()
+        !reported
     }
 
     fn violation(&mut self, file: &str, line: usize, column: usize, d: &Diagnostic) {
@@ -905,10 +1045,12 @@ impl<'a> Report<'a> {
         }));
     }
 
-    fn finish(self) {
+    /// Prints the JSON object, and writes the baseline with `--write-baseline`; returns whether that succeeded.
+    fn finish(self, err: &mut dyn Write) -> bool {
         if self.json {
             let report = serde_json::json!({ "unformatted": self.unformatted, "violations": self.violations });
             let _ = writeln!(self.out, "{report}");
         }
+        self.baselines.finish(err)
     }
 }

@@ -1,5 +1,6 @@
 //! jtk, a Java toolkit. Its formatter is a Rust port of palantir-java-format, with byte-identical output.
 
+pub mod baseline;
 pub mod cli;
 pub mod comments;
 pub mod config;

@@ -138,6 +138,10 @@ Options:
 - `--output-format json` prints one JSON object instead of text lines, for CI and AI agents:
   `{"unformatted": ["A.java"], "violations": [{"file": "A.java", "line": 3, "column": 9, "code": "S001",
   "message": "...", "fix": "safe"}]}`. `fix` is `safe`, `unsafe` or `null` (no fix), after the fix settings below.
+- `--baseline FILE` reports only the violations that are not frozen in the baseline file, instead of the configured
+  one; `--no-baseline` reports the frozen ones too. `--write-baseline` freezes the current violations: it writes them
+  to the baseline instead of reporting them (see
+  [Introducing rules into existing code](#introducing-rules-into-existing-code)).
 
 ### Configuration
 
@@ -160,6 +164,7 @@ extend-select = ["C022"]           # --extend-select adds to it
 ignore = ["A015"]                  # --ignore adds to it
 unfixable = ["B026", "B027"]       # report these violations, but never fix them
 extend-safe-fixes = ["M002"]       # apply these unsafe fixes with --fix alone
+baseline = "jtk-baseline.json"     # do not report the violations frozen in this file (as --baseline)
 
 [lint.per-file-ignores]
 "src/test/**" = ["B022", "C"]
@@ -212,6 +217,32 @@ Fix where code is written, and only check in CI, so that no manual clean-up rema
 
 - **CI:** `jtk check src` fails on unformatted files and violations without changing them;
   `--output-format json` gives the same as one JSON object.
+
+### Introducing rules into existing code
+
+A baseline freezes the violations of a point in time, so that only new ones are reported (like PHPStan's baselines
+or ArchUnit's `FreezingArchRule`):
+
+```toml
+# jtk.toml
+[lint]
+baseline = "jtk-baseline.json"
+```
+
+```sh
+jtk --write-baseline src      # fix and format, then freeze the remaining violations
+jtk check src                 # CI: fails only on violations that are not frozen
+jtk lint --no-baseline src    # all violations, the frozen ones too
+```
+
+Without a configuration, `--baseline FILE` names the baseline (`jtk --baseline jtk-baseline.json --write-baseline
+src`). The baseline is a JSON file to check in. A violation is identified by its file (relative to the baseline), rule
+code, message and the text of its line without indentation, not by its line number: it stays frozen when code
+above it moves, and is reported again when its line changes. Identical violations in a file are counted; if there
+are more than frozen, all of them are reported. Freeze formatted code, since formatting changes the lines.
+jtk notes on stderr how many frozen violations of the checked files are gone; writing the baseline again removes
+them, so it only shrinks. Writing it replaces the violations of the checked files only, and keeps those of the
+others. The language server does not read baselines.
 
 ## Tests
 
