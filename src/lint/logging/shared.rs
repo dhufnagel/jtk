@@ -1,6 +1,7 @@
 //! Helpers shared by the logging rules (and the security rules): resolving type names through the file's imports,
 //! finding the declarations of names, the logging APIs, and what is locally known about the type of an expression.
 
+use crate::lint::Edit;
 use crate::lint::tree::{Context, for_each_descendant, strip_parens};
 use jtk_parser::ast::{ClassDecl, ClassKind, K, LitKind, Mods, Tree, VarDecl};
 
@@ -30,6 +31,21 @@ pub(in crate::lint) fn type_import(import: &Tree) -> Option<(String, bool)> {
         K::MemberSelect { expr, name } if name == "*" => Some((qualified_name(expr), true)),
         _ => Some((qualified_name(name), false)),
     }
+}
+
+/// The edit that imports the type `qualified` in sorted position: it rewrites the first type import that sorts after
+/// it, or the last import, so that the edits of two calls overlap and only one of them is applied per round. `None`
+/// without imports.
+pub(in crate::lint) fn import_edit(unit: &Tree, qualified: &str, context: &Context) -> Option<Edit> {
+    let all = imports(unit);
+    let next = all.iter().find(|i| type_import(i).is_some_and(|(name, _)| name.as_str() > qualified));
+    Some(match next {
+        Some(next) => Edit::new(next.start..next.end, format!("import {qualified};\n{}", context.source(next))),
+        None => {
+            let last = all.last()?;
+            Edit::new(last.start..last.end, format!("{}\nimport {qualified};", context.source(last)))
+        }
+    })
 }
 
 /// Whether the file declares a class or type parameter named `simple` anywhere.

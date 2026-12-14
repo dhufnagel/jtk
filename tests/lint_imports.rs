@@ -68,6 +68,7 @@ class A<T extends java.io.Closeable> extends java.util.ArrayList<java.util.List<
             "3:75 I005",
             "4:14 I005",
             "5:14 I005",
+            "7:25 I005",
             "8:36 I005",
             "9:33 I005",
             "10:30 I005",
@@ -131,10 +132,11 @@ class A<IOException> {
     assert_eq!(
         fixed("I005", source),
         "package p;
+import java.util.ArrayList;
 import java.util.List;
 import java.io.IOException;
 class A<IOException> {
-    List<String> list = new java.util.ArrayList<>();
+    List<String> list = new ArrayList<>();
     java.util.@Deprecated List<String> other;
     void f() throws java.io.IOException {}
     B b;
@@ -142,4 +144,52 @@ class A<IOException> {
 }
 "
     );
+}
+
+#[test]
+fn fully_qualified_type_in_annotation_arguments() {
+    let source = "import org.junit.jupiter.params.provider.EnumSource;
+
+class B {
+    @EnumSource(value = java.time.DayOfWeek.class, names = \"MONDAY\")
+    void a(java.time.DayOfWeek day) {}
+    @java.lang.Deprecated void b() {}
+}
+";
+    assert_eq!(violations("I005", source), ["4:34 I005", "5:21 I005"]);
+    assert_eq!(
+        fixed("I005", source),
+        "import java.time.DayOfWeek;
+import org.junit.jupiter.params.provider.EnumSource;
+
+class B {
+    @EnumSource(value = DayOfWeek.class, names = \"MONDAY\")
+    void a(DayOfWeek day) {}
+    @java.lang.Deprecated void b() {}
+}
+"
+    );
+}
+
+#[test]
+fn fully_qualified_type_fix_without_import_when_the_simple_name_may_name_another_type() {
+    // `Duration.ZERO` may name a type of the same package, the static import a member type, and without imports
+    // there is no place for the new one yet.
+    let used = "import java.util.List;
+class A {
+    java.time.Duration d = Duration.ZERO;
+}
+";
+    let statically_imported = "import static p.Outer.Clock;
+class A {
+    java.time.Clock clock;
+}
+";
+    let without_imports = "class A {
+    java.time.Clock clock;
+}
+";
+    for source in [used, statically_imported, without_imports] {
+        assert_eq!(fixed("I005", source), source);
+    }
 }

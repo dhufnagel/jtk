@@ -2,11 +2,12 @@
 //! UnnecessaryFullyQualifiedType, PMD UnnecessaryFullyQualifiedName).
 //!
 //! As in Checkstyle, a qualified type in a declaration, cast, `instanceof`, pattern, `new`, `extends`, `implements`,
-//! `throws` or type argument is reported when no other type with the same simple name is used in the file: none
+//! `throws`, type argument or class literal (also in an annotation's arguments) is reported when no other type with the same simple name is used in the file: none
 //! imported, declared, referenced by its simple name, or with another qualified name. A name counts as qualified by a
 //! package if the identifier before the simple name starts with a lowercase letter, so `java.util.Map.Entry` is not
-//! reported. Bounds of type parameters and wildcards, class literals, method references, annotations and `permits`
-//! clauses are not checked, and their type names do not count as uses either.
+//! reported. Bounds of type parameters and wildcards, method references, the names of annotations and `permits`
+//! clauses are not checked, and their type names do not count as uses either. Deviating from Checkstyle, class
+//! literals are checked.
 //!
 //! Checkstyle looks up the simple name in the packages imported on demand (`import java.util.*;`) on its own class
 //! path, which only knows the JDK. jtk knows the types of the most common JDK packages (`jdk_types.txt`, from JDK 25);
@@ -16,14 +17,17 @@
 //! does not.
 //!
 //! The fix replaces the qualified name by the simple name if the file imports exactly that type or the type is in the
-//! file's package, and the file declares no type parameter of that name. It is not safe if a supertype declares a
-//! member type of that name. Types of `java.lang` are not fixed: a type of the same name in the file's package would
-//! hide them.
+//! file's package, and the file declares no type parameter of that name. Otherwise it also imports the type, if the
+//! file has imports, uses the simple name nowhere (not even in an expression, where it might name a type of the same
+//! package) and imports no member of that name statically; only one fix per round adds the import, the others
+//! follow in the next round. It is not safe if a supertype declares a member type of that name. Types of `java.lang`
+//! are not fixed: a type of the same name in the file's package would hide them.
 
 use std::collections::{HashMap, HashSet};
 
 use super::{import_name, imported_name};
-use crate::lint::tree::{Context, is_type_child};
+use crate::lint::logging::shared::import_edit;
+use crate::lint::tree::{Context, for_each_descendant, is_type_child};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, Tree};
 
@@ -38,8 +42,8 @@ pub fn check(unit: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
         let last_dot = context.tokens().next(expr.end).map_or(reference.tree.start, |dot| dot.start);
         let message = format!("Unnecessary fully qualified type - {}", reference.name);
         let diagnostic = Diagnostic::new(Rule::FullyQualifiedType, last_dot, message);
-        diagnostics.push(match file.fix(reference, context) {
-            Some(edit) => diagnostic.with_fix(vec![edit]),
+        diagnostics.push(match file.fix(reference, unit, context) {
+            Some(edits) => diagnostic.with_fix(edits),
             None => diagnostic,
         });
     }
@@ -62,6 +66,8 @@ struct FileTypes<'t> {
     /// The types imported by single-type imports, by simple name.
     imported: HashMap<String, HashSet<String>>,
     on_demand_packages: Vec<String>,
+    /// The simple names of the members imported by single static imports.
+    static_imported: HashSet<String>,
     declared: HashSet<&'t str>,
     type_parameters: HashSet<&'t str>,
     /// The types used by their simple names, in the places where qualified types are reported.
@@ -96,8 +102,12 @@ impl<'t> FileTypes<'t> {
                 self.type_parameters.insert(name);
                 return;
             }
-            K::Annotation { .. } | K::MemberRef { .. } => unchecked = true,
-            K::MemberSelect { name, .. } if name == "class" => unchecked = true,
+            // The arguments may contain class literals, but the annotation's name is not checked.
+            K::Annotation { args, .. } => {
+                args.iter().for_each(|arg| self.collect(arg, text, unchecked));
+                return;
+            }
+            K::MemberRef { .. } => unchecked = true,
             _ => {}
         }
         // The variables of `String a, b[];` each have a copy of the type, which is written once.
@@ -132,10 +142,13 @@ impl<'t> FileTypes<'t> {
 
     fn add_import(&mut self, import: &Tree, text: &str) {
         let Some((_, on_demand)) = import_name(import) else { return };
+        let name = imported_name(import, text);
         if matches!(import.kind, K::Import { is_static: true, .. }) {
+            if let Some((_, member)) = name.rsplit_once('.').filter(|_| !on_demand) {
+                self.static_imported.insert(member.to_string());
+            }
             return;
         }
-        let name = imported_name(import, text);
         if on_demand {
             self.on_demand_packages.push(name.trim_end_matches(".*").to_string());
         } else if let Some((_, simple_name)) = name.rsplit_once('.') {
@@ -200,21 +213,35 @@ impl<'t> FileTypes<'t> {
             || self.qualified_names[simple_name].len() > 1
     }
 
-    /// The edit that removes the qualifier, if the simple name refers to the same type.
-    fn fix(&self, reference: &QualifiedReference, context: &Context) -> Option<Edit> {
-        let visible = self.imported.get(reference.simple_name).is_some_and(|names| names.contains(&reference.name))
+    /// The edits that remove the qualifier and, unless the simple name already refers to the same type, import it.
+    fn fix(&self, reference: &QualifiedReference, unit: &Tree, context: &Context) -> Option<Vec<Edit>> {
+        let simple_name = reference.simple_name;
+        let visible = self.imported.get(simple_name).is_some_and(|names| names.contains(&reference.name))
             || reference.package == self.package;
+        let import = match visible {
+            true => None,
+            false if self.static_imported.contains(simple_name) || uses_simple_name(unit, simple_name) => return None,
+            false => Some(import_edit(unit, &reference.name, context)?),
+        };
         let range = reference.tree.start..reference.tree.end;
         let tokens = context.tokens();
-        let simple_name = tokens.previous(range.end)?;
+        let simple_name_token = tokens.previous(range.end)?;
         let only_names =
             !tokens.has_comment(range.clone()) && tokens.in_range(range.clone()).all(|t| &context.text[t] != "@");
-        let safe = visible
-            && only_names
-            && reference.package != "java.lang"
-            && !self.type_parameters.contains(reference.simple_name);
-        safe.then(|| Edit::new(range.start..simple_name.start, ""))
+        let safe =
+            only_names && reference.package != "java.lang" && !self.type_parameters.contains(reference.simple_name);
+        safe.then(|| import.into_iter().chain([Edit::new(range.start..simple_name_token.start, "")]).collect())
     }
+}
+
+/// Whether the simple name appears anywhere outside the imports, where it may name another type.
+fn uses_simple_name(unit: &Tree, simple_name: &str) -> bool {
+    let mut used = false;
+    for_each_descendant(unit, &mut |tree, _| {
+        used |= matches!(&tree.kind, K::Ident(name) if name == simple_name);
+        !used && !matches!(tree.kind, K::Import { .. })
+    });
+    used
 }
 
 /// Whether the package may contain a top-level type of that name: for the most common JDK packages, whether it

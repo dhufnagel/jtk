@@ -14,7 +14,7 @@
 //! `java.time.chrono`) and not declared in the file (nor, if imported on demand, in a file of the same name next to
 //! it); statically imported `now()` is not reported. `Instant.now()` and `Clock` are fine (no zone).
 
-use crate::lint::logging::shared::{declares_type, imports, names_type, type_import};
+use crate::lint::logging::shared::{declares_type, import_edit, imports, names_type, type_import};
 use crate::lint::tree::{Context, for_each_descendant};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, Tree};
@@ -106,7 +106,7 @@ fn zone_id_reference(unit: &Tree, context: &Context) -> Reference {
     // or an inherited member type.
     let used = uses_simple_name(unit);
     let on_demand = type_imports.iter().any(|(name, on_demand)| *on_demand && name == "java.time");
-    match import_edit(unit, context) {
+    match import_edit(unit, ZONE_ID, context) {
         _ if used && on_demand => Reference::Simple,
         Some(edit) if !used => Reference::Import(edit),
         _ => Reference::Qualified,
@@ -121,18 +121,4 @@ fn uses_simple_name(unit: &Tree) -> bool {
         !used && !matches!(tree.kind, K::Import { .. })
     });
     used
-}
-
-/// The edit that imports `java.time.ZoneId` in sorted position: it rewrites the first type import that sorts after
-/// it, or the last import, so that the edits of two calls overlap. `None` without imports.
-fn import_edit(unit: &Tree, context: &Context) -> Option<Edit> {
-    let all = imports(unit);
-    let next = all.iter().find(|i| type_import(i).is_some_and(|(name, _)| name.as_str() > ZONE_ID));
-    Some(match next {
-        Some(next) => Edit::new(next.start..next.end, format!("import {ZONE_ID};\n{}", context.source(next))),
-        None => {
-            let last = all.last()?;
-            Edit::new(last.start..last.end, format!("{}\nimport {ZONE_ID};", context.source(last)))
-        }
-    })
 }
