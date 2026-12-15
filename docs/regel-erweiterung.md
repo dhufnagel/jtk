@@ -45,17 +45,22 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 **Nachtrag 15.12.2026:** B286 ist vergeben: `throw new` von `Exception`, `RuntimeException`, `Error` oder `Throwable` (PMD AvoidThrowingRawExceptionTypes), im Standard-Set. B021 bleibt bei Checkstyles IllegalThrows für `throws`-Klauseln, so meldet `throws Exception` weiterhin nur A010. Neue B-Regeln aus weiteren Tools beginnen bei B287.
 
 **Nachtrag 15.12.2026:** S188 ist vergeben: Record-Accessor, der nur seine Komponente zurückgibt (Sonar S6207, IntelliJ RedundantRecordAccessor), im Standard-Set. Der sichere Fix entfernt die Methode; mit Kommentar (etwa Javadoc) oder anderen Annotationen als `@Override` wird sie nur gemeldet, weil Kommentar oder Annotation sonst verloren gingen (eine Annotation auf die Komponente zu verschieben ist wegen der Annotation-Targets nicht immer gleichwertig). S189 wird parallel vergeben; neue S-Regeln aus weiteren Tools beginnen bei S190.
+
 **Nachtrag 15.12.2026:** S189 ist vergeben (GitHub-Issue #55): `Arrays.stream(new T[] {a, b})` und `Arrays.asList(a, b).stream()` statt `Stream.of(a, b)`, im Standard-Set, mit sicherem Fix. Leere Arrays und Listen meldet sie nicht (dafür wäre `Stream.empty()` das Ziel, siehe S150), `List.of(a, b).stream()` auch nicht, weil es null-Elemente ablehnt. Neue S-Regeln aus weiteren Tools beginnen bei S190.
+
 **Nachtrag 15.12.2026:** X005 ist umgesetzt (GitHub-Issue #23), nicht im Standard-Set: Methodennamen, die auf eines der konfigurierten Muster passen, etwa `find…ById`, wenn Zugriffe über die ID `get…` heißen. Solche Konventionen lassen sich mit den N-Regeln nicht ausdrücken, die je Elementart nur ein Muster erlauben. Die Muster passen auf den ganzen Namen, jede Regel nennt ihre Meldung; ohne Einträge meldet die Regel nichts. Geprüft werden nur Methoden, nicht Felder und Typen (im Issue optional); Konstruktoren und `@Override`-Methoden sind ausgenommen, weil der Name nicht frei gewählt ist, weitere über `ignore-annotated`. X001–X004 bleiben geplant.
+
 **Nachtrag 15.12.2026:** Neue Kategorie **R** REST (Jakarta REST, Quarkus REST), Modul `src/lint/rest.rs`. Vergeben sind R001 (redundante `@NotNull`/`@NotEmpty` auf Pfadparametern, GitHub-Issue #20, umgesetzt, im Standard-Set), R002 (Namen von Query-Parametern, #19) und R003 (Muster der Pfadsegmente, #61). Neue R-Regeln beginnen bei R004.
+
 **Nachtrag 15.12.2026:** A065 (Methode gibt stets dieselbe Konstante zurück, IntelliJ SameReturnValue) ist umgesetzt und laut GitHub-Issue #51 im Standard-Set. Abweichend vom Katalog prüft sie nur private und package-private Methoden, die nicht überschrieben werden können, und meldet benannte Konstanten nur in private Methoden: Auf den JDK-Quellen waren public/protected Methoden und package-private `getInstance()` fast immer bewusste API (Singleton-Fabriken). Auf rund 8600 Dateien (JDK-Module java.base, java.desktop, java.xml, jdk.compiler, Checkstyle, SmallRye) meldet sie danach 33 Methoden, meist `return true` nach Seiteneffekten und plattformabhängige Konstanten.
+
 **Nachtrag 15.12.2026:** T007 (test-Präfix bei Testmethoden, GitHub-Issue #71) ist umgesetzt, nicht im Standard-Set (kein ★). Abweichend vom Katalog ist der Fix unsicher: Andere Dateien, `@MethodSource` in anderen Klassen, Testfilter (`-Dtest=…#testFoo`) und Testberichte kennen den alten Namen. Die Option `prefixes` (Standard `["test"]`) meldet auch Präfixe wie `should`, `when` oder `given`.
 
 | Kategorie | Neue Regeln | Codes | ★ |
 |---|---:|---|---:|
 | B Fehlerquellen | 252 | B035–B286 | 19 |
 | E Exceptions und Ressourcen (neu) | 15 | E001–E015 | 0 |
-| S Vereinfachungen | 165 | S023–S187 | 12 |
+| S Vereinfachungen | 167 | S023–S189 | 12 |
 | M Modernisierung | 45 | M017–M061 | 2 |
 | P Performance (neu) | 49 | P001–P049 | 1 |
 | A Design und Aufbau | 91 | A018–A108 | 2 |
@@ -63,13 +68,13 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 | C Komplexität und Größe | 20 | C023–C042 | 0 |
 | I Imports | 4 | I006–I009 | 0 |
 | D Javadoc-Inhalt | 14 | D001–D014 | 0 |
-| X Benutzerdefiniert | 4 | X001–X004 | 0 |
+| X Benutzerdefiniert | 5 | X001–X005 | 0 |
 | T Tests (neu) | 67 | T001–T067 | 13 |
 | L Logging (neu) | 11 | L001–L011 | 4 |
 | K Nebenläufigkeit (neu) | 64 | K001–K064 | 13 |
 | V Sicherheit (neu) | 14 | V001–V014 | 2 |
 | R REST (neu) | 3 | R001–R003 | 1 |
-| **Summe** | **838** | | **69** |
+| **Summe** | **845** | | **70** |
 
 Regeln je Quelle (eine Regel zählt bei jedem Tool, aus dem sie stammt): IntelliJ IDEA Community 491, Error Prone 323, PMD 7 144, Apache NetBeans java.hints 92, Picnic Error Prone Support 79, Palantir baseline-error-prone 52, Modernizer Maven Plugin 19, forbidden-apis 4, javac `-Xlint` 20, Eclipse JDT Compiler 21, Eclipse JDT Clean-Ups 11.
 
@@ -558,7 +563,7 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | M040 | append(s.repeat(n)) statt StringBuilder.repeat | 2* | ✅ | picnic:StringBuilderRules.StringBuilderRepeat | `sb.append("-".repeat(n))` → `sb.repeat("-", n)` | ab 21 |
 | M041 | Charset als Name, Plattform-Default oder Bibliothekskonstante statt StandardCharsets ★ | 2 | ✅ | pmd:UseStandardCharsets, modernizer:Charset-Name/Default-Charset → Charset-Overloads, intellij:CharsetObjectCanBeUsed, modernizer:Charsets-Konstanten → StandardCharsets, errorprone:StringCharset, errorprone:PreferCharsetOverload | `s.getBytes("UTF-8")` → `s.getBytes(StandardCharsets.UTF_8); Charset.forName("UTF-8")` → `UTF_8` | ab 7 (Charset-Overloads teils ab 10); Signaturliste; Fix unsafe für Default-Charset-Overloads |
 | M042 | Bytes lesen und new String statt Files.readString/writeString | 2 | ⚠️ | intellij:ReadWriteStringCanBeUsed | `new String(Files.readAllBytes(p), UTF_8)` → `Files.readString(p)` | ab 11; readString wirft bei ungültigen Bytes |
-| M043 | Paths.get statt Path.of ★ | 2 | ✅ | modernizer:Paths.get → Path.of, picnic:FileRules.PathOf+PathOfVarargs | `Paths.get("a", "b")` → `Path.of("a", "b")` | ab 11 |
+| M043 | Paths.get statt Path.of ★ ✅ umgesetzt | 2 | ✅ | modernizer:Paths.get → Path.of, picnic:FileRules.PathOf+PathOfVarargs | `Paths.get("a", "b")` → `Path.of("a", "b")` | ab 11 |
 | M044 | java.io.File-API statt java.nio.file | 2 | ⚠️ | modernizer:java.io.File/FileInputStream/FileReader/FileWriter → java.nio.file, picnic:FileRules.FilesCreateTempFileToFile+FilesCreateTempFileFileToPathToFile | `new File(s)` → `Path.of(s); File.createTempFile(..)` → `Files.createTempFile(..)` | ab 7; Signaturliste |
 | M045 | Optional.get()/!isPresent() statt orElseThrow()/isEmpty() | 2* | ✅ | modernizer:Optional.get/getAsXxx → orElseThrow, picnic:OptionalRules.OptionalOrElseThrowWithOptional+OptionalIsEmpty+OptionalIsPresent | `opt.get()` → `opt.orElseThrow(); !opt.isPresent()` → `opt.isEmpty()` | ab 10 (isEmpty ab 11) |
 | M046 | Null-Prüfung/Optional.ofNullable statt Objects.requireNonNullElse | 2 | ⚠️ | intellij:ReplaceNullCheck, picnic:NullRules.RequireNonNullElse+RequireNonNullElseGet | `x != null ? x : def` → `Objects.requireNonNullElse(x, def)` | ab 9; wirft, wenn def null ist |
