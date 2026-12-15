@@ -1,0 +1,30 @@
+src/lint/imports/static_import.rs
+  s_522b27a9b8706c::t_84cd4a37db610b 1-6,18-19,24-32
+  s_522b27a9b8706c::t_338443a4e30c05 33
+  s_522b27a9b8706c::t_6bb6e1e1bf0cb0 16-17
+tests/config.rs
+  s_522b27a9b8706c::t_6bb6e1e1bf0cb0 158,167-168,175
+  s_522b27a9b8706c::t_9308e0e4b35e4d 156-157,159-166,169-174,176-177
+README.md
+  s_522b27a9b8706c::t_db6159f8adb1f5 181
+src/lint/options.rs
+  s_522b27a9b8706c::t_0ae050ea37aab3 120-121
+  s_522b27a9b8706c::t_6bb6e1e1bf0cb0 114
+  s_522b27a9b8706c::t_84cd4a37db610b 12-13,67,115-119
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "36ce484cc2e7ffdcd20d1ffc157146b85c48d361",
+  "prompts": {},
+  "sessions": {
+    "s_522b27a9b8706c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0390025d-f561-4f03-8871-72cce4785c47",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}
