@@ -25,9 +25,8 @@
 //! `java.time.chrono`) and not declared in the file (nor, if imported on demand, in a file of the same name next to
 //! it); statically imported `now()` is not reported. `Instant.now()` and `Clock` are fine (no zone).
 
-use crate::lint::design::package_name;
-use crate::lint::logging::shared::{declares_type, import_edit, imports, names_type, type_import};
-use crate::lint::tree::{Context, for_each_descendant};
+use crate::lint::logging::shared::{Reference, class_name, declares_type, imports, names_type, reference, type_import};
+use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, Tree};
 use std::ops::Range;
@@ -107,14 +106,7 @@ fn replacement_edits(
 /// The edits that pass `ZoneId.systemDefault()` in the parentheses `arguments`.
 fn zone_id_edits(arguments: Range<usize>, unit: &Tree, context: &Context) -> Vec<Edit> {
     let mut edits = Vec::new();
-    let zone_id = match reference(unit, ZONE_ID, context) {
-        Reference::Simple => "ZoneId",
-        Reference::Import(edit) => {
-            edits.push(edit);
-            "ZoneId"
-        }
-        Reference::Qualified => ZONE_ID,
-    };
+    let zone_id = class_name(unit, ZONE_ID, context, &mut edits);
     edits.push(Edit::new(arguments, format!("({zone_id}.systemDefault())")));
     edits
 }
@@ -128,48 +120,4 @@ fn may_be_in_package(simple: &str, unit: &Tree, context: &Context) -> bool {
         .any(|(name, on_demand)| !on_demand && name.rsplit('.').next() == Some(simple));
     let sibling = context.path.and_then(|p| p.parent()).map(|dir| dir.join(format!("{simple}.java")));
     !single && sibling.is_some_and(|file| file.exists())
-}
-
-/// How the fix refers to a class: `java.time.ZoneId`, or the class of the option `import`.
-pub(in crate::lint) enum Reference {
-    /// By the simple name, which already refers to it.
-    Simple,
-    /// By the simple name, with this edit that imports it.
-    Import(Edit),
-    /// By the qualified name, as the simple name may refer to another type or the class cannot be imported.
-    Qualified,
-}
-
-/// How the fix refers to the class `qualified`.
-pub(in crate::lint) fn reference(unit: &Tree, qualified: &str, context: &Context) -> Reference {
-    let (package, simple) = qualified.rsplit_once('.').unwrap_or(("", qualified));
-    let type_imports: Vec<(String, bool)> = imports(unit).iter().filter_map(type_import).collect();
-    let single = type_imports.iter().find(|(name, on_demand)| !on_demand && name.rsplit('.').next() == Some(simple));
-    let declared = declares_type(unit, simple);
-    match single {
-        Some((name, _)) if name == qualified && !declared => return Reference::Simple,
-        Some(_) => return Reference::Qualified,
-        None if declared => return Reference::Qualified,
-        None if package_name(unit) == package => return Reference::Simple,
-        None => {}
-    }
-    // Without a single-type import, a simple name already used in the file may refer to a type of the same package
-    // or an inherited member type.
-    let used = uses_simple_name(unit, simple);
-    let on_demand = type_imports.iter().any(|(name, on_demand)| *on_demand && name == package);
-    match import_edit(unit, qualified, context) {
-        _ if used && on_demand => Reference::Simple,
-        Some(edit) if !used => Reference::Import(edit),
-        _ => Reference::Qualified,
-    }
-}
-
-/// Whether the simple name `simple` appears outside the imports.
-fn uses_simple_name(unit: &Tree, simple: &str) -> bool {
-    let mut used = false;
-    for_each_descendant(unit, &mut |tree, _| {
-        used |= matches!(&tree.kind, K::Ident(name) if name == simple);
-        !used && !matches!(tree.kind, K::Import { .. })
-    });
-    used
 }

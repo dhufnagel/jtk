@@ -293,6 +293,8 @@ fn stream_of_keeps_the_element_type() {
         ("Arrays.stream(new Integer[] {1, 2})", "Stream.of(1, 2)"),
         ("Arrays.stream(new java.lang.String[] {\"a\"})", "Stream.of(\"a\")"),
         ("Arrays.stream(new B[] {new B(), b})", "Stream.of(new B(), b)"),
+        ("Arrays.stream(new Character[] {'a'})", "Stream.of('a')"),
+        ("Arrays.stream(new Object[] {p})", "Stream.of(p)"),
         // Elements that may have another type.
         ("Arrays.stream(new Number[] {1, 2L})", "Stream.<Number>of(1, 2L)"),
         ("Arrays.stream(new Object[] {\"a\", b})", "Stream.<Object>of(\"a\", b)"),
@@ -308,7 +310,7 @@ fn stream_of_keeps_the_element_type() {
         ("Arrays.<Object>asList(b, c).stream()", "Stream.<Object>of(b, c)"),
         ("Arrays.asList(x).stream()", "Stream.of(x)"),
     ] {
-        let source = stream_class(&format!("  void f(B b, C c) {{\n    Object o = {code};\n  }}\n"));
+        let source = stream_class(&format!("  void f(B b, C c, Object p) {{\n    Object o = {code};\n  }}\n"));
         let result = fixed("S189", &source);
         assert!(result.contains(&format!("    Object o = {expected};\n")), "{result}");
         assert_eq!(fixed("S189", &result), result);
@@ -322,6 +324,10 @@ fn stream_of_is_not_fixed_where_the_stream_could_differ() {
         "Arrays.stream(new Object[] {x})",
         "Arrays.stream(new java.io.Serializable[] {x})",
         "Arrays.stream(new String[][] {x})",
+        "Arrays.stream(new String[][] {s})",
+        // Constants narrowed in the initializer only.
+        "Arrays.stream(new Short[] {1, 2})",
+        "Arrays.stream(new java.lang.Character[] {65})",
         // Null, nested initializers, annotated dimensions.
         "Arrays.stream(new String[] {null})",
         "Arrays.asList(null).stream()",
@@ -331,7 +337,7 @@ fn stream_of_is_not_fixed_where_the_stream_could_differ() {
         "Arrays.stream(/* c */ new String[] {\"a\"})",
         "Arrays.asList(\"a\").stream(/* c */)",
     ] {
-        let source = stream_class(&format!("  Object o = {code};\n"));
+        let source = stream_class(&format!("  String[] s;\n  Object o = {code};\n"));
         assert_eq!(violations("S189", &source).len(), 1, "{source}");
         assert_eq!(fixed("S189", &source), source);
     }

@@ -5,8 +5,8 @@
 //! `stream()` on `Arrays.asList` with at least one argument. `Arrays.stream(array, from, to)`, arrays without
 //! initializer, and empty ones (`new T[] {}`, `Arrays.asList()`, for which `Stream.empty()` would be the choice, see
 //! S150) are not reported. `int`, `long` and `double` arrays stream through `IntStream.of`, `LongStream.of` and
-//! `DoubleStream.of`, as `Arrays.stream` does; arrays of other primitives have no `Arrays.stream`. `List.of(a,
-//! b).stream()` is not reported either: unlike `Stream.of`, it rejects null elements.
+//! `DoubleStream.of`, as `Arrays.stream` does; arrays of other primitives have no `Arrays.stream`.
+//! `List.of(a, b).stream()` is not reported either: unlike `Stream.of`, it rejects null elements.
 //!
 //! Safe fix: `Stream.of(a, b)` (or `IntStream.of(a, b)`, ...), the same elements in the same order. `Stream.of`
 //! infers the element type from the elements, while the array has the type it names: where the elements may have
@@ -14,22 +14,24 @@
 //! have the type `T` if they are literals of `T` (`String`, `Integer`, `Long`, `Double`, `Float`, `Character` or
 //! `Boolean`), `new T(...)` or variables declared as `T`. `Arrays.asList` infers its type from the elements as
 //! `Stream.of` does, so its type arguments are kept as they are. `Stream.of(x)` with a single argument streams the
-//! elements of an array `x` like `Arrays.asList(x)`; but `Stream.<T>of(x)` might do so where `new T[] {x}` does not,
-//! so the fix is left out for a single element that needs the type argument while `T` is an array type, `Object`,
-//! `Serializable` or `Cloneable`. No fix for a single `null` element (which `Stream.of` turns into a null array), for
-//! nested array initializers (`new int[][] {{1}}`), for type annotations on the array's dimensions, or for comments
-//! in the replaced code outside the elements.
+//! elements of an array `x` like `Arrays.asList(x)`, but unlike `new T[] {x}`: so the fix is left out for a single
+//! element if `T` is an array type, or if `T` is `Object`, `Serializable` or `Cloneable` and the element is not
+//! known to have the type `T`. No fix either for `Byte`, `Short` and `Character` arrays whose elements are not
+//! known to have that type, as constants such as `1` are narrowed in the initializer but not as arguments; for a
+//! single `null` element (which `Stream.of` takes as a null array); for nested array initializers
+//! (`new int[][] {{1}}`); for type annotations on the array's dimensions; or for comments in the replaced code
+//! outside the elements.
 //!
 //! `Stream` is written by its simple name if it is imported (alone, or on demand while the file already uses the
-//! simple name); otherwise the fix imports it like B148 imports `ZoneId`, or writes `java.util.stream.Stream` where
-//! the simple name may refer to another type or the file has no imports. An import of `Arrays` that becomes unused is
-//! left to the formatter: `jtk` removes unused imports, `jtk lint --fix` does not (no rule reports them).
+//! simple name) or the file is in its package; otherwise the fix imports it like B148 imports `ZoneId`, or writes
+//! `java.util.stream.Stream` where the simple name may refer to another type or the file has no imports to sort it
+//! among. An import of `Arrays` that becomes unused is left to the formatter: `jtk` removes unused imports,
+//! `jtk lint --fix` does not (no rule reports them).
 //!
 //! Limits: `Arrays` must be `java.util.Arrays` by its qualified name or through the imports; statically imported
 //! `stream` and `asList` are not reported.
 
-use crate::lint::bugs::default_time_zone::{Reference, reference};
-use crate::lint::logging::shared::{Declared, declaration, names_type};
+use crate::lint::logging::shared::{Declared, class_name, declaration, names_type};
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, LitKind, Tree};
@@ -62,23 +64,16 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
         _ => None,
     };
     let Some(listed) = listed else { return };
-    let diagnostic = Diagnostic::new(Rule::StreamOf, tree.start, listed.message);
+    // Both kinds of calls are reported only with elements.
     let (Some(first), Some(last)) = (listed.elements.first(), listed.elements.last()) else { return };
+    let diagnostic = Diagnostic::new(Rule::StreamOf, tree.start, listed.message);
     let tokens = context.tokens();
     if !listed.fixable || tokens.has_comment(tree.start..first.start) || tokens.has_comment(last.end..tree.end) {
         diagnostics.push(diagnostic);
         return;
     }
-    let (_, simple) = listed.stream.rsplit_once('.').unwrap_or(("", listed.stream));
     let mut edits = Vec::new();
-    let stream = match reference(unit, listed.stream, context) {
-        Reference::Simple => simple,
-        Reference::Import(edit) => {
-            edits.push(edit);
-            simple
-        }
-        Reference::Qualified => listed.stream,
-    };
+    let stream = class_name(unit, listed.stream, context, &mut edits);
     let type_arg = listed.type_arg.map(|t| format!("<{t}>")).unwrap_or_default();
     let elements = &context.text[first.start..last.end];
     edits.push(Edit::new(tree.start..tree.end, format!("{stream}.{type_arg}of({elements})")));
@@ -102,16 +97,24 @@ fn from_array<'t>(array: &'t Tree, call: &'t Tree, context: &Context<'t>) -> Opt
             "double" => "java.util.stream.DoubleStream",
             _ => return None,
         };
-        let simple = &stream["java.util.stream.".len()..];
+        let simple = stream.rsplit('.').next().unwrap_or(stream);
         let message = format!("Arrays.stream(new {primitive}[] {{...}}) instead of {simple}.of(...)");
         return Some(Listed { message, stream, type_arg: None, elements, fixable: !annotated });
     }
-    let component = format!("{}{}", without_whitespace(context.source(elem)), "[]".repeat(dim_annotations.len() - 1));
+    // One entry per pair of brackets: the array's component type has one pair less.
+    let dimensions = dim_annotations.len();
+    let component = format!("{}{}", without_whitespace(context.source(elem)), "[]".repeat(dimensions - 1));
     let typed = elements.iter().all(|e| has_type(e, &component, call, context));
+    let simple = component.strip_prefix("java.lang.").unwrap_or(&component);
+    // Constants such as `1` in `new Short[] {1}` are narrowed in the array initializer, but not as arguments.
+    let narrowed = matches!(simple, "Byte" | "Short" | "Character") && !typed;
     let fixable = !nested
         && !annotated
+        && !narrowed
         && match elements.as_slice() {
             [single] if matches!(single.kind, K::Literal(LitKind::Null)) => false,
+            // `Stream.of(x)` streams the elements of an array `x`, also where `x` is declared as `T`.
+            [_] if component.ends_with("[]") => false,
             [_] => typed || !may_be_array(&component),
             _ => true,
         };
@@ -169,8 +172,8 @@ fn has_type(element: &Tree, ty: &str, call: &Tree, context: &Context) -> bool {
     }
 }
 
-/// Whether a value of the type `ty` may be an array, which `Stream.<T>of` would stream the elements of.
+/// Whether a value of the non-array type `ty` may be an array, which `Stream.<T>of` would stream the elements of.
 fn may_be_array(ty: &str) -> bool {
     let simple = ty.rsplit('.').next().unwrap_or(ty);
-    ty.ends_with("[]") || matches!(simple, "Object" | "Serializable" | "Cloneable")
+    matches!(simple, "Object" | "Serializable" | "Cloneable")
 }
