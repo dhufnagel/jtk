@@ -7,7 +7,7 @@
 //! appears (the class's enclosing type for `extends`).
 //!
 //! Classes with one of the annotations of the option `ignore-annotated` (by default none) are skipped, such as JPA
-//! entities that Hibernate subclasses for lazy loading. An annotation matches as in A003's `ignore-annotations`.
+//! entities that Hibernate subclasses for lazy loading. An annotation matches as in A003's `ignore-annotated`.
 
 use super::{has_annotation, package_name, qualified_name};
 use crate::lint::tree::Context;

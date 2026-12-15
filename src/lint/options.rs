@@ -237,46 +237,51 @@ pub struct FinalClass {
     pub ignore_annotated: Vec<String>,
 }
 
-/// Checkstyle VisibilityModifier's `ignoreAnnotationCanonicalNames` (as `ignore-annotations`), `packageAllowed` and
-/// `protectedAllowed`.
+/// Checkstyle VisibilityModifier's `ignoreAnnotationCanonicalNames`, `packageAllowed` and `protectedAllowed`, as
+/// `ignore-annotated`, `package-private-allowed` and `protected-allowed` like the options of the other rules.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct VisibilityModifier {
     /// The annotations, by qualified name, that make a non-private field intended. A configured list replaces the
     /// default.
-    pub ignore_annotations: Vec<String>,
-    pub package_allowed: bool,
+    pub ignore_annotated: Vec<String>,
+    pub package_private_allowed: bool,
     pub protected_allowed: bool,
 }
 
 impl Default for VisibilityModifier {
     fn default() -> Self {
         VisibilityModifier {
-            ignore_annotations: strings(&[
+            ignore_annotated: strings(&[
                 "org.junit.Rule",
                 "org.junit.ClassRule",
                 "com.google.common.annotations.VisibleForTesting",
             ]),
-            package_allowed: false,
+            package_private_allowed: false,
             protected_allowed: false,
         }
     }
 }
 
-/// Checkstyle ConstantName's `applyToPublic`, `applyToProtected`, `applyToPackage` and `applyToPrivate`: whether
-/// constants with that access are checked.
+/// Checkstyle ConstantName's `applyToPublic`, `applyToProtected`, `applyToPackage` (as `apply-to-package-private`)
+/// and `applyToPrivate`: whether constants with that access are checked.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct ConstantName {
     pub apply_to_public: bool,
     pub apply_to_protected: bool,
-    pub apply_to_package: bool,
+    pub apply_to_package_private: bool,
     pub apply_to_private: bool,
 }
 
 impl Default for ConstantName {
     fn default() -> Self {
-        ConstantName { apply_to_public: true, apply_to_protected: true, apply_to_package: true, apply_to_private: true }
+        ConstantName {
+            apply_to_public: true,
+            apply_to_protected: true,
+            apply_to_package_private: true,
+            apply_to_private: true,
+        }
     }
 }
 
@@ -286,7 +291,7 @@ impl ConstantName {
         match access {
             AccessModifier::Public => self.apply_to_public,
             AccessModifier::Protected => self.apply_to_protected,
-            AccessModifier::Package => self.apply_to_package,
+            AccessModifier::PackagePrivate => self.apply_to_package_private,
             AccessModifier::Private => self.apply_to_private,
         }
     }
@@ -363,7 +368,8 @@ impl Default for MagicNumber {
     }
 }
 
-/// Checkstyle ParameterNumber's `max`, `ignoreAnnotatedBy` and `ignoreOverriddenMethods`, and the option
+/// Checkstyle ParameterNumber's `max`, `ignoreAnnotatedBy` (as `ignore-annotated`, like the options of A002 and C011)
+/// and `ignoreOverriddenMethods`, and the option
 /// `max-constructor` of C010, which has no counterpart in Checkstyle.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
@@ -373,7 +379,7 @@ pub struct ParameterNumber {
     /// The most parameters a constructor may have, such as one that injects dependencies.
     pub max_constructor: Option<u32>,
     /// The annotations, by qualified name, of methods and constructors to skip, such as `jakarta.inject.Inject`.
-    pub ignore_annotated_by: Vec<String>,
+    pub ignore_annotated: Vec<String>,
     /// Whether methods annotated with `@Override`, whose parameters a supertype fixes, are skipped.
     pub ignore_overridden_methods: bool,
 }
@@ -383,7 +389,7 @@ impl Default for ParameterNumber {
         ParameterNumber {
             max: 7,
             max_constructor: None,
-            ignore_annotated_by: Vec::new(),
+            ignore_annotated: Vec::new(),
             ignore_overridden_methods: false,
         }
     }
@@ -413,20 +419,21 @@ impl Default for RecordComponentNumber {
             access_modifiers: vec![
                 AccessModifier::Public,
                 AccessModifier::Protected,
-                AccessModifier::Package,
+                AccessModifier::PackagePrivate,
                 AccessModifier::Private,
             ],
         }
     }
 }
 
-/// Checkstyle's access modifier options, where `package` is the access without modifier.
+/// The access levels of Checkstyle's access modifier options, where `package-private` (Checkstyle's `package`) is the access
+/// without modifier, spelt as in B285's `visibilities`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum AccessModifier {
     Public,
     Protected,
-    Package,
+    PackagePrivate,
     Private,
 }
 

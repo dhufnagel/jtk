@@ -18,7 +18,7 @@
 //! methods with a parameter of one of the types of the option `ignore-parameter-types`, by default `InvocationContext`
 //! of both packages, whose `proceed()` declares `throws Exception`; this covers the helpers an interceptor passes the
 //! context to. The interceptor annotations are recognized like the test annotations. Parameter types match like the
-//! annotations of A003's `ignore-annotations`, as Checkstyle matches types: by qualified name, or by simple name
+//! annotations of A003's `ignore-annotated`, as Checkstyle matches types: by qualified name, or by simple name
 //! unless a single-type import names another type so. Array and varargs parameters do not match.
 //! Constructors are always checked.
 

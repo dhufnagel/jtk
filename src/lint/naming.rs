@@ -16,9 +16,9 @@
 //! | N011 | type parameters | ClassTypeParameterName, MethodTypeParameterName, ... |
 //! | N012 | packages | PackageName |
 //!
-//! N004 checks the constants whose access the options `apply-to-public`, `apply-to-protected`, `apply-to-package` and
-//! `apply-to-private` (all by default true) select, where fields of interfaces and annotation types are public, as in
-//! Checkstyle. The constants it skips are not checked by N003 or N005 either.
+//! N004 checks the constants whose access the options `apply-to-public`, `apply-to-protected`,
+//! `apply-to-package-private` and `apply-to-private` (all by default true) select, where fields of interfaces and
+//! annotation types are public, as in Checkstyle. The constants it skips are not checked by N003 or N005 either.
 //!
 //! N013 (AbbreviationAsWordInName) and N014 (IllegalIdentifierName) are in their own modules.
 
@@ -134,7 +134,7 @@ pub(in crate::lint) fn access_modifier(mods: &Mods, context: &Context) -> Access
     } else if is_interface_member(context) {
         AccessModifier::Public
     } else {
-        AccessModifier::Package
+        AccessModifier::PackagePrivate
     }
 }
 

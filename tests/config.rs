@@ -138,7 +138,7 @@ fn rule_parameters_have_checkstyle_names() {
 
 #[test]
 fn visibility_modifier_options() {
-    let config = "[lint]\nselect = [\"A003\"]\n\n[lint.options.A003]\nignore-annotations = [\"jakarta.inject.Inject\", \"org.mockito.Mock\"]\n";
+    let config = "[lint]\nselect = [\"A003\"]\n\n[lint.options.A003]\nignore-annotated = [\"jakarta.inject.Inject\", \"org.mockito.Mock\"]\n";
     let source = r#"import jakarta.inject.Inject;
 import org.junit.Rule;
 import other.Mock;
@@ -161,7 +161,7 @@ class A {
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(line_numbers(&out), ["8", "10", "12"], "{out}");
 
-    let allowed = format!("{config}package-allowed = true\nprotected-allowed = true\n");
+    let allowed = format!("{config}package-private-allowed = true\nprotected-allowed = true\n");
     std::fs::write(d.path("jtk.toml"), allowed).unwrap();
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(line_numbers(&out), ["10"], "{out}");
@@ -687,8 +687,7 @@ enum G {
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(line_numbers(&out), ["1", "2", "3", "4", "8", "13"], "{out}");
 
-    let config =
-        "[lint]\nselect = [\"C011\"]\n\n[lint.options]\nC011 = { access-modifiers = [\"protected\", \"package\"] }\n";
+    let config = "[lint]\nselect = [\"C011\"]\n\n[lint.options]\nC011 = { access-modifiers = [\"protected\", \"package-private\"] }\n";
     std::fs::write(d.path("jtk.toml"), config).unwrap();
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(line_numbers(&out), ["2", "4", "13"], "{out}");
@@ -761,7 +760,7 @@ fn parameter_number_ignore_overridden_methods() {
 }
 
 #[test]
-fn parameter_number_ignore_annotated_by() {
+fn parameter_number_ignore_annotated() {
     let source = "import jakarta.inject.Inject;
 import other.Generated;
 
@@ -772,11 +771,11 @@ class A {
     void h(int a, int b, int c, int d, int e, int f, int g, int h) {}
 }
 ";
-    let d = Dir::new("ignore-annotated-by", &[("jtk.toml", "[lint]\nselect = [\"C010\"]\n"), ("A.java", source)]);
+    let d = Dir::new("ignore-annotated", &[("jtk.toml", "[lint]\nselect = [\"C010\"]\n"), ("A.java", source)]);
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(line_numbers(&out), ["5", "6", "7", "8"], "{out}");
 
-    let config = "[lint]\nselect = [\"C010\"]\n\n[lint.options]\nC010 = { ignore-annotated-by = [\"jakarta.inject.Inject\", \"javax.annotation.processing.Generated\"] }\n";
+    let config = "[lint]\nselect = [\"C010\"]\n\n[lint.options]\nC010 = { ignore-annotated = [\"jakarta.inject.Inject\", \"javax.annotation.processing.Generated\"] }\n";
     std::fs::write(d.path("jtk.toml"), config).unwrap();
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(line_numbers(&out), ["7", "8"], "{out}");
@@ -879,7 +878,7 @@ interface B {
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(line_numbers(&out), ["3", "4", "5"], "{out}");
 
-    let config = "[lint]\nselect = [\"N004\"]\n\n[lint.options]\nN004 = { apply-to-protected = false, apply-to-package = false }\n";
+    let config = "[lint]\nselect = [\"N004\"]\n\n[lint.options]\nN004 = { apply-to-protected = false, apply-to-package-private = false }\n";
     std::fs::write(d.path("jtk.toml"), config).unwrap();
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(line_numbers(&out), ["2", "5", "9", "13"], "{out}");
@@ -909,7 +908,7 @@ record D(int a) {
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(line_numbers(&out), ["3", "7", "7", "12", "15"], "{out}");
 
-    let config = "[lint]\nselect = [\"N004\"]\n\n[lint.options]\nN004 = { apply-to-package = false }\n";
+    let config = "[lint]\nselect = [\"N004\"]\n\n[lint.options]\nN004 = { apply-to-package-private = false }\n";
     std::fs::write(d.path("jtk.toml"), config).unwrap();
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(line_numbers(&out), ["7", "7"], "{out}");

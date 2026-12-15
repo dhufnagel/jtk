@@ -1,7 +1,7 @@
 //! Counts of declared things, as in Checkstyle:
 //!
 //! - C010: parameters of a method or constructor (Checkstyle ParameterNumber), at most `max`, and for constructors
-//!   `max-constructor` if set. Methods and constructors with one of the annotations of the option `ignore-annotated-by`
+//!   `max-constructor` if set. Methods and constructors with one of the annotations of the option `ignore-annotated`
 //!   (matched as in A002, by default none) are skipped, and with the option `ignore-overridden-methods` (by default
 //!   off) methods annotated with `@Override`,
 //! - C011: components of a record (Checkstyle RecordComponentNumber), of the records with one of the access modifiers
@@ -30,7 +30,7 @@ pub fn check_parameters(tree: &Tree, context: &Context, diagnostics: &mut Vec<Di
     let count = method.params.len() + usize::from(method.receiver.is_some());
     let annotations = &method.mods.annotations;
     if count <= max
-        || has_annotation(annotations, &options.ignore_annotated_by, context.ancestors[0])
+        || has_annotation(annotations, &options.ignore_annotated, context.ancestors[0])
         || options.ignore_overridden_methods && annotations.iter().any(is_override)
     {
         return;

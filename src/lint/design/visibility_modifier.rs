@@ -1,9 +1,9 @@
 //! A003: a field that is not private (Checkstyle VisibilityModifier).
 //!
 //! Allowed are `static final` fields, a public `serialVersionUID`, and fields with one of the annotations of the
-//! option `ignore-annotations`, by default JUnit's `@Rule` and `@ClassRule` and Guava's `@VisibleForTesting`. As in
+//! option `ignore-annotated`, by default JUnit's `@Rule` and `@ClassRule` and Guava's `@VisibleForTesting`. As in
 //! Checkstyle, an annotation matches by its qualified name, or by its simple name unless a single-type import names
-//! another type so; a configured list replaces the default. The options `package-allowed` and `protected-allowed`
+//! another type so; a configured list replaces the default. The options `package-private-allowed` and `protected-allowed`
 //! allow package-private and protected fields. Interface and annotation constants are not fields in this sense.
 
 use super::has_annotation;
@@ -27,9 +27,9 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     let is_protected = mods.has(Modifier::Protected);
     if mods.has(Modifier::Private)
         || (is_protected && options.protected_allowed)
-        || (!is_public && !is_protected && options.package_allowed)
+        || (!is_public && !is_protected && options.package_private_allowed)
         || (mods.has(Modifier::Static) && mods.has(Modifier::Final))
-        || has_annotation(&mods.annotations, &options.ignore_annotations, context.ancestors[0])
+        || has_annotation(&mods.annotations, &options.ignore_annotated, context.ancestors[0])
     {
         return;
     }
