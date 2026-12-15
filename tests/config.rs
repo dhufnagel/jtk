@@ -154,6 +154,42 @@ class A {
 }
 
 #[test]
+fn final_class_ignore_annotated() {
+    let source = r#"import jakarta.persistence.Entity;
+import other.Embeddable;
+
+@Entity
+class A {
+    private A() {}
+}
+
+@jakarta.persistence.MappedSuperclass
+class B {
+    private B() {}
+}
+
+@Embeddable
+class C {
+    private C() {}
+}
+
+@Deprecated
+class D {
+    private D() {}
+}
+"#;
+    let d = Dir::new("final-class", &[("jtk.toml", "[lint]\nselect = [\"A002\"]\n"), ("A.java", source)]);
+    let lines = |out: &str| -> Vec<String> { out.lines().map(|l| l.split(':').nth(1).unwrap().to_string()).collect() };
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(lines(&out), ["4", "9", "14", "19"], "{out}");
+
+    let config = "[lint]\nselect = [\"A002\"]\n\n[lint.options]\nA002 = { ignore-annotated = [\"jakarta.persistence.Entity\", \"jakarta.persistence.Embeddable\", \"jakarta.persistence.MappedSuperclass\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(lines(&out), ["14", "19"], "{out}");
+}
+
+#[test]
 fn avoid_static_import_excludes() {
     let config = "[lint]\nselect = [\"I003\"]\n\n[lint.options]\nI003 = { excludes = [\"java.lang.Math.max\", \" org.hamcrest.Matchers.*\"] }\n";
     let source = r#"import static java.lang.Math.max;

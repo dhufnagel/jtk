@@ -15,6 +15,8 @@ pub struct RuleOptions {
     pub illegal_catch: IllegalTypes,
     #[serde(rename = "B021")]
     pub illegal_throws: IllegalTypes,
+    #[serde(rename = "A002")]
+    pub final_class: FinalClass,
     #[serde(rename = "A003")]
     pub visibility_modifier: VisibilityModifier,
     #[serde(rename = "N013")]
@@ -67,6 +69,7 @@ impl Default for RuleOptions {
             avoid_static_import: AvoidStaticImport::default(),
             illegal_catch: IllegalTypes::of(&["Exception", "Error", "RuntimeException", "Throwable"]),
             illegal_throws: IllegalTypes::of(&["Error", "RuntimeException", "Throwable"]),
+            final_class: FinalClass::default(),
             visibility_modifier: VisibilityModifier::default(),
             abbreviation_in_name: AbbreviationInName::default(),
             declaration_usage_distance: DeclarationUsageDistance::default(),
@@ -130,6 +133,15 @@ impl IllegalTypes {
     fn of(names: &[&str]) -> IllegalTypes {
         IllegalTypes { illegal_class_names: strings(names) }
     }
+}
+
+/// The classes A002 skips, which Checkstyle FinalClass and PMD ClassWithOnlyPrivateConstructorsShouldBeFinal do not
+/// have.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct FinalClass {
+    /// The annotations, by qualified name, of classes that frameworks subclass, such as JPA entities.
+    pub ignore_annotated: Vec<String>,
 }
 
 /// Checkstyle VisibilityModifier's `ignoreAnnotationCanonicalNames` (as `ignore-annotations`), `packageAllowed` and

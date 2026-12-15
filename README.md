@@ -181,6 +181,7 @@ Rules with parameters, with their defaults:
 | `I003` | `excludes = []`, the members (`java.lang.Math.max`) and classes (`org.hamcrest.Matchers.*`) that may be imported statically; a class also allows the static imports of its members |
 | `B020` | `illegal-class-names = ["Exception", "Error", "RuntimeException", "Throwable"]` |
 | `B021` | `illegal-class-names = ["Error", "RuntimeException", "Throwable"]` |
+| `A002` | `ignore-annotated = []`, the annotations by qualified name of classes to skip, such as `jakarta.persistence.Entity` |
 | `A003` | `ignore-annotations = ["org.junit.Rule", "org.junit.ClassRule", "com.google.common.annotations.VisibleForTesting"]`, the annotations by qualified name that allow a non-private field (a configured list replaces the default); `package-allowed = false`; `protected-allowed = false` |
 | `N013` | `allowed-abbreviation-length = 3` |
 | `A014` | `allowed-distance = 3` |
