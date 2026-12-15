@@ -1,0 +1,80 @@
+src/lint/bugs/return_null_collection.rs
+  s_522b27a9b8706c::t_a9191b8b450fd1 45-47
+  s_522b27a9b8706c::t_89bd83a862bd46 83
+src/lint/logging/shared.rs
+  s_522b27a9b8706c::t_89bd83a862bd46 151
+src/lint/simplifications/collector_to_list.rs
+  s_522b27a9b8706c::t_89bd83a862bd46 71,156
+src/lint/design.rs
+  s_522b27a9b8706c::t_af11f50b43b8b8 22
+src/lint/names.rs
+  s_522b27a9b8706c::t_a9191b8b450fd1 102,116
+  s_522b27a9b8706c::t_af11f50b43b8b8 7,9-12,14-15,17-29,46-47,78,89,93,117-177
+  s_522b27a9b8706c::t_12f0cefb6e3973 1-4
+src/lint/bugs/shared_misc.rs
+  s_522b27a9b8706c::t_d23d3eb9fbd15c 5
+src/lint/design/package_directory.rs
+  s_522b27a9b8706c::t_89bd83a862bd46 29
+  s_522b27a9b8706c::t_e5f5172d7ec6d1 10
+src/lint/design/throws_exception.rs
+  s_522b27a9b8706c::t_e5f5172d7ec6d1 25
+  s_522b27a9b8706c::t_89bd83a862bd46 91,107
+  s_522b27a9b8706c::t_a9191b8b450fd1 156-159,176-178
+src/lint/complexity/counts.rs
+  s_522b27a9b8706c::t_e5f5172d7ec6d1 17
+src/lint/class_reference.rs
+  s_522b27a9b8706c::t_e5f5172d7ec6d1 5
+src/lint/design/protected_in_final_class.rs
+  s_522b27a9b8706c::t_e5f5172d7ec6d1 13
+src/lint/simplifications/static_via_instance.rs
+  s_522b27a9b8706c::t_a4728f78998b3e 15
+  s_522b27a9b8706c::t_d23d3eb9fbd15c 20
+  s_522b27a9b8706c::t_a9191b8b450fd1 82-85
+src/lint/custom/forbidden_name.rs
+  s_522b27a9b8706c::t_e5f5172d7ec6d1 26
+src/lint/concurrency/shared.rs
+  s_522b27a9b8706c::t_d23d3eb9fbd15c 4
+  s_522b27a9b8706c::t_a9191b8b450fd1 5
+src/lint/design/same_return_value.rs
+  s_522b27a9b8706c::t_e5f5172d7ec6d1 42,44
+  s_522b27a9b8706c::t_a9191b8b450fd1 41
+src/lint/modernization/path_of.rs
+  s_522b27a9b8706c::t_a9191b8b450fd1 24-25
+src/lint/testing/test_method_prefix.rs
+  s_522b27a9b8706c::t_e5f5172d7ec6d1 39
+src/lint/simplifications/shared_batch3.rs
+  s_522b27a9b8706c::t_a4728f78998b3e 199,219
+  s_522b27a9b8706c::t_a9191b8b450fd1 217-218
+src/lint/rest/redundant_path_param_constraint.rs
+  s_522b27a9b8706c::t_89bd83a862bd46 167
+src/lint/bugs/illegal_throws.rs
+  s_522b27a9b8706c::t_e5f5172d7ec6d1 20
+src/lint/naming.rs
+  s_522b27a9b8706c::t_d23d3eb9fbd15c 295
+  s_522b27a9b8706c::t_a4728f78998b3e 30
+src/lint/simplifications/stream_of.rs
+  s_522b27a9b8706c::t_a9191b8b450fd1 39
+src/lint/rest/shared.rs
+  s_522b27a9b8706c::t_e5f5172d7ec6d1 7
+src/lint/design/visibility_modifier.rs
+  s_522b27a9b8706c::t_e5f5172d7ec6d1 10
+src/lint/design/final_class.rs
+  s_522b27a9b8706c::t_e5f5172d7ec6d1 12
+  s_522b27a9b8706c::t_89bd83a862bd46 76,113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "13879c37917c4a61d877eefe2a01fc0260e57296",
+  "prompts": {},
+  "sessions": {
+    "s_522b27a9b8706c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0390025d-f561-4f03-8871-72cce4785c47",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Dominik Hufnagel <dominik.hufnagel@buchner.de>"
+    }
+  }
+}
