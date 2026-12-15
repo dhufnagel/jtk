@@ -117,6 +117,22 @@ class C {
 }
 
 #[test]
+fn skips_fields_assigned_through_a_member_select() {
+    let source = "import java.util.Optional;
+class C {
+    Optional<String> opt;
+    static Optional<String> s;
+    void f() {
+        opt.map(x -> { this.opt = Optional.empty(); return opt.get(); });
+        opt.map(x -> { C.this.opt = Optional.empty(); return opt.get(); });
+        s.map(x -> { C.s = Optional.empty(); return s.get(); });
+    }
+}
+";
+    assert!(violations("S165", source).is_empty());
+}
+
+#[test]
 fn reports_a_nested_lambda_on_the_same_optional_once() {
     let source = "class C {
     void f(java.util.Optional<String> o) {

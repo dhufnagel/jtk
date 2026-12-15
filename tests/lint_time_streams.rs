@@ -295,25 +295,40 @@ fn stream_of_keeps_the_element_type() {
         ("Arrays.stream(new B[] {new B(), b})", "Stream.of(new B(), b)"),
         ("Arrays.stream(new Character[] {'a'})", "Stream.of('a')"),
         ("Arrays.stream(new Object[] {p})", "Stream.of(p)"),
+        // A single element that is certainly no array, which `Stream.<Object>of` streams as it is.
+        ("Arrays.stream(new Object[] {\"a\"})", "Stream.<Object>of(\"a\")"),
+        ("Arrays.stream(new Object[] {new B()})", "Stream.<Object>of(new B())"),
+        ("Arrays.stream(new java.io.Serializable[] {b})", "Stream.<java.io.Serializable>of(b)"),
         // Elements that may have another type.
         ("Arrays.stream(new Number[] {1, 2L})", "Stream.<Number>of(1, 2L)"),
         ("Arrays.stream(new Object[] {\"a\", b})", "Stream.<Object>of(\"a\", b)"),
         ("Arrays.stream(new List<?>[] {x, y})", "Stream.<List<?>>of(x, y)"),
         ("Arrays.stream(new B[] {c})", "Stream.<B>of(c)"),
         ("Arrays.stream(new int[][] {x, y})", "Stream.<int[]>of(x, y)"),
-        // Primitive streams.
-        ("Arrays.stream(new int[] {1, 'a'})", "IntStream.of(1, 'a')"),
-        ("Arrays.stream(new long[] {1})", "LongStream.of(1)"),
-        ("Arrays.stream(new double[] {1, 2.5})", "DoubleStream.of(1, 2.5)"),
-        // `Arrays.asList` infers its type like `Stream.of`; a single argument is streamed alike.
+        // `Arrays.asList` infers its type like `Stream.of`; a single argument that is no array is streamed alike.
         ("Arrays.asList(b, c).stream()", "Stream.of(b, c)"),
         ("Arrays.<Object>asList(b, c).stream()", "Stream.<Object>of(b, c)"),
-        ("Arrays.asList(x).stream()", "Stream.of(x)"),
+        ("Arrays.asList(b).stream()", "Stream.of(b)"),
+        ("Arrays.asList(\"a\").stream()", "Stream.of(\"a\")"),
+        ("Arrays.asList(new B()).stream()", "Stream.of(new B())"),
     ] {
-        let source = stream_class(&format!("  void f(B b, C c, Object p) {{\n    Object o = {code};\n  }}\n"));
-        let result = fixed("S189", &source);
-        assert!(result.contains(&format!("    Object o = {expected};\n")), "{result}");
+        let body = |code: &str| format!("  void f(B b, C c, Object p) {{\n    Object o = {code};\n  }}\n");
+        let result = fixed("S189", &stream_class(&body(code)));
+        assert_eq!(result, stream_class(&body(expected)));
         assert_eq!(fixed("S189", &result), result);
+    }
+    for (code, expected, class) in [
+        ("Arrays.stream(new int[] {1, 'a'})", "IntStream.of(1, 'a')", "IntStream"),
+        ("Arrays.stream(new long[] {1})", "LongStream.of(1)", "LongStream"),
+        ("Arrays.stream(new double[] {1, 2.5})", "DoubleStream.of(1, 2.5)", "DoubleStream"),
+    ] {
+        let source = format!("import java.util.Arrays;\nclass A {{\n  Object o = {code};\n}}\n");
+        assert_eq!(
+            fixed("S189", &source),
+            format!(
+                "import java.util.Arrays;\nimport java.util.stream.{class};\nclass A {{\n  Object o = {expected};\n}}\n"
+            )
+        );
     }
 }
 
@@ -330,7 +345,6 @@ fn stream_of_is_not_fixed_where_the_stream_could_differ() {
         "Arrays.stream(new java.lang.Character[] {65})",
         // Null, nested initializers, annotated dimensions.
         "Arrays.stream(new String[] {null})",
-        "Arrays.asList(null).stream()",
         "Arrays.stream(new int[][] {{1}, {2}})",
         "Arrays.stream(new String @A [] {\"a\"})",
         // Comments outside the elements.
@@ -338,7 +352,7 @@ fn stream_of_is_not_fixed_where_the_stream_could_differ() {
         "Arrays.asList(\"a\").stream(/* c */)",
     ] {
         let source = stream_class(&format!("  String[] s;\n  Object o = {code};\n"));
-        assert_eq!(violations("S189", &source).len(), 1, "{source}");
+        assert_eq!(violations("S189", &source), ["5:14 S189"], "{source}");
         assert_eq!(fixed("S189", &source), source);
     }
     // Comments between the elements are kept.
@@ -385,12 +399,20 @@ fn stream_of_near_misses() {
         "Arrays.stream(new String[] {\"a\"}, 0, 1)",
         "Arrays.stream(new char[] {'a'})",
         "Arrays.asList().stream()",
+        // A single argument that may be an array, whose elements `asList` lists.
+        "Arrays.asList(x).stream()",
+        "Arrays.asList(s).stream()",
+        "Arrays.asList(v).stream()",
+        "Arrays.asList(null).stream()",
+        "Arrays.asList(new String[] {\"a\"}).stream()",
+        "Arrays.asList(f()).stream()",
         "Arrays.asList(\"a\").parallelStream()",
         "List.of(\"a\", \"b\").stream()",
         "Other.stream(new String[] {\"a\"})",
         "Other.asList(\"a\").stream()",
     ] {
-        let source = stream_class(&format!("  Object o = {code};\n"));
+        let source =
+            stream_class(&format!("  String[] s;\n  void g() {{\n    var v = s;\n    Object o = {code};\n  }}\n"));
         assert!(violations("S189", &source).is_empty(), "{source}");
     }
     let source = "import a.Arrays;\nclass A {\n  Object o = Arrays.stream(new String[] {\"a\"});\n}\n";

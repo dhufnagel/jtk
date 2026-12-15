@@ -1,5 +1,5 @@
-//! Helpers of the rules S028 to S137 that need what little the file tells about types: the declared types of local
-//! names and what a type name written in the file refers to.
+//! Helpers of the simplification rules that need what little the file tells about types: the declared types of local
+//! names, what a type name written in the file refers to, and whether a variable is assigned.
 
 use crate::lint::tree::{Context, for_each_descendant};
 use jtk_parser::ast::{ClassDecl, ClassKind, K, Tree, VarDecl};
@@ -178,6 +178,11 @@ pub(super) fn class_name<'t>(ty: &'t Tree, context: &Context<'t>) -> Option<Stri
     }
 }
 
+/// Whether the variable is declared with the type `ty`, written without whitespace.
+pub(super) fn is_declared_as(var: &VarDecl, ty: &str, context: &Context) -> bool {
+    var.ty.as_deref().is_some_and(|t| without_whitespace(context.source(t)) == ty)
+}
+
 pub(super) fn without_whitespace(code: &str) -> String {
     code.chars().filter(|c| !c.is_whitespace()).collect()
 }
@@ -267,7 +272,19 @@ fn declares_in(tree: &Tree, name: &str) -> bool {
 
 /// Whether the variable `name` is assigned, incremented or decremented in the tree.
 pub(super) fn is_assigned_in(tree: &Tree, name: &str) -> bool {
-    let is_name = |t: &Tree| matches!(&crate::lint::tree::strip_parens(t).kind, K::Ident(n) if n == name);
+    is_target_assigned_in(tree, &|t| matches!(&t.kind, K::Ident(n) if n == name))
+}
+
+/// Whether a field named `name` is assigned, incremented or decremented in the tree by a qualified name
+/// (`this.name`, `C.this.name`, `C.name` or `other.name`); a bare `name` is covered by [`is_assigned_in`].
+pub(super) fn is_member_assigned_in(tree: &Tree, name: &str) -> bool {
+    is_target_assigned_in(tree, &|t| matches!(&t.kind, K::MemberSelect { name: n, .. } if n == name))
+}
+
+/// Whether an assignment, increment or decrement in the tree has a target (without parentheses) that `is_target`
+/// accepts.
+fn is_target_assigned_in(tree: &Tree, is_target: &dyn Fn(&Tree) -> bool) -> bool {
+    let is_name = |t: &Tree| is_target(crate::lint::tree::strip_parens(t));
     let mut found = false;
     for_each_descendant(tree, &mut |t, _| {
         found |= match &t.kind {

@@ -6,7 +6,7 @@ use std::cell::OnceCell;
 use std::ops::Range;
 use std::path::Path;
 
-use crate::lint::{Diagnostic, ProjectIndex, Rule, RuleOptions, Selection};
+use crate::lint::{Diagnostic, Edit, ProjectIndex, Rule, RuleOptions, Selection};
 use jtk_parser::ast::{K, LitKind, Tag, Tree};
 use jtk_parser::lexer::{RawKind, lex};
 
@@ -306,6 +306,59 @@ pub(super) fn in_type(root: &Tree, path: &[&Tree]) -> bool {
         parent = child;
     }
     in_type
+}
+
+/// The edit that removes a member declaration with the comments directly above it (its Javadoc), and the blank line
+/// after it if there is one before it too or it is the first member, or the blank line before it if it is the last
+/// member.
+pub(super) fn member_removal(member: &Tree, context: &Context) -> Edit {
+    let text = context.text;
+    let lines_above = member_comment_range(member, context).start..member.start;
+    let comments: Vec<_> = context.tokens().comments_in(lines_above).collect();
+    let mut start = member.start;
+    for comment in comments.iter().rev() {
+        let between = &text[comment.end..start];
+        let line_start = text[..comment.start].rfind('\n').map_or(0, |i| i + 1);
+        let starts_line = text[line_start..comment.start].trim().is_empty();
+        if !starts_line || !between.trim().is_empty() || between.matches('\n').count() > 1 {
+            break;
+        }
+        start = comment.start;
+    }
+    let end = member.end;
+    let line_start = text[..start].rfind('\n').map_or(0, |i| i + 1);
+    let line_end = text[end..].find('\n').map_or(text.len(), |i| end + i + 1);
+    if !text[line_start..start].trim().is_empty() || !text[end..line_end].trim().is_empty() {
+        // Not alone on its lines.
+        let trailing = text[end..].len() - text[end..].trim_start_matches([' ', '\t']).len();
+        return Edit::new(start..end + trailing, "");
+    }
+    let blank_line_before = text[..line_start].strip_suffix('\n').is_some_and(|before| {
+        let previous_line_start = before.rfind('\n').map_or(0, |i| i + 1);
+        before[previous_line_start..].trim().is_empty()
+    });
+    let first_member = text[..line_start].trim_end().ends_with('{');
+    let next_line_end = text[line_end..].find('\n').map_or(text.len(), |i| line_end + i + 1);
+    let next_line = &text[line_end..next_line_end];
+    let blank_line_after = next_line.trim().is_empty() && next_line_end > line_end;
+    let mut range = line_start..line_end;
+    if blank_line_before && next_line.trim_start().starts_with('}') {
+        let before = &text[..line_start - 1];
+        range.start = before.rfind('\n').map_or(0, |i| i + 1);
+    } else if (blank_line_before || first_member) && blank_line_after {
+        range.end = next_line_end;
+    }
+    Edit::new(range, "")
+}
+
+/// The range whose comments belong to a member: from the end of the line of the token before it (a trailing comment
+/// of the previous member does not count) to the end of the member's last line.
+pub(super) fn member_comment_range(member: &Tree, context: &Context) -> Range<usize> {
+    let text = context.text;
+    let previous_end = context.tokens().previous(member.start).map_or(0, |token| token.end);
+    let start = text[previous_end..member.start].find('\n').map_or(previous_end, |i| previous_end + i);
+    let end = text[member.end..].find('\n').map_or(text.len(), |i| member.end + i);
+    start..end
 }
 
 /// The range that removes a span of source, such as a declaration with its leading comments: its whole lines if
