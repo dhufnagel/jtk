@@ -50,7 +50,7 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 
 **Nachtrag 15.12.2026:** X005 ist umgesetzt (GitHub-Issue #23), nicht im Standard-Set: Methodennamen, die auf eines der konfigurierten Muster passen, etwa `find…ById`, wenn Zugriffe über die ID `get…` heißen. Solche Konventionen lassen sich mit den N-Regeln nicht ausdrücken, die je Elementart nur ein Muster erlauben. Die Muster passen auf den ganzen Namen, jede Regel nennt ihre Meldung; ohne Einträge meldet die Regel nichts. Geprüft werden nur Methoden, nicht Felder und Typen (im Issue optional); Konstruktoren und `@Override`-Methoden sind ausgenommen, weil der Name nicht frei gewählt ist, weitere über `ignore-annotated`. X001–X004 bleiben geplant.
 
-**Nachtrag 15.12.2026:** Neue Kategorie **R** REST (Jakarta REST, Quarkus REST), Modul `src/lint/rest.rs`. Vergeben sind R001 (redundante `@NotNull`/`@NotEmpty` auf Pfadparametern, GitHub-Issue #20, umgesetzt, im Standard-Set), R002 (Namen von Query-Parametern, #19) und R003 (Muster der Pfadsegmente, #61). Neue R-Regeln beginnen bei R004.
+**Nachtrag 15.12.2026:** Neue Kategorie **R** REST (Jakarta REST, Quarkus REST), Modul `src/lint/rest.rs`. Vergeben sind R001 (redundante `@NotNull`/`@NotEmpty` auf Pfadparametern, GitHub-Issue #20, umgesetzt, im Standard-Set), R002 (Namen von Query-Parametern, #19) und R003 (Muster der Pfadsegmente, #61), beide umgesetzt, nicht im Standard-Set, mit den Optionen `pattern` und `ignore-annotated`. Neue R-Regeln beginnen bei R004.
 
 **Nachtrag 15.12.2026:** A065 (Methode gibt stets dieselbe Konstante zurück, IntelliJ SameReturnValue) ist umgesetzt und laut GitHub-Issue #51 im Standard-Set. Abweichend vom Katalog prüft sie nur private und package-private Methoden, die nicht überschrieben werden können, und meldet benannte Konstanten nur in private Methoden: Auf den JDK-Quellen waren public/protected Methoden und package-private `getInstance()` fast immer bewusste API (Singleton-Fabriken). Auf rund 8600 Dateien (JDK-Module java.base, java.desktop, java.xml, jdk.compiler, Checkstyle, SmallRye) meldet sie danach 33 Methoden, meist `return true` nach Seiteneffekten und plattformabhängige Konstanten.
 
@@ -1006,7 +1006,8 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | Code | Regel | Stufe | Fix | Herkunft | Beispiel | Hinweis |
 |---|---|---|---|---|---|---|
 | R001 | Redundante Not-null-Bedingung auf Pfadparameter ★ ✅ umgesetzt | 2 | ✅ | GitHub-Issue #20 | `Item get(@RestPath @NotNull UUID id)` | `@NotEmpty` nur bei Template ohne Regex, `@NotBlank` nie (`%20`); nicht in REST-Clients |
-| R003 | Pfadsegment passt nicht auf das Muster ✅ umgesetzt | 1 | – | GitHub-Issue #61 | `@Path("/serviceItems/{itemId}")` → `/service-items/{itemId}` | Optionen `pattern` (Standard kebab-case) und `ignore-annotated-types` (Standard `@RegisterRestClient`); Templates und gemischte Segmente (`v{version}`) übersprungen; nicht im Standard-Set |
+| R002 | Name eines Query-Parameters entspricht nicht dem Muster ✅ umgesetzt | 2 | – | GitHub-Issue #19 | `List<Item> list(@RestQuery("page_size") int pageSize)` | Optionen `pattern` (ganzer Name, Standard `[a-z][a-zA-Z0-9]*`) und `ignore-annotated` (Standard `@RegisterRestClient`); nur explizite Namen von `@RestQuery`/`@QueryParam`, auch Felder und Record-Komponenten (Bean-Parameter); nicht im Standard-Set |
+| R003 | Pfadsegment passt nicht auf das Muster ✅ umgesetzt | 1 | – | GitHub-Issue #61 | `@Path("/serviceItems/{itemId}")` → `/service-items/{itemId}` | Optionen `pattern` (Standard kebab-case) und `ignore-annotated` (Standard `@RegisterRestClient`); Templates und gemischte Segmente (`v{version}`) übersprungen; nicht im Standard-Set |
 
 ## 4. Durch bestehende jtk-Regeln abgedeckt
 

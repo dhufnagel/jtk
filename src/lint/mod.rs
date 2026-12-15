@@ -276,6 +276,7 @@ rules! {
     SameReturnValue "A065" [] [],
     TestMethodPrefix "T007" [] [],
     PathSegmentName "R003" [] [],
+    QueryParamName "R002" [] [],
 }
 
 impl Rule {

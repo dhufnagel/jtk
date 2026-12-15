@@ -259,7 +259,7 @@ interface ItemClient {
 }
 "#;
     assert!(lines_of("R003", source).is_empty());
-    let options = "[R003]\nignore-annotated-types = [\"com.example.External\"]\n";
+    let options = "[R003]\nignore-annotated = [\"com.example.External\"]\n";
     assert_eq!(
         violations_with_options("R003", options, source),
         [
@@ -278,4 +278,101 @@ class ItemResource {
 }
 "#;
     assert!(violations_with_options("R003", options, source).is_empty());
+}
+
+#[test]
+fn query_param_name() {
+    let source = r#"import org.jboss.resteasy.reactive.RestQuery;
+
+class ItemResource {
+    List<Item> list(@RestQuery("page_size") int pageSize, @RestQuery("pageSize") int size) { return null; }
+}
+"#;
+    assert_eq!(
+        violations_with_options("R002", "", source),
+        ["4:32 R002 Query parameter name 'page_size' does not match the pattern '[a-z][a-zA-Z0-9]*'"]
+    );
+}
+
+#[test]
+fn query_param_name_annotations() {
+    let source = r#"import javax.ws.rs.QueryParam;
+import org.jboss.resteasy.reactive.RestQuery;
+
+class ItemResource {
+    ItemResource(@QueryParam("Sort") String sort) {}
+
+    List<Item> list(
+            @QueryParam(value = "page-size") int a,
+            @jakarta.ws.rs.QueryParam("page_" + "number") final int b,
+            @QueryParam(Names.PAGE) int c,
+            @RestQuery int page_size,
+            @RestQuery("") int other_name,
+            @RestQuery("pageSize") int d,
+            @PathParam("item_id") String id,
+            @com.example.QueryParam("x_y") int e) {
+        return null;
+    }
+}
+"#;
+    assert_eq!(lines_of("R002", source), [5, 8, 9]);
+}
+
+#[test]
+fn query_param_name_rest_client() {
+    let source = r#"import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
+import org.jboss.resteasy.reactive.RestQuery;
+
+@RegisterRestClient(configKey = "items")
+interface ItemClient {
+    List<Item> list(@RestQuery("page_size") int pageSize);
+
+    interface Nested {
+        List<Item> list(@RestQuery("page_size") int pageSize);
+    }
+}
+"#;
+    assert!(lines_of("R002", source).is_empty());
+    assert_eq!(violations_with_options("R002", "R002 = { ignore-annotated = [] }", source).len(), 2);
+}
+
+#[test]
+fn query_param_name_options() {
+    let source = r#"import org.jboss.resteasy.reactive.RestQuery;
+import com.example.External;
+
+class ItemResource {
+    List<Item> list(@RestQuery("page_size") int a, @RestQuery("pageSize") int b) { return null; }
+}
+
+@External
+class ExternalResource {
+    List<Item> list(@RestQuery("pageSize") int b) { return null; }
+}
+"#;
+    let options = r#"R002 = { pattern = "[a-z]+(_[a-z]+)*", ignore-annotated = ["com.example.External"] }"#;
+    assert_eq!(
+        violations_with_options("R002", options, source),
+        ["5:63 R002 Query parameter name 'pageSize' does not match the pattern '[a-z]+(_[a-z]+)*'"]
+    );
+}
+
+#[test]
+fn query_param_name_bean_params() {
+    let source = r#"import jakarta.ws.rs.QueryParam;
+import org.jboss.resteasy.reactive.RestQuery;
+
+class Paging {
+    @QueryParam("page_size")
+    int pageSize;
+
+    @RestQuery
+    int page_number;
+
+    @RestQuery("sort_by") String sortBy, order;
+}
+
+record Filter(@RestQuery("min_price") int minPrice, @RestQuery("maxPrice") int maxPrice) {}
+"#;
+    assert_eq!(lines_of("R002", source), [5, 11, 14]);
 }

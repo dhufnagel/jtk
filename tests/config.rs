@@ -1020,9 +1020,36 @@ fn path_segment_name_options() {
 
     for (options, error) in [
         ("pattern = \"[a-z\"", "invalid pattern `[a-z`"),
-        ("ignore-annotated = []", "unknown field `ignore-annotated`"),
+        ("ignore-annotated-types = []", "unknown field `ignore-annotated-types`"),
     ] {
         let config = format!("[lint]\nselect = [\"R003\"]\n\n[lint.options]\nR003 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{err}");
+    }
+}
+
+#[test]
+fn query_param_name_options() {
+    let source = "class A {\n    Object list(@org.jboss.resteasy.reactive.RestQuery(\"pageSize\") int size) { return null; }\n}\n";
+    let d = Dir::new("query-param-name", &[("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert!(!out.contains("R002"), "not in the default set: {out}");
+
+    let config = "[lint]\nselect = [\"R002\"]\n\n[lint.options]\nR002 = { pattern = \"^[a-z]+(_[a-z]+)*$\" }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert!(
+        out.contains(":2:56: R002 Query parameter name 'pageSize' does not match the pattern '^[a-z]+(_[a-z]+)*$'"),
+        "{out}"
+    );
+
+    for (options, error) in [
+        ("pattern = \"[a-z\"", "invalid pattern `[a-z`"),
+        ("ignore-annotated-types = []", "unknown field `ignore-annotated-types`"),
+    ] {
+        let config = format!("[lint]\nselect = [\"R002\"]\n\n[lint.options]\nR002 = {{ {options} }}\n");
         std::fs::write(d.path("jtk.toml"), config).unwrap();
         let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
         assert_eq!(code, 2, "{options}");

@@ -81,6 +81,8 @@ pub struct RuleOptions {
     pub test_method_prefix: TestMethodPrefix,
     #[serde(rename = "R003")]
     pub path_segment_name: PathSegmentName,
+    #[serde(rename = "R002")]
+    pub query_param_name: QueryParamName,
 }
 
 impl Default for RuleOptions {
@@ -121,6 +123,7 @@ impl Default for RuleOptions {
             same_return_value: SameReturnValue::default(),
             test_method_prefix: TestMethodPrefix::default(),
             path_segment_name: PathSegmentName::default(),
+            query_param_name: QueryParamName::default(),
         }
     }
 }
@@ -490,7 +493,11 @@ pub enum AccessModifier {
 /// A regular expression that a name matches as a whole, as `.*Request` matches `OrderRequest` but not
 /// `OrderRequestRow`. Keeps the pattern as configured, for messages.
 #[derive(Debug, Clone)]
-pub struct NamePattern(Regex, String);
+pub struct NamePattern {
+    whole: Regex,
+    /// The pattern as configured, without the anchors and suffix added to match whole names.
+    configured: String,
+}
 
 impl NamePattern {
     fn new(pattern: &str) -> Result<Self, String> {
@@ -502,24 +509,24 @@ impl NamePattern {
     fn followed_by(pattern: &str, suffix: &str) -> Result<Self, String> {
         Regex::new(pattern).map_err(|e| format!("invalid pattern `{pattern}`: {e}"))?;
         match Regex::new(&format!("^(?:{pattern}){suffix}$")) {
-            Ok(whole) => Ok(NamePattern(whole, pattern.to_string())),
+            Ok(whole) => Ok(NamePattern { whole, configured: pattern.to_string() }),
             Err(e) => Err(format!("invalid pattern `{pattern}` as a whole name: {e}")),
         }
     }
 
     pub fn matches(&self, name: &str) -> bool {
-        self.0.is_match(name)
+        self.whole.is_match(name)
     }
 
-    /// The pattern as configured, without the anchors and suffix of the whole-name match.
-    pub fn as_str(&self) -> &str {
-        &self.1
+    /// The pattern as configured (without the suffix of [`NamePattern::followed_by`]), for messages.
+    pub fn as_configured(&self) -> &str {
+        &self.configured
     }
 }
 
 impl PartialEq for NamePattern {
     fn eq(&self, other: &Self) -> bool {
-        self.0.as_str() == other.0.as_str()
+        self.whole.as_str() == other.whole.as_str()
     }
 }
 
@@ -695,7 +702,7 @@ pub struct ForbiddenName {
 pub struct PathSegmentName {
     pub pattern: NamePattern,
     /// Annotations (qualified) of types whose paths are not checked, such as REST clients that call foreign APIs.
-    pub ignore_annotated_types: Vec<String>,
+    pub ignore_annotated: Vec<String>,
 }
 
 impl Default for PathSegmentName {
@@ -703,7 +710,27 @@ impl Default for PathSegmentName {
     fn default() -> Self {
         PathSegmentName {
             pattern: NamePattern::new("[a-z0-9]+(-[a-z0-9]+)*").expect("valid pattern"),
-            ignore_annotated_types: strings(&["org.eclipse.microprofile.rest.client.inject.RegisterRestClient"]),
+            ignore_annotated: strings(&["org.eclipse.microprofile.rest.client.inject.RegisterRestClient"]),
+        }
+    }
+}
+
+/// The pattern R002 requires of query parameter names, and the annotations of the types it skips.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct QueryParamName {
+    /// The pattern the explicit names must match as a whole.
+    pub pattern: NamePattern,
+    /// Annotations (qualified) of the types whose query parameters are not checked, with their nested types.
+    pub ignore_annotated: Vec<String>,
+}
+
+impl Default for QueryParamName {
+    /// Lower camel case, and REST clients skipped: the API they call dictates their names.
+    fn default() -> Self {
+        QueryParamName {
+            pattern: NamePattern::new("[a-z][a-zA-Z0-9]*").expect("valid pattern"),
+            ignore_annotated: strings(&["org.eclipse.microprofile.rest.client.inject.RegisterRestClient"]),
         }
     }
 }

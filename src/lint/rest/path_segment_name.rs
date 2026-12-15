@@ -21,7 +21,7 @@
 //! a path changes the API. Not in the default set.
 //!
 //! Options: `pattern` (default `[a-z0-9]+(-[a-z0-9]+)*`), the regular expression that a segment must match as a whole;
-//! `ignore-annotated-types` (default `["org.eclipse.microprofile.rest.client.inject.RegisterRestClient"]`), the
+//! `ignore-annotated` (default `["org.eclipse.microprofile.rest.client.inject.RegisterRestClient"]`), the
 //! annotations (qualified) of types whose paths, and the paths of whose methods and nested types, are not checked: a
 //! REST client follows the conventions of the API it calls.
 
@@ -41,7 +41,7 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     let options = &context.options.path_segment_name;
     let unit = context.ancestors[0];
     let ignored = context.ancestors.iter().copied().chain([tree]).any(|t| match &t.kind {
-        K::Class(class) => has_annotation(&class.mods.annotations, &options.ignore_annotated_types, unit),
+        K::Class(class) => has_annotation(&class.mods.annotations, &options.ignore_annotated, unit),
         _ => false,
     });
     if ignored {
@@ -61,7 +61,7 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
             continue;
         }
         let offset = if verbatim { value.start + 1 + start } else { value.start };
-        let message = format!("Path segment '{segment}' does not match pattern '{}'", options.pattern.as_str());
+        let message = format!("Path segment '{segment}' does not match pattern '{}'", options.pattern.as_configured());
         diagnostics.push(Diagnostic::new(Rule::PathSegmentName, offset, message));
     }
 }
