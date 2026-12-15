@@ -21,6 +21,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::lint::names::simple_name;
 use crate::lint::tree::{Context, is_type_child};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{ClassDecl, ClassKind, K, MethodDecl, Modifier, Tree, VarDecl};
@@ -550,7 +551,7 @@ fn annotation_names<'a>(annotations: &'a [Tree], text: &'a str) -> impl Iterator
     annotations.iter().filter_map(move |a| match &a.kind {
         K::Annotation { ty, .. } => {
             let name = &text[ty.start..ty.end];
-            Some(name.rsplit('.').next().unwrap_or(name))
+            Some(simple_name(name))
         }
         _ => None,
     })

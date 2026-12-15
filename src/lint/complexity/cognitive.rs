@@ -19,6 +19,7 @@
 use std::collections::HashMap;
 use std::ptr;
 
+use crate::lint::names::simple_name;
 use crate::lint::tree::{Context, strip_parens};
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{ClassDecl, ClassKind, K, LitKind, MethodDecl, Tree, VarDecl};
@@ -360,7 +361,7 @@ impl<'t> Visit<'t, '_> {
     /// Whether the receiver of a call has the class that declares the method as type.
     fn is_of_class(&self, receiver: &Tree, method: &Method, depth: usize) -> bool {
         let Some(class) = method.owner.instance_class() else { return false };
-        let is_class = |type_name: &str| type_name.rsplit('.').next() == Some(class.name.as_str());
+        let is_class = |type_name: &str| simple_name(type_name) == class.name;
         let text = self.context.text;
         match &receiver.kind {
             K::Ident(name) if name == "super" => false,

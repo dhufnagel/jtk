@@ -27,7 +27,7 @@ mod illegal_identifier;
 
 mod method_named_like_class;
 
-use super::names::qualified_name;
+use super::names::{has_override, qualified_name};
 use super::options::AccessModifier;
 use super::tree::{Context, TreeCheck};
 use super::{Diagnostic, Rule};
@@ -175,7 +175,7 @@ pub fn method_name(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnos
     if method.ret.is_none() || is_annotation_element(context) {
         return;
     }
-    if !has_annotation(&method.mods, "Override", context) {
+    if !has_override(&method.mods) {
         report(Rule::MethodName, &method.name, method.name_pos, Format::LowerCamel, diagnostics);
     }
 }

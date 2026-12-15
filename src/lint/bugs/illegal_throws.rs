@@ -17,7 +17,7 @@
 //! B021 follows Checkstyle's defaults.
 
 use super::illegal_catch::illegal_name;
-use crate::lint::names::has_parameter_type;
+use crate::lint::names::{has_java_lang_override, has_parameter_type};
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{K, Tree};
@@ -25,15 +25,10 @@ use jtk_parser::ast::{K, Tree};
 pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
     let K::Method(method) = &tree.kind else { return };
     let text = context.text;
-    let has_override = || {
-        method.mods.annotations.iter().any(|a| {
-            matches!(&a.kind, K::Annotation { ty, .. } if matches!(&text[ty.start..ty.end], "Override" | "java.lang.Override"))
-        })
-    };
     let options = &context.options.illegal_throws;
     if method.throws.is_empty()
         || method.name == "finalize"
-        || has_override()
+        || has_java_lang_override(&method.mods)
         || has_parameter_type(&method.params, &options.ignore_parameter_types, context.ancestors[0])
     {
         return;

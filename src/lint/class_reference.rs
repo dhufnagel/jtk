@@ -2,8 +2,7 @@
 //! name when the simple name may refer to another type.
 
 use crate::lint::Edit;
-use crate::lint::names::package_name;
-use crate::lint::names::{declares_type, imports, type_import};
+use crate::lint::names::{declares_type, imports, package_name, simple_name, type_import};
 use crate::lint::tree::{Context, for_each_descendant};
 use jtk_parser::ast::{K, Tree};
 
@@ -36,7 +35,7 @@ pub(in crate::lint) enum Reference {
 pub(in crate::lint) fn reference(unit: &Tree, qualified: &str, context: &Context) -> Reference {
     let (package, simple) = qualified.rsplit_once('.').unwrap_or(("", qualified));
     let type_imports: Vec<(String, bool)> = imports(unit).iter().filter_map(type_import).collect();
-    let single = type_imports.iter().find(|(name, on_demand)| !on_demand && name.rsplit('.').next() == Some(simple));
+    let single = type_imports.iter().find(|(name, on_demand)| !on_demand && simple_name(name) == simple);
     let declared = declares_type(unit, simple);
     match single {
         Some((name, _)) if name == qualified && !declared => return Reference::Simple,
@@ -74,7 +73,7 @@ pub(in crate::lint) fn class_name<'q>(
     context: &Context,
     edits: &mut Vec<Edit>,
 ) -> &'q str {
-    let simple = qualified.rsplit('.').next().unwrap_or(qualified);
+    let simple = simple_name(qualified);
     match reference(unit, qualified, context) {
         Reference::Simple => simple,
         Reference::Import(edit) => {

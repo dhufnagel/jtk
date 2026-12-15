@@ -5,6 +5,7 @@
 use std::ops::Range;
 
 use crate::lint::Edit;
+use crate::lint::names::simple_name;
 use crate::lint::tree::{Context, for_each_descendant, strip_parens};
 use jtk_parser::ast::{ClassDecl, ClassKind, K, LitKind, Modifier, Mods, Tree, VarDecl};
 
@@ -206,7 +207,7 @@ impl<'t> Names<'t> {
         if self.declares_type(first) {
             return None;
         }
-        let resolved = if let Some(import) = self.types.iter().find(|t| t.rsplit('.').next() == Some(first)) {
+        let resolved = if let Some(import) = self.types.iter().find(|t| simple_name(t) == first) {
             import.clone()
         } else {
             let candidates: Vec<String> = self

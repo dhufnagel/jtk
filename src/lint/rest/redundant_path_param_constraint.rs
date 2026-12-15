@@ -38,7 +38,7 @@ use super::shared::{
     annotation_value, in_annotated_type, is_annotation, path_annotation, path_param_annotation, path_param_name,
     string_value, templates,
 };
-use crate::lint::names::{imports, qualified_name};
+use crate::lint::names::{imports, qualified_name, simple_name};
 use crate::lint::tree::{Context, span_removal_range};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{ClassDecl, K, MethodDecl, Tree, VarDecl};
@@ -165,7 +165,7 @@ fn import_removal(annotation: &Tree, context: &Context) -> Option<Edit> {
     let import = imports.iter().find(|import| match &import.kind {
         K::Import { is_static: false, name } => {
             let name = qualified_name(name).unwrap_or_default();
-            name.rsplit('.').next() == Some(simple) && is_annotation(annotation, &[name.as_str()], unit)
+            simple_name(&name) == simple && is_annotation(annotation, &[name.as_str()], unit)
         }
         _ => false,
     })?;

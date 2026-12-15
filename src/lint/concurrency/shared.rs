@@ -1,7 +1,7 @@
 //! Helpers shared by the rules of the group: the variables declared in the file, the types known locally and the
 //! resolution of type names through the file's imports.
 
-use crate::lint::names::{declares_type, qualified_name};
+use crate::lint::names::{declares_type, qualified_name, simple_name};
 use crate::lint::tree::{Context, for_each_descendant, path_to, strip_parens};
 use jtk_parser::ast::{ClassDecl, ClassKind, K, Modifier, Tree, VarDecl};
 
@@ -224,7 +224,7 @@ fn resolves_simple_name(simple: &str, class: &str, context: &Context) -> bool {
         let Some(imported) = qualified_name(name) else { continue };
         match imported.strip_suffix(".*") {
             Some(package) => on_demand |= package == enclosing,
-            None if imported.rsplit('.').next() == Some(simple) => {
+            None if simple_name(&imported) == simple => {
                 return imported == class && !declares_type(unit, simple);
             }
             None => {}

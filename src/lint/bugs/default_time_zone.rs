@@ -26,7 +26,7 @@
 //! it); statically imported `now()` is not reported. `Instant.now()` and `Clock` are fine (no zone).
 
 use crate::lint::class_reference::{Reference, class_name, reference};
-use crate::lint::names::{declares_type, imports, names_type, type_import};
+use crate::lint::names::{declares_type, imports, names_type, simple_name, type_import};
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, Tree};
@@ -63,7 +63,7 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     if matches!(&class.kind, K::Ident(simple) if may_be_in_package(simple, unit, context)) {
         return;
     }
-    let simple = class_name.rsplit('.').next().unwrap_or(class_name);
+    let simple = simple_name(class_name);
     let diagnostic =
         Diagnostic::new(Rule::DefaultTimeZone, tree.start, format!("{simple}.now() uses the default time zone"));
     let options = &context.options.default_time_zone;
@@ -118,7 +118,7 @@ fn may_be_in_package(simple: &str, unit: &Tree, context: &Context) -> bool {
     let single = imports(unit)
         .iter()
         .filter_map(type_import)
-        .any(|(name, on_demand)| !on_demand && name.rsplit('.').next() == Some(simple));
+        .any(|(name, on_demand)| !on_demand && simple_name(&name) == simple);
     let sibling = context.path.and_then(|p| p.parent()).map(|dir| dir.join(format!("{simple}.java")));
     !single && sibling.is_some_and(|file| file.exists())
 }

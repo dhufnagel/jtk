@@ -166,13 +166,23 @@ pub(in crate::lint) fn has_parameter_type(params: &[VarDecl], names: &[String], 
     })
 }
 
-/// Whether the modifiers have `@Override`, matched by simple name.
+/// Whether the modifiers have `@Override`, matched by simple name: `@com.acme.Override` counts too.
 pub(in crate::lint) fn has_override(mods: &Mods) -> bool {
     mods.annotations.iter().any(|a| match &a.kind {
         K::Annotation { ty, .. } => match &ty.kind {
             K::Ident(name) | K::MemberSelect { name, .. } => name == "Override",
             _ => false,
         },
+        _ => false,
+    })
+}
+
+/// Whether the modifiers have `@Override` written as `Override` or `java.lang.Override`: unlike [`has_override`],
+/// `@com.acme.Override` does not count, while a simple `Override` is taken for `java.lang`'s without looking at the
+/// imports.
+pub(in crate::lint) fn has_java_lang_override(mods: &Mods) -> bool {
+    mods.annotations.iter().any(|a| match &a.kind {
+        K::Annotation { ty, .. } => matches!(qualified_name(ty).as_deref(), Some("Override" | "java.lang.Override")),
         _ => false,
     })
 }

@@ -12,6 +12,7 @@
 //! (where no code after it becomes unreachable).
 
 use super::shared_misc::names_type;
+use crate::lint::names::simple_name;
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, MethodDecl, Tree};
@@ -68,7 +69,7 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     let K::ExprStmt(expression) = &tree.kind else { return };
     let K::NewClass { ident, .. } = &expression.kind else { return };
     let source = context.source(ident);
-    let simple = source.rsplit('.').next().unwrap_or(source).trim();
+    let simple = simple_name(source).trim();
     let is_lang_error = || LANG_ERRORS.iter().any(|e| names_type(ident, &format!("java.lang.{e}"), context));
     if !simple.ends_with("Exception") && !is_lang_error() {
         return;
@@ -110,7 +111,7 @@ fn enclosing_method<'t>(statement: &Tree, context: &Context<'t>) -> Option<Optio
         }
     };
     let is_test = method.mods.annotations.iter().any(|a| match &a.kind {
-        K::Annotation { ty, .. } => context.source(ty).rsplit('.').next() == Some("Test"),
+        K::Annotation { ty, .. } => simple_name(context.source(ty)) == "Test",
         _ => false,
     });
     let in_test_case = ancestors.find_map(|a| match &a.kind {

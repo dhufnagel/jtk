@@ -35,8 +35,7 @@
 
 use crate::lint::class_reference::class_name;
 use crate::lint::declarations::{Declared, declaration};
-use crate::lint::names::names_type;
-use crate::lint::names::simple_name;
+use crate::lint::names::{names_type, simple_name};
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, LitKind, Tree, VarDecl};

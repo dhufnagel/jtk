@@ -9,7 +9,7 @@
 //! and only a literal `null`. Returns in lambdas are skipped, as are methods annotated `@Nullable` or
 //! `@CheckForNull` (of any package), which declare that null is a valid result.
 
-use crate::lint::names::{declares_type, imports_type, qualified_name};
+use crate::lint::names::{declares_type, imports_type, qualified_name, simple_name};
 use crate::lint::tree::{Context, strip_parens};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, LitKind, MethodDecl, Tree};
@@ -81,7 +81,7 @@ fn is_nullable(method: &MethodDecl) -> bool {
     annotations.iter().any(|annotation| {
         let K::Annotation { ty, .. } = &annotation.kind else { return false };
         let name = qualified_name(ty).unwrap_or_default();
-        let simple = name.rsplit('.').next().unwrap_or_default();
+        let simple = simple_name(&name);
         simple == "Nullable" || simple == "CheckForNull"
     })
 }

@@ -22,7 +22,9 @@
 //! names another type so (also with `import jakarta.interceptor.*;`). Array and varargs parameters do not match.
 //! Constructors are always checked.
 
-use crate::lint::names::{has_annotation, has_parameter_type, qualified_name, simple_name, single_type_imports};
+use crate::lint::names::{
+    has_annotation, has_java_lang_override, has_parameter_type, qualified_name, simple_name, single_type_imports,
+};
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{ClassDecl, ClassKind, K, MethodDecl, Modifier, Tree};
@@ -99,6 +101,9 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
 
 /// Whether the method is a test or test configuration method, an interceptor method or helper, or overrides a method.
 fn is_ignored(method: &MethodDecl, context: &Context) -> bool {
+    if has_java_lang_override(&method.mods) {
+        return true;
+    }
     let annotations: Vec<String> = method
         .mods
         .annotations
@@ -108,9 +113,6 @@ fn is_ignored(method: &MethodDecl, context: &Context) -> bool {
             _ => None,
         })
         .collect();
-    if annotations.iter().any(|a| a == "Override" || a == "java.lang.Override") {
-        return true;
-    }
     let unit = context.ancestors[0];
     let is_annotated = |names: &[&str]| annotations.iter().any(|a| names.contains(&resolve(a, unit).as_str()));
     if is_annotated(TEST_ANNOTATIONS)

@@ -10,6 +10,7 @@
 //! or comments in the statement there is no fix.
 
 use super::shared::{Framework, Names};
+use crate::lint::names::simple_name;
 use crate::lint::tree::{Context, strip_parens};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, LitKind, Tree};
@@ -45,7 +46,7 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     };
     let Some(names) = Names::new(context) else { return };
     let framework = names.annotations(&method.mods).iter().find_map(|annotation| {
-        let simple = annotation.rsplit('.').next()?;
+        let simple = simple_name(annotation);
         let framework = Framework::of(annotation)?;
         let test = TEST_ANNOTATIONS.contains(&simple)
             && matches!(framework, Framework::JUnit4 | Framework::JUnit5 | Framework::TestNg);

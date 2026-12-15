@@ -14,6 +14,7 @@
 
 use std::ops::Range;
 
+use crate::lint::names::simple_name;
 use crate::lint::tree::{Context, JAVA_KEYWORDS, occurs_as_word};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{CaseKind, ClassKind, K, Tree, VarDecl};
@@ -389,7 +390,7 @@ fn element_type(declared: &Declared, kind: Kind, context: &Context) -> Option<Op
             };
             let has_comment = context.tokens().has_comment(base.end..ty.end);
             let base = context.source(base);
-            let simple = base.rsplit('.').next().unwrap_or(base);
+            let simple = simple_name(base);
             let is_list = LIST_TYPES.contains(&simple) && (simple == base || base.starts_with("java.util."));
             if !is_list {
                 return None;
@@ -497,7 +498,7 @@ fn is_iterator_loop(for_loop: &Loop, iterator: &str, iterator_type: &Tree, value
             _ => ty,
         };
         let base = context.source(base);
-        COLLECTION_TYPES.contains(&base.rsplit('.').next().unwrap_or(base))
+        COLLECTION_TYPES.contains(&simple_name(base))
             && (is_java_util_type(ty, context.text) || matches!(base, "Iterable" | "java.lang.Iterable"))
     });
     if !is_collection {

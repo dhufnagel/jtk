@@ -19,7 +19,7 @@
 
 use super::shared_batch3::without_whitespace;
 use crate::lint::declarations::{Declared, declaration};
-use crate::lint::names::{imports, names_type, qualified_name};
+use crate::lint::names::{imports, names_type, qualified_name, simple_name};
 use crate::lint::tree::{Context, for_each_descendant};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, Tree, VarDecl};
@@ -154,7 +154,7 @@ fn declared_type<'t>(tree: &'t Tree, name: &str, context: &Context<'t>) -> Optio
 fn collection_element<'t>(ty: &'t Tree, collections: &[&str]) -> Option<&'t Tree> {
     let K::Parameterized { base, args } = &ty.kind else { return None };
     let name = qualified_name(base).unwrap_or_default();
-    let simple = name.rsplit('.').next()?;
+    let simple = simple_name(&name);
     let known = collections.contains(&simple) && (name == simple || name == format!("java.util.{simple}"));
     match args.as_slice() {
         [element] if known && !matches!(element.kind, K::Wildcard { .. }) => Some(element),

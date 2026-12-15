@@ -3,6 +3,7 @@
 use std::collections::HashSet;
 
 use super::bugs::UsedNames;
+use super::names::simple_name;
 use super::tree::for_each_descendant;
 use jtk_parser::ast::{K, LitKind, Tree};
 
@@ -162,7 +163,7 @@ pub(super) fn annotation_names<'a>(annotations: &'a [Tree], text: &'a str) -> im
     annotations.iter().filter_map(move |a| match &a.kind {
         K::Annotation { ty, .. } => {
             let name = &text[ty.start..ty.end];
-            Some(name.rsplit('.').next().unwrap_or(name))
+            Some(simple_name(name))
         }
         _ => None,
     })

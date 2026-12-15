@@ -10,6 +10,7 @@
 //! fields of interfaces are implicitly static.
 
 use super::shared::names_type;
+use crate::lint::names::simple_name;
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{ClassKind, K, Modifier, Tree};
@@ -35,7 +36,7 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
         // `SimpleDateFormat f[]` is an array.
         let Some(ty) = var.ty.as_deref().filter(|ty| is_static && ty.end <= var.name_pos) else { continue };
         if let Some(class) = FORMATTERS.iter().find(|c| names_type(ty, c, context)) {
-            let simple = class.rsplit('.').next().unwrap_or(class);
+            let simple = simple_name(class);
             let message = format!("{simple} is not thread-safe but held in a static field");
             diagnostics.push(Diagnostic::new(Rule::StaticFormatter, var.name_pos, message));
         }
