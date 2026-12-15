@@ -114,6 +114,11 @@ fn configuration_errors() {
     let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(code, 2);
     assert!(err.contains("unknown field `maximum`, expected `max`"), "{err}");
+
+    std::fs::write(d.path("jtk.toml"), "[lint.options.C010]\nmax-constructors = 8\n").unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown field `max-constructors`"), "{err}");
 }
 
 #[test]
@@ -671,18 +676,35 @@ enum G {
     assert_eq!(line_numbers(&out), ["1", "3", "8"], "{out}");
 }
 
-/// A class with a method and a constructor of 9 parameters each, more than the 7 C010 allows.
-const LONG_CONSTRUCTOR: &str = "class A {
+/// A method and constructors of 9 parameters each, more than the 7 C010 allows. The compact constructor has none.
+const LONG_METHOD_AND_CONSTRUCTORS: &str = "class A {
     void f(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
     A(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+}
+
+record R(int a, int b, int c, int d, int e, int f, int g, int h, int i) {
+    R(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+}
+
+record S(int a, int b, int c, int d, int e, int f, int g, int h, int i) {
+    S {}
+}
+
+enum E {
+    X;
+
+    E(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
 }
 ";
 
 #[test]
 fn parameter_number_max_constructor() {
-    let d = Dir::new("max-constructor", &[("jtk.toml", "[lint]\nselect = [\"C010\"]\n"), ("A.java", LONG_CONSTRUCTOR)]);
+    let d = Dir::new(
+        "max-constructor",
+        &[("jtk.toml", "[lint]\nselect = [\"C010\"]\n"), ("A.java", LONG_METHOD_AND_CONSTRUCTORS)],
+    );
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
-    assert_eq!(line_numbers(&out), ["2", "3"], "{out}");
+    assert_eq!(line_numbers(&out), ["2", "3", "7", "17"], "{out}");
 
     let config = "[lint]\nselect = [\"C010\"]\n\n[lint.options]\nC010 = { max-constructor = 9 }\n";
     std::fs::write(d.path("jtk.toml"), config).unwrap();
@@ -692,7 +714,8 @@ fn parameter_number_max_constructor() {
     let config = "[lint]\nselect = [\"C010\"]\n\n[lint.options]\nC010 = { max = 9, max-constructor = 8 }\n";
     std::fs::write(d.path("jtk.toml"), config).unwrap();
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
-    assert_eq!(out, "A.java:3:5: C010 More than 8 parameters (found 9).\n");
+    assert_eq!(line_numbers(&out), ["3", "7", "17"], "{out}");
+    assert!(out.starts_with("A.java:3:5: C010 More than 8 parameters (found 9).\n"), "{out}");
 }
 
 #[test]
