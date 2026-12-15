@@ -205,7 +205,7 @@ Rules with parameters, with their defaults:
 | `R002` | `pattern = "[a-z][a-zA-Z0-9]*"`, a regular expression that the explicit names of `@RestQuery` and `@QueryParam` must match as a whole (as in `C011`; `^…$` is allowed but not needed); `ignore-annotated = ["org.eclipse.microprofile.rest.client.inject.RegisterRestClient"]`, the annotations by qualified name of the types (and their nested types) to skip, as in `A002`, by default REST clients, whose names the called API dictates (a configured list replaces the default) |
 | `R003` | `pattern = "[a-z0-9]+(-[a-z0-9]+)*"`, the regular expression that each literal `@Path` segment matches as a whole (as in `C011`); templates (`{id}`) and segments that mix text and a template (`v{version}`) are skipped; `ignore-annotated = ["org.eclipse.microprofile.rest.client.inject.RegisterRestClient"]`, the annotations by qualified name of types whose paths, and those of their methods and nested types, are skipped (a configured list replaces the default) |
 | other `C` rules | `max`: C001 10, C003 3, C005 30, C006 150, C007 2000, C008 10, C009 20, C013 1, C014–C016 1, C021 4 |
-| `A065` | `ignore-annotated = []`, the annotations by qualified name of methods to skip, as in `A002` |
+| `A065` | `ignore-annotated = []`, the annotations by qualified name of methods to skip, as in `A002`; `visibilities = ["package-private", "private"]`, the access modifiers of the methods checked, as in `C011`, of those that can not be overridden |
 
 Violations are suppressed by `// jtk:ignore` or `// jtk:ignore[S001]` on their line, and by
 `@SuppressWarnings("jtk:S001")` on an enclosing declaration. Existing Checkstyle and PMD suppressions apply to the

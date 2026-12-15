@@ -260,12 +260,23 @@ impl Default for RawExceptionThrown {
     }
 }
 
-/// The option `ignore-annotated` of A065, which has no counterpart in IntelliJ SameReturnValue.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+/// The options `ignore-annotated` and `visibilities` of A065, which have no counterpart in IntelliJ SameReturnValue.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct SameReturnValue {
     /// The annotations, by qualified name, of methods to skip, such as those a framework calls for a fixed value.
     pub ignore_annotated: Vec<String>,
+    /// The access modifiers of the methods checked.
+    pub visibilities: Vec<AccessModifier>,
+}
+
+impl Default for SameReturnValue {
+    fn default() -> Self {
+        SameReturnValue {
+            ignore_annotated: Vec::new(),
+            visibilities: vec![AccessModifier::PackagePrivate, AccessModifier::Private],
+        }
+    }
 }
 
 /// The prefixes T007 reports at the start of test method names, case-sensitive; Error Prone

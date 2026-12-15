@@ -208,6 +208,17 @@ pub(super) fn strip_parens(mut tree: &Tree) -> &Tree {
     tree
 }
 
+/// The qualified name of a class type without type arguments and annotations (`a.b.C<D>` is `a.b.C`, an import's
+/// `a.b.*` is `a.b.*`), or of a name expression (`a.b.C`, `A.this`); `None` for other trees.
+pub(super) fn qualified_name(tree: &Tree) -> Option<String> {
+    match &tree.kind {
+        K::Ident(name) => Some(name.clone()),
+        K::MemberSelect { expr, name } => Some(format!("{}.{name}", qualified_name(expr)?)),
+        K::Parameterized { base, .. } | K::Annotated { base, .. } => qualified_name(base),
+        _ => None,
+    }
+}
+
 pub(super) fn is_boolean_literal(tree: &Tree) -> bool {
     matches!(tree.kind, K::Literal(LitKind::Boolean))
 }
