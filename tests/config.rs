@@ -797,4 +797,11 @@ I002 = { regexp = true, illegal-pkgs = ["sun", 'org\.apache\.commons\.lang3?'], 
     let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(code, 2);
     assert!(err.contains("invalid pattern `Logger(`"), "{err}");
+
+    let config =
+        "[lint]\nselect = [\"I002\"]\n\n[lint.options]\nI002 = { regexp = true, illegal-pkgs = [\"java.(util\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(code, 2);
+    assert!(err.contains("invalid pattern `java.(util`:"), "{err}");
 }

@@ -115,23 +115,23 @@ pub struct Max {
 }
 
 /// Checkstyle IllegalImport's `illegalPkgs`, `illegalClasses` and `regexp`.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(try_from = "IllegalImportNames")]
-pub struct IllegalImport {
-    names: IllegalImportNames,
-    /// With `regexp`, the patterns of both lists, packages as `(?:package)\..*`; empty otherwise.
-    patterns: Vec<NamePattern>,
+pub struct IllegalImport(IllegalNames);
+
+#[derive(Debug, Clone, PartialEq)]
+enum IllegalNames {
+    /// Packages, which match the names in them, and classes, which match only their own name.
+    Exact { packages: Vec<String>, classes: Vec<String> },
+    /// Regular expressions that match the whole name, packages followed by `.` and anything.
+    Patterns(Vec<NamePattern>),
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 struct IllegalImportNames {
-    /// The packages whose classes, subpackages and members may not be imported.
     illegal_pkgs: Vec<String>,
-    /// The imports, by fully qualified name, that may not appear: as in Checkstyle, an entry matches only an
-    /// import of exactly that name, not static imports of its members, its nested classes or `.*`.
     illegal_classes: Vec<String>,
-    /// Whether the entries of both lists are regular expressions that match the whole imported name.
     regexp: bool,
 }
 
@@ -145,29 +145,40 @@ impl TryFrom<IllegalImportNames> for IllegalImport {
     type Error = String;
 
     fn try_from(names: IllegalImportNames) -> Result<Self, String> {
-        let mut patterns = Vec::new();
-        if names.regexp {
-            for package in &names.illegal_pkgs {
-                NamePattern::new(package)?;
-                patterns.push(NamePattern::new(&format!(r"(?:{package})\..*"))?);
-            }
-            for class in &names.illegal_classes {
-                patterns.push(NamePattern::new(class)?);
-            }
+        if !names.regexp {
+            return Ok(IllegalImport::exact(names));
         }
-        Ok(IllegalImport { names, patterns })
+        let packages = names.illegal_pkgs.iter().map(|p| NamePattern::followed_by(p, r"\..*"));
+        let classes = names.illegal_classes.iter().map(|c| NamePattern::new(c));
+        Ok(IllegalImport(IllegalNames::Patterns(packages.chain(classes).collect::<Result<_, _>>()?)))
+    }
+}
+
+impl Default for IllegalImport {
+    fn default() -> Self {
+        IllegalImport::exact(IllegalImportNames::default())
     }
 }
 
 impl IllegalImport {
+    fn exact(names: IllegalImportNames) -> Self {
+        IllegalImport(IllegalNames::Exact { packages: names.illegal_pkgs, classes: names.illegal_classes })
+    }
+
     /// Whether an import of `name`, spelled as Checkstyle does (`a.b.C.member`, `a.b.*`), is illegal.
     pub fn is_illegal(&self, name: &str) -> bool {
-        if self.names.regexp {
-            return self.patterns.iter().any(|p| p.matches(name));
+        match &self.0 {
+            IllegalNames::Exact { packages, classes } => {
+                packages.iter().any(|p| is_in_package(name, p)) || classes.iter().any(|c| c == name)
+            }
+            IllegalNames::Patterns(patterns) => patterns.iter().any(|p| p.matches(name)),
         }
-        let in_package = |p: &String| name.strip_prefix(p.as_str()).is_some_and(|rest| rest.starts_with('.'));
-        self.names.illegal_pkgs.iter().any(in_package) || self.names.illegal_classes.iter().any(|c| c == name)
     }
+}
+
+/// Whether `name` is in `package` or one of its subpackages, as `sun.misc.Unsafe` is in `sun` and `sunny.Foo` is not.
+fn is_in_package(name: &str, package: &str) -> bool {
+    name.strip_prefix(package).is_some_and(|rest| rest.starts_with('.'))
 }
 
 /// Checkstyle AvoidStaticImport's `excludes`.
@@ -391,11 +402,15 @@ pub enum AccessModifier {
 pub struct NamePattern(Regex);
 
 impl NamePattern {
-    /// The pattern, or an error that shows it as given if it is not a valid regular expression.
-    pub fn new(pattern: &str) -> Result<Self, String> {
-        // Compiled alone first, so that an error shows the pattern as configured.
+    fn new(pattern: &str) -> Result<Self, String> {
+        NamePattern::followed_by(pattern, "")
+    }
+
+    /// The `pattern` as configured followed by the regular expression `suffix`, with errors that show the pattern
+    /// as configured.
+    fn followed_by(pattern: &str, suffix: &str) -> Result<Self, String> {
         Regex::new(pattern).map_err(|e| format!("invalid pattern `{pattern}`: {e}"))?;
-        match Regex::new(&format!("^(?:{pattern})$")) {
+        match Regex::new(&format!("^(?:{pattern}){suffix}$")) {
             Ok(whole) => Ok(NamePattern(whole)),
             Err(e) => Err(format!("invalid pattern `{pattern}` as a whole name: {e}")),
         }

@@ -177,7 +177,7 @@ Rules with parameters, with their defaults:
 
 | Code | Parameters |
 |---|---|
-| `I002` | `illegal-pkgs = ["sun"]`, the packages whose classes, subpackages and members may not be imported; `illegal-classes = []`, the imports by fully qualified name that may not appear, matching only that exact name as in Checkstyle (not static imports of members, nested classes or `.*`); `regexp = false`, whether the entries of both are regular expressions that match the whole imported name (packages followed by `.` and anything), such as `'java\.util\.logging\.Logger(\..*)?'` for a class with its members |
+| `I002` | `illegal-pkgs = ["sun"]`, the packages whose classes, subpackages and members may not be imported; `illegal-classes = []`, the imports by fully qualified name that may not appear, matching only that exact name as in Checkstyle (not static imports of members, nested classes or `.*`); `regexp = false`, whether the entries of both are regular expressions (in Rust `regex` syntax, without lookaround or backreferences) that match the whole imported name (packages followed by `.` and anything), such as `'java\.util\.logging\.Logger(\..*)?'` for a class with its members |
 | `I003` | `excludes = []`, the members (`java.lang.Math.max`) and classes (`org.hamcrest.Matchers.*`) that may be imported statically; a class also allows the static imports of its members |
 | `B020` | `illegal-class-names = ["Exception", "Error", "RuntimeException", "Throwable"]` |
 | `B021` | `illegal-class-names = ["Error", "RuntimeException", "Throwable"]`; `ignore-parameter-types = []`, the parameter types by qualified name that make a method's `throws` forced by an API, such as `org.mockito.invocation.InvocationOnMock`, as in `A010` (whose default lists `InvocationContext`) |
