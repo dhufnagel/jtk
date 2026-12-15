@@ -999,6 +999,7 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | Code | Regel | Stufe | Fix | Herkunft | Beispiel | Hinweis |
 |---|---|---|---|---|---|---|
 | R001 | Redundante Not-null-Bedingung auf Pfadparameter ★ ✅ umgesetzt | 2 | ✅ | GitHub-Issue #20 | `Item get(@RestPath @NotNull UUID id)` | `@NotEmpty` nur bei Template ohne Regex, `@NotBlank` nie (`%20`); nicht in REST-Clients |
+| R002 | Name eines Query-Parameters entspricht nicht dem Muster ✅ umgesetzt | 2 | – | GitHub-Issue #19 | `List<Item> list(@RestQuery("page_size") int pageSize)` | Optionen `pattern` (ganzer Name, Standard `[a-z][a-zA-Z0-9]*`) und `ignore-annotated` (Standard `@RegisterRestClient`); nur explizite Namen von `@RestQuery`/`@QueryParam`, auch Felder und Record-Komponenten (Bean-Parameter); nicht im Standard-Set |
 
 ## 4. Durch bestehende jtk-Regeln abgedeckt
 

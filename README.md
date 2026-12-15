@@ -107,6 +107,7 @@ The other rules are the remaining Checkstyle checks, with Checkstyle's default p
 | `A001`–`A017`, `A109` | design: utility classes, final classes, visibility, grouped overloads and constructors, magic numbers, file names, ... |
 | `C001`–`C022` | complexity and size: cyclomatic and cognitive complexity, lengths, counts, nesting depths |
 | `X005` | user-defined: forbidden method names, such as `find…ById` where lookups by id are named `get…` (does nothing until configured) |
+| `R002` | REST (Jakarta REST, Quarkus REST): query parameter names that do not match a pattern, such as `@RestQuery("page_size")` |
 
 Each module in `src/lint/` documents its rule. `scripts/compare-with-checkstyle.sh` compares the rules with their
 Checkstyle equivalents; on the Checkstyle test inputs, they report 99% of Checkstyle's violations on the same line.
@@ -201,6 +202,7 @@ Rules with parameters, with their defaults:
 | `B286` | `illegal-class-names = ["Error", "Exception", "RuntimeException", "Throwable"]`, the types reported in `throw new` statements, as in PMD |
 | `B285` | `visibilities = ["public", "protected", "package-private"]`; `entry-point-annotations`, the annotations of a class or parameter that make methods entry points (by default those of Jakarta EE and Quarkus); `entry-point-patterns = []`, methods as `Class.method` with `*`, such as `"*Dto.get*"`; `used-in = ["**/src/main/resources/**", "**/src/main/webapp/**"]`, the templates and resources whose words count as uses of methods and, as `{item.price}`, of getters |
 | `X005` | `forbidden = []`, the forbidden method names as `{ pattern, message }`, where `pattern` is a regular expression that matches the whole name (as in `C011`) and `message` says why or what to name the method instead, such as `{ pattern = "find(\\w*)ById", message = "use get…() for lookups by id" }`; the first matching entry is reported; `ignore-annotated = []`, the annotations by qualified name of methods to skip, such as `"jakarta.ws.rs.GET"`, as in `A002`; constructors and methods annotated with `@Override` are always skipped |
+| `R002` | `pattern = "[a-z][a-zA-Z0-9]*"`, a regular expression that the explicit names of `@RestQuery` and `@QueryParam` must match as a whole (as in `C011`; `^…$` is allowed but not needed); `ignore-annotated = ["org.eclipse.microprofile.rest.client.inject.RegisterRestClient"]`, the annotations by qualified name of the types (and their nested types) to skip, as in `A002`, by default REST clients, whose names the called API dictates (a configured list replaces the default) |
 | other `C` rules | `max`: C001 10, C003 3, C005 30, C006 150, C007 2000, C008 10, C009 20, C013 1, C014–C016 1, C021 4 |
 
 Violations are suppressed by `// jtk:ignore` or `// jtk:ignore[S001]` on their line, and by

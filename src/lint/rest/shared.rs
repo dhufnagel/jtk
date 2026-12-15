@@ -48,6 +48,15 @@ pub(super) fn is_rest_client(class: &ClassDecl, unit: &Tree) -> bool {
     class.mods.annotations.iter().any(|a| is_annotation(a, REST_CLIENTS, unit))
 }
 
+/// The annotations that bind a query parameter: Quarkus REST's `@RestQuery` and Jakarta REST's `@QueryParam`.
+const QUERY_PARAMS: &[&str] =
+    &["org.jboss.resteasy.reactive.RestQuery", "jakarta.ws.rs.QueryParam", "javax.ws.rs.QueryParam"];
+
+/// The annotation among the annotations that binds a query parameter (`@RestQuery`, `@QueryParam`), if any.
+pub(super) fn query_param_annotation<'t>(annotations: &'t [Tree], unit: &Tree) -> Option<&'t Tree> {
+    annotations.iter().find(|a| is_annotation(a, QUERY_PARAMS, unit))
+}
+
 /// The `@Path` annotation among the annotations, if any.
 pub(super) fn path_annotation<'t>(annotations: &'t [Tree], unit: &Tree) -> Option<&'t Tree> {
     annotations.iter().find(|a| is_annotation(a, PATHS, unit))

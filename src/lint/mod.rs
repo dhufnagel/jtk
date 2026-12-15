@@ -273,6 +273,7 @@ rules! {
     StreamOf "S189" [] [],
     ForbiddenMethodName "X005" [] [],
     RedundantPathParamConstraint "R001" [] [],
+    QueryParamName "R002" [] [],
 }
 
 impl Rule {
