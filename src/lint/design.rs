@@ -155,7 +155,7 @@ pub(in crate::lint) fn has_parameter_type(params: &[VarDecl], names: &[String], 
 }
 
 /// Whether the modifiers have `@Override`, matched by simple name.
-fn has_override(mods: &Mods) -> bool {
+pub(in crate::lint) fn has_override(mods: &Mods) -> bool {
     mods.annotations.iter().any(|a| match &a.kind {
         K::Annotation { ty, .. } => match &ty.kind {
             K::Ident(name) | K::MemberSelect { name, .. } => name == "Override",
