@@ -6,7 +6,7 @@
 //!
 //! Unlike Checkstyle, methods with a parameter of one of the types of the option `ignore-parameter-types` are not
 //! checked either, since an API forces their `throws`: a helper that is passed Mockito's `InvocationOnMock` and calls
-//! its `callRealMethod()` must declare `throws Throwable`. The option is shared with A010 and matches parameter types
+//! its `callRealMethod()` must declare `throws Throwable`. The option is named like A010's and matches parameter types
 //! the same way: by qualified name, or by simple name unless a single-type import names another type so; array and
 //! varargs parameters do not match. Unlike A010's, its default is empty, as B021 follows Checkstyle's defaults.
 

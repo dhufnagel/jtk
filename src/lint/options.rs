@@ -13,7 +13,7 @@ pub struct RuleOptions {
     #[serde(rename = "I003")]
     pub avoid_static_import: AvoidStaticImport,
     #[serde(rename = "B020")]
-    pub illegal_catch: IllegalTypes,
+    pub illegal_catch: IllegalCatch,
     #[serde(rename = "B021")]
     pub illegal_throws: IllegalThrows,
     #[serde(rename = "A002")]
@@ -70,7 +70,7 @@ impl Default for RuleOptions {
         RuleOptions {
             illegal_import: IllegalImport::default(),
             avoid_static_import: AvoidStaticImport::default(),
-            illegal_catch: IllegalTypes::of(&["Exception", "Error", "RuntimeException", "Throwable"]),
+            illegal_catch: IllegalCatch::of(&["Exception", "Error", "RuntimeException", "Throwable"]),
             illegal_throws: IllegalThrows::default(),
             final_class: FinalClass::default(),
             visibility_modifier: VisibilityModifier::default(),
@@ -129,18 +129,18 @@ pub struct AvoidStaticImport {
 /// The exception types B020 reports, also when qualified with `java.lang`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
-pub struct IllegalTypes {
+pub struct IllegalCatch {
     pub illegal_class_names: Vec<String>,
 }
 
-impl IllegalTypes {
-    fn of(names: &[&str]) -> IllegalTypes {
-        IllegalTypes { illegal_class_names: strings(names) }
+impl IllegalCatch {
+    fn of(names: &[&str]) -> IllegalCatch {
+        IllegalCatch { illegal_class_names: strings(names) }
     }
 }
 
-/// Checkstyle IllegalThrows's `illegalClassNames`, and the option `ignore-parameter-types` of B021, shared with A010,
-/// which has no counterpart in Checkstyle.
+/// Checkstyle IllegalThrows's `illegalClassNames`, and the option `ignore-parameter-types` of B021, named and matched
+/// like A010's, which has no counterpart in Checkstyle.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct IllegalThrows {

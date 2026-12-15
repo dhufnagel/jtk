@@ -178,3 +178,19 @@ fn illegal_throws() {
     assert_eq!(violations("B021", source), ["2:21 B021", "2:48 B021", "3:16 B021", "6:35 B021"]);
     assert_eq!(messages("B021", source)[0], "Throwing 'RuntimeException' is not allowed");
 }
+
+#[test]
+fn illegal_throws_parameter_types_not_ignored_by_default() {
+    let source = "import org.mockito.invocation.InvocationOnMock;
+import jakarta.interceptor.InvocationContext;
+class A {
+    static Object callRealMethodAnd(InvocationOnMock invocation, Runnable runAfter) throws Throwable {
+        var result = invocation.callRealMethod();
+        runAfter.run();
+        return result;
+    }
+    Object proceed(InvocationContext context) throws RuntimeException { return null; }
+}
+";
+    assert_eq!(lines_of("B021", source), [4, 9]);
+}
