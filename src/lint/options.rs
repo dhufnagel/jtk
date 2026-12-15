@@ -73,6 +73,8 @@ pub struct RuleOptions {
     pub unused_method: UnusedMethod,
     #[serde(rename = "B286")]
     pub raw_exception_thrown: RawExceptionThrown,
+    #[serde(rename = "A065")]
+    pub same_return_value: SameReturnValue,
 }
 
 impl Default for RuleOptions {
@@ -109,6 +111,7 @@ impl Default for RuleOptions {
             default_time_zone: DefaultTimeZone::default(),
             unused_method: UnusedMethod::default(),
             raw_exception_thrown: RawExceptionThrown::default(),
+            same_return_value: SameReturnValue::default(),
         }
     }
 }
@@ -243,6 +246,14 @@ impl Default for RawExceptionThrown {
     fn default() -> Self {
         RawExceptionThrown { illegal_class_names: strings(&["Error", "Exception", "RuntimeException", "Throwable"]) }
     }
+}
+
+/// The option `ignore-annotated` of A065, which has no counterpart in IntelliJ SameReturnValue.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct SameReturnValue {
+    /// The annotations, by qualified name, of methods to skip, such as those a framework calls for a fixed value.
+    pub ignore_annotated: Vec<String>,
 }
 
 /// The option `ignore-annotated` of A002, which has no counterpart in Checkstyle FinalClass or PMD

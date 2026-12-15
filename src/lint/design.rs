@@ -24,6 +24,7 @@ use jtk_parser::ast::{ClassDecl, K, Tag, Tree, VarDecl};
 // Batch 7.
 mod commented_out_code;
 mod public_constructor_in_abstract_class;
+mod same_return_value;
 
 use super::Rule;
 use super::tree::Context;
@@ -49,6 +50,7 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     // Batch 7.
     (Rule::PublicConstructorInAbstractClass, &[Tag::Class], public_constructor_in_abstract_class::check),
     (Rule::CommentedOutCode, &[Tag::CompilationUnit], commented_out_code::check),
+    (Rule::SameReturnValue, &[Tag::Method], same_return_value::check),
 ];
 
 /// Whether a stray semicolon, which counts as a member, is between two members.

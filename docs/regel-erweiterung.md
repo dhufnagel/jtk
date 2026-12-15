@@ -673,7 +673,7 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | A062 | Fehlende @Override-Annotation | 2* | ✅ | errorprone:MissingOverride, pmd:MissingOverride, eclipse:COMPILER_PB_MISSING_OVERRIDE_ANNOTATION, intellij:MissingOverrideAnnotation, netbeans:Add @Override Annotation (rules15) | `public String toString()` → `@Override public String toString()` | nur equals/hashCode/toString u. ä. und Obertypen der Datei |
 | A063 | Überschreibbare, nicht leere Methode (nicht final/abstract) | 1 | – | intellij:DesignForExtension | `public void process() { … } in nicht-finaler Klasse` | wie CS DesignForExtension |
 | A064 | Leere Methode kann vermutlich entfallen | 2* | ⚠️ | picnic:EmptyMethod | `private void init() {}` |  |
-| A065 | Methode gibt stets dieselbe Konstante zurück | 2* | – | intellij:SameReturnValue | `private int f() { if (a) return 1; return 1; }` | nur private/final/static Methoden |
+| A065 | Methode gibt stets dieselbe Konstante zurück ✅ umgesetzt | 2* | – | intellij:SameReturnValue | `private int f() { if (a) return 1; return 1; }` | nur private/final/static Methoden; umgesetzt ohne public/protected (API), benannte Konstanten nur in private Methoden |
 | A066 | Rückgabewert einer privaten Methode nie verwendet | 2* | – | intellij:UnusedReturnValue | `private int f() {…} — nur als f(); aufgerufen` |  |
 | A067 | Parameter einer privaten Methode erhält immer denselben Wert | 2* | – | intellij:SameParameterValue | `private void p(int x, int y) — stets p(0, …)` |  |
 | A068 | return null | 1 | – | intellij:ReturnNull | `return null;` |  |
