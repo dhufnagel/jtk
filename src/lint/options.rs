@@ -1,7 +1,13 @@
 //! The rules' parameters, as set in `[lint.options.<code>]` of `jtk.toml`. Defaults are those of the Checkstyle
-//! check or PMD rule the rule follows, under the same names in kebab case (`max`, `allowed-distance`, …).
+//! check or PMD rule the rule follows, under the same names in kebab case (`max`, `allowed-distance`, …) where it
+//! has the parameter.
 
-use serde::Deserialize;
+use std::collections::BTreeMap;
+
+use regex::Regex;
+use serde::{Deserialize, Deserializer, de};
+
+use super::bugs::default_time_zone;
 
 /// The parameters of all rules that have some.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -9,12 +15,22 @@ use serde::Deserialize;
 pub struct RuleOptions {
     #[serde(rename = "I002")]
     pub illegal_import: IllegalImport,
+    #[serde(rename = "I003")]
+    pub avoid_static_import: AvoidStaticImport,
     #[serde(rename = "B020")]
-    pub illegal_catch: IllegalTypes,
+    pub illegal_catch: IllegalCatch,
     #[serde(rename = "B021")]
-    pub illegal_throws: IllegalTypes,
+    pub illegal_throws: IllegalThrows,
+    #[serde(rename = "A002")]
+    pub final_class: FinalClass,
+    #[serde(rename = "A003")]
+    pub visibility_modifier: VisibilityModifier,
+    #[serde(rename = "N004")]
+    pub constant_name: ConstantName,
     #[serde(rename = "N013")]
     pub abbreviation_in_name: AbbreviationInName,
+    #[serde(rename = "A010")]
+    pub throws_exception: ThrowsException,
     #[serde(rename = "A014")]
     pub declaration_usage_distance: DeclarationUsageDistance,
     #[serde(rename = "A015")]
@@ -36,9 +52,9 @@ pub struct RuleOptions {
     #[serde(rename = "C009")]
     pub anon_inner_length: Max,
     #[serde(rename = "C010")]
-    pub parameter_number: Max,
+    pub parameter_number: ParameterNumber,
     #[serde(rename = "C011")]
-    pub record_component_number: Max,
+    pub record_component_number: RecordComponentNumber,
     #[serde(rename = "C013")]
     pub outer_type_number: Max,
     #[serde(rename = "C014")]
@@ -51,18 +67,27 @@ pub struct RuleOptions {
     pub throws_count: Max,
     #[serde(rename = "C022")]
     pub cognitive_complexity: CognitiveComplexity,
+    #[serde(rename = "B148")]
+    pub default_time_zone: DefaultTimeZone,
     #[serde(rename = "B285")]
     pub unused_method: UnusedMethod,
+    #[serde(rename = "B286")]
+    pub raw_exception_thrown: RawExceptionThrown,
 }
 
 impl Default for RuleOptions {
-    /// Checkstyle's defaults, and PMD's for C022. IllegalThrows allows `Exception`, unlike IllegalCatch.
+    /// Checkstyle's defaults, and PMD's for C022 and B286. IllegalThrows allows `Exception`, unlike IllegalCatch.
     fn default() -> Self {
         RuleOptions {
             illegal_import: IllegalImport::default(),
-            illegal_catch: IllegalTypes::of(&["Exception", "Error", "RuntimeException", "Throwable"]),
-            illegal_throws: IllegalTypes::of(&["Error", "RuntimeException", "Throwable"]),
+            avoid_static_import: AvoidStaticImport::default(),
+            illegal_catch: IllegalCatch::default(),
+            illegal_throws: IllegalThrows::default(),
+            final_class: FinalClass::default(),
+            visibility_modifier: VisibilityModifier::default(),
+            constant_name: ConstantName::default(),
             abbreviation_in_name: AbbreviationInName::default(),
+            throws_exception: ThrowsException::default(),
             declaration_usage_distance: DeclarationUsageDistance::default(),
             magic_number: MagicNumber::default(),
             cyclomatic_complexity: Max { max: 10 },
@@ -73,15 +98,17 @@ impl Default for RuleOptions {
             file_length: Max { max: 2000 },
             lambda_body_length: Max { max: 10 },
             anon_inner_length: Max { max: 20 },
-            parameter_number: Max { max: 7 },
-            record_component_number: Max { max: 8 },
+            parameter_number: ParameterNumber::default(),
+            record_component_number: RecordComponentNumber::default(),
             outer_type_number: Max { max: 1 },
             nested_if_depth: Max { max: 1 },
             nested_for_depth: Max { max: 1 },
             nested_try_depth: Max { max: 1 },
             throws_count: Max { max: 4 },
             cognitive_complexity: CognitiveComplexity::default(),
+            default_time_zone: DefaultTimeZone::default(),
             unused_method: UnusedMethod::default(),
+            raw_exception_thrown: RawExceptionThrown::default(),
         }
     }
 }
@@ -93,28 +120,197 @@ pub struct Max {
     pub max: u32,
 }
 
+/// Checkstyle IllegalImport's `illegalPkgs`, `illegalClasses` and `regexp`. Unlike in Checkstyle, a class also matches
+/// the static imports of its members, its nested classes and its members on demand.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(try_from = "IllegalImportNames")]
+pub struct IllegalImport(IllegalNames);
+
+#[derive(Debug, Clone, PartialEq)]
+enum IllegalNames {
+    /// Packages, which match the names in them, and classes, which match their own name and the names in them.
+    Exact { packages: Vec<String>, classes: Vec<String> },
+    /// Regular expressions that match the whole name: packages followed by `.` and anything, classes optionally so.
+    Patterns(Vec<NamePattern>),
+}
+
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
-pub struct IllegalImport {
-    pub illegal_pkgs: Vec<String>,
+struct IllegalImportNames {
+    illegal_pkgs: Vec<String>,
+    illegal_classes: Vec<String>,
+    regexp: bool,
+}
+
+impl Default for IllegalImportNames {
+    fn default() -> Self {
+        IllegalImportNames { illegal_pkgs: strings(&["sun"]), illegal_classes: Vec::new(), regexp: false }
+    }
+}
+
+impl TryFrom<IllegalImportNames> for IllegalImport {
+    type Error = String;
+
+    fn try_from(names: IllegalImportNames) -> Result<Self, String> {
+        if !names.regexp {
+            return Ok(IllegalImport::exact(names));
+        }
+        let packages = names.illegal_pkgs.iter().map(|p| NamePattern::followed_by(p, r"\..*"));
+        let classes = names.illegal_classes.iter().map(|c| NamePattern::followed_by(c, r"(\..*)?"));
+        Ok(IllegalImport(IllegalNames::Patterns(packages.chain(classes).collect::<Result<_, _>>()?)))
+    }
 }
 
 impl Default for IllegalImport {
     fn default() -> Self {
-        IllegalImport { illegal_pkgs: strings(&["sun"]) }
+        IllegalImport::exact(IllegalImportNames::default())
     }
 }
 
-/// The exception types a rule reports, also when qualified with `java.lang`.
+impl IllegalImport {
+    fn exact(names: IllegalImportNames) -> Self {
+        IllegalImport(IllegalNames::Exact { packages: names.illegal_pkgs, classes: names.illegal_classes })
+    }
+
+    /// Whether an import of `name`, spelled as Checkstyle does (`a.b.C.member`, `a.b.*`), is illegal.
+    pub fn is_illegal(&self, name: &str) -> bool {
+        match &self.0 {
+            IllegalNames::Exact { packages, classes } => {
+                let in_class = |class: &String| name == class || is_in_package(name, class);
+                packages.iter().any(|p| is_in_package(name, p)) || classes.iter().any(in_class)
+            }
+            IllegalNames::Patterns(patterns) => patterns.iter().any(|p| p.matches(name)),
+        }
+    }
+}
+
+/// Whether `name` is in `package` or one of its subpackages, as `sun.misc.Unsafe` is in `sun` and `sunny.Foo` is not.
+fn is_in_package(name: &str, package: &str) -> bool {
+    name.strip_prefix(package).is_some_and(|rest| rest.starts_with('.'))
+}
+
+/// Checkstyle AvoidStaticImport's `excludes`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct AvoidStaticImport {
+    /// The members (`java.lang.Math.max`) and classes (`org.hamcrest.Matchers.*`) that may be imported statically.
+    pub excludes: Vec<String>,
+}
+
+/// The exception types B020 reports, also when qualified with `java.lang`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "kebab-case")]
-pub struct IllegalTypes {
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct IllegalCatch {
     pub illegal_class_names: Vec<String>,
 }
 
-impl IllegalTypes {
-    fn of(names: &[&str]) -> IllegalTypes {
-        IllegalTypes { illegal_class_names: strings(names) }
+impl Default for IllegalCatch {
+    fn default() -> Self {
+        IllegalCatch { illegal_class_names: strings(&["Exception", "Error", "RuntimeException", "Throwable"]) }
+    }
+}
+
+/// Checkstyle IllegalThrows's `illegalClassNames` and the option `ignore-parameter-types` of B021, named and matched
+/// like A010's, which has no counterpart in Checkstyle.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct IllegalThrows {
+    /// The exception types reported in `throws` clauses, also when qualified with `java.lang`.
+    pub illegal_class_names: Vec<String>,
+    /// The types, by qualified name, of parameters that make a method's `throws` forced by an API, such as Mockito's
+    /// `InvocationOnMock`, whose `callRealMethod()` declares `throws Throwable`. Empty by default, unlike A010's.
+    pub ignore_parameter_types: Vec<String>,
+}
+
+impl Default for IllegalThrows {
+    fn default() -> Self {
+        IllegalThrows {
+            illegal_class_names: strings(&["Error", "RuntimeException", "Throwable"]),
+            ignore_parameter_types: Vec::new(),
+        }
+    }
+}
+
+/// The exception types B286 reports in `throw new` statements, also when qualified with `java.lang`; PMD
+/// AvoidThrowingRawExceptionTypes's fixed list by default.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct RawExceptionThrown {
+    pub illegal_class_names: Vec<String>,
+}
+
+impl Default for RawExceptionThrown {
+    fn default() -> Self {
+        RawExceptionThrown { illegal_class_names: strings(&["Error", "Exception", "RuntimeException", "Throwable"]) }
+    }
+}
+
+/// The option `ignore-annotated` of A002, which has no counterpart in Checkstyle FinalClass or PMD
+/// ClassWithOnlyPrivateConstructorsShouldBeFinal.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct FinalClass {
+    /// The annotations, by qualified name, of classes that frameworks subclass, such as JPA entities.
+    pub ignore_annotated: Vec<String>,
+}
+
+/// Checkstyle VisibilityModifier's `ignoreAnnotationCanonicalNames`, `packageAllowed` and `protectedAllowed`, as
+/// `ignore-annotated`, `package-private-allowed` and `protected-allowed` like the options of the other rules.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct VisibilityModifier {
+    /// The annotations, by qualified name, that make a non-private field intended. A configured list replaces the
+    /// default.
+    pub ignore_annotated: Vec<String>,
+    pub package_private_allowed: bool,
+    pub protected_allowed: bool,
+}
+
+impl Default for VisibilityModifier {
+    fn default() -> Self {
+        VisibilityModifier {
+            ignore_annotated: strings(&[
+                "org.junit.Rule",
+                "org.junit.ClassRule",
+                "com.google.common.annotations.VisibleForTesting",
+            ]),
+            package_private_allowed: false,
+            protected_allowed: false,
+        }
+    }
+}
+
+/// Checkstyle ConstantName's `applyToPublic`, `applyToProtected`, `applyToPackage` (as `apply-to-package-private`)
+/// and `applyToPrivate`: whether constants with that access are checked.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct ConstantName {
+    pub apply_to_public: bool,
+    pub apply_to_protected: bool,
+    pub apply_to_package_private: bool,
+    pub apply_to_private: bool,
+}
+
+impl Default for ConstantName {
+    fn default() -> Self {
+        ConstantName {
+            apply_to_public: true,
+            apply_to_protected: true,
+            apply_to_package_private: true,
+            apply_to_private: true,
+        }
+    }
+}
+
+impl ConstantName {
+    /// Whether constants with the access modifier `access` are checked.
+    pub fn applies_to(&self, access: AccessModifier) -> bool {
+        match access {
+            AccessModifier::Public => self.apply_to_public,
+            AccessModifier::Protected => self.apply_to_protected,
+            AccessModifier::PackagePrivate => self.apply_to_package_private,
+            AccessModifier::Private => self.apply_to_private,
+        }
     }
 }
 
@@ -131,6 +327,26 @@ impl Default for AbbreviationInName {
     }
 }
 
+/// The option `ignore-parameter-types` of A010, which has no counterpart in PMD SignatureDeclareThrowsException.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct ThrowsException {
+    /// The types, by qualified name, of parameters that make a method's `throws Exception` forced by an API, such as
+    /// CDI's `InvocationContext`, whose `proceed()` declares it. A configured list replaces the default.
+    pub ignore_parameter_types: Vec<String>,
+}
+
+impl Default for ThrowsException {
+    fn default() -> Self {
+        ThrowsException {
+            ignore_parameter_types: strings(&[
+                "jakarta.interceptor.InvocationContext",
+                "javax.interceptor.InvocationContext",
+            ]),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct DeclarationUsageDistance {
@@ -143,15 +359,134 @@ impl Default for DeclarationUsageDistance {
     }
 }
 
+/// Checkstyle MagicNumber's `ignoreNumbers`, `ignoreAnnotation`, `ignoreHashCodeMethod` and `ignoreFieldDeclaration`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct MagicNumber {
+    /// The numbers that are never magic.
     pub ignore_numbers: Vec<f64>,
+    /// Whether numbers in annotations are allowed.
+    pub ignore_annotation: bool,
+    /// Whether numbers in `hashCode()` methods are allowed.
+    pub ignore_hash_code_method: bool,
+    /// Whether numbers in the declarations of fields of classes, records, anonymous classes and compact source files
+    /// are allowed.
+    pub ignore_field_declaration: bool,
 }
 
 impl Default for MagicNumber {
     fn default() -> Self {
-        MagicNumber { ignore_numbers: vec![-1.0, 0.0, 1.0, 2.0] }
+        MagicNumber {
+            ignore_numbers: vec![-1.0, 0.0, 1.0, 2.0],
+            ignore_annotation: false,
+            ignore_hash_code_method: false,
+            ignore_field_declaration: false,
+        }
+    }
+}
+
+/// Checkstyle ParameterNumber's `max`, `ignoreAnnotatedBy` (as `ignore-annotated`, like the options of A002 and C011)
+/// and `ignoreOverriddenMethods`, and the option `max-constructor` of C010, which has no counterpart in Checkstyle.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct ParameterNumber {
+    /// The most parameters a method, and unless `max_constructor` is set a constructor, may have.
+    pub max: u32,
+    /// The most parameters a constructor may have, such as one that injects dependencies.
+    pub max_constructor: Option<u32>,
+    /// The annotations, by qualified name, of methods and constructors to skip, such as `jakarta.inject.Inject`.
+    pub ignore_annotated: Vec<String>,
+    /// Whether methods annotated with `@Override`, whose parameters a supertype fixes, are skipped.
+    pub ignore_overridden_methods: bool,
+}
+
+impl Default for ParameterNumber {
+    fn default() -> Self {
+        ParameterNumber {
+            max: 7,
+            max_constructor: None,
+            ignore_annotated: Vec::new(),
+            ignore_overridden_methods: false,
+        }
+    }
+}
+
+/// Checkstyle RecordComponentNumber's `max` and `accessModifiers`, and the options `ignore-annotated`, named and
+/// matched like A003's, and `ignore-name-patterns` of C011, which have no counterpart in Checkstyle.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct RecordComponentNumber {
+    /// The most components a record may have.
+    pub max: u32,
+    /// The annotations, by qualified name, of records to skip, such as records bound to JSON or templates.
+    pub ignore_annotated: Vec<String>,
+    /// The names of records to skip, such as `.*Request`, as regular expressions that match the whole simple name.
+    pub ignore_name_patterns: Vec<NamePattern>,
+    /// The access modifiers of the records checked.
+    pub access_modifiers: Vec<AccessModifier>,
+}
+
+impl Default for RecordComponentNumber {
+    fn default() -> Self {
+        RecordComponentNumber {
+            max: 8,
+            ignore_annotated: Vec::new(),
+            ignore_name_patterns: Vec::new(),
+            access_modifiers: vec![
+                AccessModifier::Public,
+                AccessModifier::Protected,
+                AccessModifier::PackagePrivate,
+                AccessModifier::Private,
+            ],
+        }
+    }
+}
+
+/// The access levels of Checkstyle's access modifier options, where `package-private` (Checkstyle's `package`) is the
+/// access without modifier, spelt as in B285's `visibilities`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AccessModifier {
+    Public,
+    Protected,
+    PackagePrivate,
+    Private,
+}
+
+/// A regular expression that a name matches as a whole, as `.*Request` matches `OrderRequest` but not
+/// `OrderRequestRow`.
+#[derive(Debug, Clone)]
+pub struct NamePattern(Regex);
+
+impl NamePattern {
+    fn new(pattern: &str) -> Result<Self, String> {
+        NamePattern::followed_by(pattern, "")
+    }
+
+    /// The `pattern` as configured followed by the regular expression `suffix`, with errors that show the pattern
+    /// as configured.
+    fn followed_by(pattern: &str, suffix: &str) -> Result<Self, String> {
+        Regex::new(pattern).map_err(|e| format!("invalid pattern `{pattern}`: {e}"))?;
+        match Regex::new(&format!("^(?:{pattern}){suffix}$")) {
+            Ok(whole) => Ok(NamePattern(whole)),
+            Err(e) => Err(format!("invalid pattern `{pattern}` as a whole name: {e}")),
+        }
+    }
+
+    pub fn matches(&self, name: &str) -> bool {
+        self.0.is_match(name)
+    }
+}
+
+impl PartialEq for NamePattern {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.as_str() == other.0.as_str()
+    }
+}
+
+impl<'de> Deserialize<'de> for NamePattern {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        NamePattern::new(&String::deserialize(deserializer)?).map_err(de::Error::custom)
     }
 }
 
@@ -182,6 +517,59 @@ impl Default for CognitiveComplexity {
     fn default() -> Self {
         CognitiveComplexity { report_level: 15 }
     }
+}
+
+/// The time source B148's fix calls instead of adding `ZoneId.systemDefault()`, which has no counterpart in the tools
+/// B148 follows.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(try_from = "DefaultTimeZoneFields")]
+pub struct DefaultTimeZone {
+    /// The expressions, such as `TimeSource.currentDate()`, that replace the `now()` call of a class, by its
+    /// qualified name (`java.time.LocalDate`), one of those B148 reports.
+    pub replacements: BTreeMap<String, String>,
+    /// The class, by qualified name, that the fix imports with a replacement, such as `com.example.TimeSource`.
+    pub import: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+struct DefaultTimeZoneFields {
+    #[serde(deserialize_with = "time_classes")]
+    replacements: BTreeMap<String, String>,
+    #[serde(deserialize_with = "qualified_import")]
+    import: Option<String>,
+}
+
+impl TryFrom<DefaultTimeZoneFields> for DefaultTimeZone {
+    type Error = String;
+
+    fn try_from(fields: DefaultTimeZoneFields) -> Result<Self, String> {
+        if let Some(class) = &fields.import
+            && fields.replacements.is_empty()
+        {
+            return Err(format!("`import = \"{class}\"` needs `replacements` that use it"));
+        }
+        Ok(DefaultTimeZone { replacements: fields.replacements, import: fields.import })
+    }
+}
+
+fn time_classes<'de, D: Deserializer<'de>>(deserializer: D) -> Result<BTreeMap<String, String>, D::Error> {
+    let replacements = BTreeMap::<String, String>::deserialize(deserializer)?;
+    match replacements.keys().find(|class| !default_time_zone::CLASSES.contains(&class.as_str())) {
+        Some(class) => Err(de::Error::custom(format!(
+            "unknown type `{class}`, expected one of `{}`",
+            default_time_zone::CLASSES.join("`, `")
+        ))),
+        None => Ok(replacements),
+    }
+}
+
+fn qualified_import<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    let class = String::deserialize(deserializer)?;
+    if !class.contains('.') {
+        return Err(de::Error::custom(format!("`import` must be a qualified class name, not `{class}`")));
+    }
+    Ok(Some(class))
 }
 
 /// Which methods B285 reports, and where else than in Java code the project uses methods.

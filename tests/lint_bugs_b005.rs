@@ -1,4 +1,5 @@
-//! The bug rules B005 to B021 that are Checkstyle checks with their default properties.
+//! The bug rules B005 to B021 that are Checkstyle checks with their default properties, and B286, PMD's counterpart of
+//! B021 for `throw new`.
 
 mod common;
 use common::{lines_of, messages, violations};
@@ -177,4 +178,87 @@ fn illegal_throws() {
 ";
     assert_eq!(violations("B021", source), ["2:21 B021", "2:48 B021", "3:16 B021", "6:35 B021"]);
     assert_eq!(messages("B021", source)[0], "Throwing 'RuntimeException' is not allowed");
+}
+
+#[test]
+fn raw_exception_thrown() {
+    let source = "class A {
+    void f(int k) {
+        if (k == 0) throw new RuntimeException(\"zero\");
+        if (k == 1) throw new java.lang.Error();
+        if (k == 2) throw (new Throwable());
+        if (k == 3) throw new RuntimeException() {};
+        if (k == 4) throw new Exception();
+        if (k == 5) throw new IllegalStateException();
+        if (k == 6) throw new com.example.Error();
+        if (k == 7) throw this.new Error();
+        if (k == 8) throw k > 9 ? new Error() : (new IllegalStateException(new RuntimeException()));
+        RuntimeException e = new RuntimeException();
+        throw e;
+    }
+}
+";
+    assert_eq!(
+        violations("B286", source),
+        ["3:31 B286", "4:31 B286", "5:32 B286", "6:31 B286", "7:31 B286", "11:39 B286"]
+    );
+    assert_eq!(messages("B286", source)[0], "Throwing raw exception type 'RuntimeException'");
+    assert_eq!(messages("B286", source)[1], "Throwing raw exception type 'java.lang.Error'");
+    assert!(violations("B021", source).is_empty());
+}
+
+#[test]
+fn raw_exception_thrown_in_switch_arms() {
+    let source = "class A {
+    void f(int k) {
+        throw switch (k) {
+            case 0 -> new Error();
+            case 1 -> { yield new RuntimeException(); }
+            case 2 -> throw new Exception();
+            case 3 -> { int j = switch (k) { default -> { yield 1; } }; yield new IllegalStateException(); }
+            default -> new IllegalArgumentException();
+        };
+    }
+    void g(int k) {
+        throw switch (k) {
+            case 0:
+                yield k > 1 ? new Throwable() : new IllegalStateException();
+            default:
+                yield new IllegalArgumentException();
+        };
+    }
+}
+";
+    assert_eq!(lines_of("B286", source), [4, 5, 6, 14]);
+}
+
+#[test]
+fn raw_exception_thrown_where_the_throws_clause_is_not_checked() {
+    let source = "import org.mockito.invocation.InvocationOnMock;
+class A {
+    @Override public String toString() { throw new RuntimeException(); }
+    protected void finalize() throws Throwable { throw new Error(); }
+    Object answer(InvocationOnMock invocation) throws Throwable { throw new Throwable(); }
+    Runnable r = () -> { throw new RuntimeException(); };
+    static { if (true) throw new Error(); }
+}
+";
+    assert_eq!(lines_of("B286", source), [3, 4, 5, 6, 7]);
+    assert_eq!(lines_of("B021", source), [5]);
+}
+
+#[test]
+fn illegal_throws_parameter_types_not_ignored_by_default() {
+    let source = "import org.mockito.invocation.InvocationOnMock;
+import jakarta.interceptor.InvocationContext;
+class A {
+    static Object callRealMethodAnd(InvocationOnMock invocation, Runnable runAfter) throws Throwable {
+        var result = invocation.callRealMethod();
+        runAfter.run();
+        return result;
+    }
+    Object proceed(InvocationContext context) throws RuntimeException { return null; }
+}
+";
+    assert_eq!(lines_of("B021", source), [4, 9]);
 }

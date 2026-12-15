@@ -1,34 +1,59 @@
 //! Counts of declared things, as in Checkstyle:
 //!
-//! - C010: parameters of a method or constructor (Checkstyle ParameterNumber, also for overriding methods),
-//! - C011: components of a record (Checkstyle RecordComponentNumber),
+//! - C010: parameters of a method or constructor (Checkstyle ParameterNumber), at most `max`, and for constructors
+//!   `max-constructor` if set. Methods and constructors with one of the annotations of the option `ignore-annotated`
+//!   (matched as in A003, by default none) are skipped, and with the option `ignore-overridden-methods` (by default
+//!   off) methods annotated with `@Override`,
+//! - C011: components of a record (Checkstyle RecordComponentNumber), of the records with one of the access modifiers
+//!   of the option `access-modifiers` (by default all; members of interfaces and annotation types are public). Records
+//!   with one of the annotations of the option `ignore-annotated` (matched as in A003) or whose simple name matches one
+//!   of the regular expressions of the option `ignore-name-patterns` as a whole (both by default none) are skipped,
+//!   such as records that map an external format field by field,
 //! - C013: top-level types of a file (Checkstyle OuterTypeNumber), reported at the first declaration,
 //! - C021: exceptions in a `throws` clause (Checkstyle ThrowsCount), except of private methods and methods annotated
 //!   with `@Override`.
 
 use super::{file_position, token_before};
+use crate::lint::design::has_annotation;
+use crate::lint::naming::access_modifier;
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{ClassKind, K, Modifier, Tree};
 
 pub fn check_parameters(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
     let K::Method(method) = &tree.kind else { return };
-    let max = context.options.parameter_number.max as usize;
+    let options = &context.options.parameter_number;
+    let max = match options.max_constructor {
+        Some(max_constructor) if method.ret.is_none() => max_constructor,
+        _ => options.max,
+    } as usize;
     let count = method.params.len() + usize::from(method.receiver.is_some());
-    if count > max {
-        let message = format!("More than {max} parameters (found {count}).");
-        diagnostics.push(Diagnostic::new(Rule::ParameterNumber, method.name_pos, message));
+    let annotations = &method.mods.annotations;
+    if count <= max
+        || has_annotation(annotations, &options.ignore_annotated, context.ancestors[0])
+        || options.ignore_overridden_methods && annotations.iter().any(is_override)
+    {
+        return;
     }
+    let message = format!("More than {max} parameters (found {count}).");
+    diagnostics.push(Diagnostic::new(Rule::ParameterNumber, method.name_pos, message));
 }
 
 pub fn check_record_components(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
     let K::Class(class) = &tree.kind else { return };
-    let max = context.options.record_component_number.max as usize;
+    let options = &context.options.record_component_number;
+    let max = options.max as usize;
     let count = class.record_components.len();
-    if class.kind == ClassKind::Record && count > max {
-        let message = format!("Number of record components is {count} (max allowed is {max}).");
-        diagnostics.push(Diagnostic::new(Rule::RecordComponentNumber, tree.start, message));
+    if class.kind != ClassKind::Record
+        || count <= max
+        || has_annotation(&class.mods.annotations, &options.ignore_annotated, context.ancestors[0])
+        || options.ignore_name_patterns.iter().any(|pattern| pattern.matches(&class.name))
+        || !options.access_modifiers.contains(&access_modifier(&class.mods, context))
+    {
+        return;
     }
+    let message = format!("Number of record components is {count} (max allowed is {max}).");
+    diagnostics.push(Diagnostic::new(Rule::RecordComponentNumber, tree.start, message));
 }
 
 pub fn check_outer_types(unit: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {

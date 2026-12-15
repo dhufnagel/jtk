@@ -6,7 +6,7 @@
 //! | N001 | classes, interfaces, enums, annotations, records | TypeName |
 //! | N002 | methods | MethodName |
 //! | N003 | instance fields | MemberName |
-//! | N004 | `static final` fields and interface fields, except ArchUnit rules (`@ArchTest`) | ConstantName |
+//! | N004 | `static final` fields and interface fields of selected access, except `@ArchTest` rules | ConstantName |
 //! | N005 | other `static` fields | StaticVariableName |
 //! | N006 | local variables | LocalVariableName, LocalFinalVariableName |
 //! | N007 | method, constructor and lambda parameters | ParameterName, LambdaParameterName |
@@ -16,6 +16,10 @@
 //! | N011 | type parameters | ClassTypeParameterName, MethodTypeParameterName, ... |
 //! | N012 | packages | PackageName |
 //!
+//! N004 checks the constants whose access the options `apply-to-public`, `apply-to-protected`,
+//! `apply-to-package-private` and `apply-to-private` (all by default true) select, where fields of interfaces and
+//! annotation types are public, as in Checkstyle. The constants it skips are not checked by N003 or N005 either.
+//!
 //! N013 (AbbreviationAsWordInName) and N014 (IllegalIdentifierName) are in their own modules.
 
 mod abbreviation_in_name;
@@ -23,6 +27,7 @@ mod illegal_identifier;
 
 mod method_named_like_class;
 
+use super::options::AccessModifier;
 use super::tree::{Context, TreeCheck};
 use super::{Diagnostic, Rule};
 use jtk_parser::ast::{ClassKind, K, Modifier, Mods, Tag, Tree, VarDecl};
@@ -110,10 +115,27 @@ fn is_field(context: &Context) -> bool {
     matches!(context.parent().map(|p| &p.kind), Some(K::Class(_) | K::NewClass { .. }))
 }
 
-/// Whether the parent is the body of an interface or annotation type, whose fields are constants.
-fn is_interface_member(context: &Context) -> bool {
+/// Whether the parent is the body of an interface or annotation type, whose fields are constants and whose members
+/// are public.
+pub(in crate::lint) fn is_interface_member(context: &Context) -> bool {
     matches!(context.parent().map(|p| &p.kind),
         Some(K::Class(c)) if matches!(c.kind, ClassKind::Interface | ClassKind::Annotation))
+}
+
+/// The access modifier of a member declaration, as Checkstyle determines it: members of interfaces and annotation types
+/// without one are public.
+pub(in crate::lint) fn access_modifier(mods: &Mods, context: &Context) -> AccessModifier {
+    if mods.has(Modifier::Public) {
+        AccessModifier::Public
+    } else if mods.has(Modifier::Protected) {
+        AccessModifier::Protected
+    } else if mods.has(Modifier::Private) {
+        AccessModifier::Private
+    } else if is_interface_member(context) {
+        AccessModifier::Public
+    } else {
+        AccessModifier::PackagePrivate
+    }
 }
 
 /// Whether a method is an element of an annotation type, not a method.
@@ -182,15 +204,19 @@ pub fn member_name(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnos
     }
 }
 
-/// Skipped: the serialization fields, whose names Java prescribes, and ArchUnit rules (`@ArchTest`), which ArchUnit
-/// reports under their field name, so they are named like test methods.
+/// Skipped:
+/// - the serialization fields, whose names Java prescribes,
+/// - ArchUnit rules (`@ArchTest`), which ArchUnit reports under their field name, so they are named like test methods,
+/// - constants whose access the options exclude, which N003 and N005 do not check either.
 pub fn constant_name(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
     let fields = fields_of(tree, context, Rule::ConstantName);
-    let is_named_by_convention = |field: &&VarDecl| {
+    let options = &context.options.constant_name;
+    let is_skipped = |field: &&VarDecl| {
         matches!(field.name.as_str(), "serialVersionUID" | "serialPersistentFields")
             || has_annotation(&field.mods, "ArchTest", context)
+            || !options.applies_to(access_modifier(&field.mods, context))
     };
-    for field in fields.iter().filter(|f| !is_named_by_convention(f)) {
+    for field in fields.iter().filter(|f| !is_skipped(f)) {
         report_variable(Rule::ConstantName, field, Format::Constant, diagnostics);
     }
 }

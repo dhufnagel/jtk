@@ -1,6 +1,6 @@
 mod common;
 
-use common::{file_violations, fixed, messages, unsafe_fixed, violations};
+use common::{file_violations, fixed, fixed_with_options, messages, unsafe_fixed, violations};
 
 // B148
 
@@ -98,6 +98,48 @@ fn default_time_zone_skips_a_class_of_the_same_package_imported_on_demand() {
     let source = "import java.time.Year;\nclass A { Object a = Year.now(); }";
     assert_eq!(file_violations("B148", path, source).len(), 1);
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+const TIME_SOURCE: &str = r#"B148 = { replacements = { "java.time.OffsetDateTime" = "TimeSource.currentOffsetDateTime()", "java.time.LocalDate" = "TimeSource.currentDate()" }, import = "com.example.TimeSource" }"#;
+
+#[test]
+fn default_time_zone_replaces_configured_types_with_the_time_source() {
+    let source = "import com.example.TimeSource;\nimport java.time.LocalDate;\nimport java.time.LocalTime;\nclass A {\n  \
+                  Object a = LocalDate.now();\n  Object b = java.time.OffsetDateTime.now().minusMinutes(15);\n  \
+                  Object c = LocalTime.now();\n}\n";
+    assert_eq!(
+        fixed_with_options("B148", TIME_SOURCE, source),
+        "import com.example.TimeSource;\nimport java.time.LocalDate;\nimport java.time.LocalTime;\n\
+         import java.time.ZoneId;\nclass A {\n  Object a = TimeSource.currentDate();\n  \
+         Object b = TimeSource.currentOffsetDateTime().minusMinutes(15);\n  \
+         Object c = LocalTime.now(ZoneId.systemDefault());\n}\n"
+    );
+}
+
+#[test]
+fn default_time_zone_imports_the_time_source_once() {
+    let source = "import java.time.LocalDate;\nimport java.time.OffsetDateTime;\nclass A {\n  \
+                  Object a = LocalDate.now();\n  Object b = OffsetDateTime.now();\n}\n";
+    assert_eq!(
+        fixed_with_options("B148", TIME_SOURCE, source),
+        "import com.example.TimeSource;\nimport java.time.LocalDate;\nimport java.time.OffsetDateTime;\nclass A {\n  \
+         Object a = TimeSource.currentDate();\n  Object b = TimeSource.currentOffsetDateTime();\n}\n"
+    );
+}
+
+#[test]
+fn default_time_zone_does_not_import_the_time_source_where_the_simple_name_refers_to_it() {
+    // Imported on demand while the file uses the simple name, in the same package, or without the option `import`.
+    let without_import = r#"B148 = { replacements = { "java.time.LocalDate" = "TimeSource.currentDate()" } }"#;
+    for (options, header, body) in [
+        (TIME_SOURCE, "import com.example.*;\nimport java.time.LocalDate;\n", "  TimeSource t;\n"),
+        (TIME_SOURCE, "package com.example;\n\nimport java.time.LocalDate;\n", ""),
+        (without_import, "import java.time.LocalDate;\n", ""),
+    ] {
+        let source = format!("{header}class A {{\n  Object a = LocalDate.now();\n{body}}}\n");
+        let expected = format!("{header}class A {{\n  Object a = TimeSource.currentDate();\n{body}}}\n");
+        assert_eq!(fixed_with_options("B148", options, &source), expected);
+    }
 }
 
 // S155

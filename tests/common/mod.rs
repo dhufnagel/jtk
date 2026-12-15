@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use jtk::lint::{Selection, fix, fix_with, lint, lint_file};
+use jtk::lint::{RuleOptions, Selection, Settings, fix, fix_with, lint, lint_file};
 use jtk::newlines::line_column;
 
 /// The rules whose code starts with one of the comma-separated prefixes.
@@ -54,4 +54,12 @@ pub fn fixed(code: &str, source: &str) -> String {
 /// The source after applying the safe and unsafe fixes of the rules whose code starts with `code`.
 pub fn unsafe_fixed(code: &str, source: &str) -> String {
     fix_with(source, &selection(code).into(), true).unwrap()
+}
+
+/// The source after applying the fixes of the rules whose code starts with `code`, with the rule parameters of
+/// `options`, written as in `[lint.options]` of `jtk.toml`.
+pub fn fixed_with_options(code: &str, options: &str, source: &str) -> String {
+    let options: RuleOptions = toml::from_str(options).unwrap();
+    let settings = Settings { options, ..selection(code).into() };
+    fix_with(source, &settings, false).unwrap()
 }

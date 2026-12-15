@@ -40,9 +40,13 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 
 **Nachtrag 29.11.2026:** B285 (unbenutzte public-, protected- und package-private-Methode, IntelliJ `unused`) ist umgesetzt, nicht im Standard-Set. Die Regel braucht als erste die Namen des ganzen Projekts (Stufe 3): Die CLI liest dafür alle Java-Dateien unter dem Verzeichnis der `jtk.toml` und die Templates und Ressourcen der Option `used-in`. Einstiegspunkte von Jakarta EE und Quarkus (`@Observes`, `@Provider`, `@RegisterForReflection`, JSON-Binding von REST-DTOs, Implementierungen von `@Path`-Interfaces, …) sind ausgenommen, siehe `src/lint/bugs/unused_method.rs`. Auf dem Backend von digitale-praxis meldet sie mit konfiguriertem Template-Verzeichnis 81 Methoden; eine Einzelprüfung der ersten Fassung (145 Treffer) ergab 61 Fehlalarme (Qute-Templates, CDI-Observer, JSON-B), die die Ausnahmen jetzt alle abfangen.
 
+**Nachtrag 15.12.2026:** A109 ist vergeben: Checkstyle ConstructorsDeclarationGrouping, bis jtk 0.10 Teil von A008 (siehe [regel-analyse.md](regel-analyse.md)). Neue A-Regeln aus weiteren Tools beginnen bei A110.
+
+**Nachtrag 15.12.2026:** B286 ist vergeben: `throw new` von `Exception`, `RuntimeException`, `Error` oder `Throwable` (PMD AvoidThrowingRawExceptionTypes), im Standard-Set. B021 bleibt bei Checkstyles IllegalThrows für `throws`-Klauseln, so meldet `throws Exception` weiterhin nur A010. Neue B-Regeln aus weiteren Tools beginnen bei B287.
+
 | Kategorie | Neue Regeln | Codes | ★ |
 |---|---:|---|---:|
-| B Fehlerquellen | 251 | B035–B285 | 19 |
+| B Fehlerquellen | 252 | B035–B286 | 19 |
 | E Exceptions und Ressourcen (neu) | 15 | E001–E015 | 0 |
 | S Vereinfachungen | 165 | S023–S187 | 12 |
 | M Modernisierung | 45 | M017–M061 | 2 |
@@ -322,6 +326,7 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | B283 | try-with-resources schließt System.out/err | 2 | – | errorprone:ClosingStandardOutputStreams | `try (PrintStream p = System.out) {}` |  |
 | B284 | Bitmaske mit > 0 statt != 0 geprüft | 1 | ⚠️ | eclipse-cleanup:CHECK_SIGN_OF_BITWISE_OPERATION | `(flags & MASK) > 0` → `(flags & MASK) != 0` | falsch, wenn die Maske das Vorzeichenbit enthält |
 | B285 | Unbenutzte public-, protected- oder package-private-Methode ✅ umgesetzt | 3 | – | intellij:unused | `public void helper() {}` — nirgends im Projekt aufgerufen | Ergänzt B027; nur Namensabgleich, Einstiegspunkte von Frameworks ausgenommen |
+| B286 | `throw new RuntimeException(...)` und andere rohe Exception-Typen ✅ umgesetzt | 1 | – | pmd:AvoidThrowingRawExceptionTypes, errorprone:ThrowSpecificExceptions, intellij:BadExceptionThrown | `throw new RuntimeException("x")` | Ergänzt B021 (`throws`-Klauseln) |
 
 ### E: Exceptions und Ressourcen (neu)
 
@@ -1011,7 +1016,7 @@ Diese Regeln der Tools entsprechen (ganz oder im Wesentlichen) einer bestehenden
 | B018 | intellij:ConfusingOctalEscape, pmd:SuspiciousOctalEscape |
 | B019 | intellij:DoubleCheckedLocking, errorprone:DoubleCheckedLocking, pmd:DoubleCheckedLocking, netbeans:Double-checked locking (thread) |
 | B020 | intellij:BadExceptionCaught, pmd:AvoidCatchingGenericException, pmd:AvoidCatchingNPE, pmd:AvoidCatchingThrowable |
-| B021 | intellij:BadExceptionThrown, errorprone:ThrowSpecificExceptions, pmd:AvoidThrowingRawExceptionTypes |
+| B286 | intellij:BadExceptionThrown, errorprone:ThrowSpecificExceptions, pmd:AvoidThrowingRawExceptionTypes |
 | B022 | intellij:SystemOutErr, intellij:ThrowablePrintStackTrace, intellij:ThrowablePrintedToSystemOut, errorprone:CatchAndPrintStackTrace, errorprone:SystemOut, pmd:AvoidPrintStackTrace, pmd:SystemPrintln, netbeans:Print Stack Trace (code_maturity), netbeans:System out / err (code_maturity), forbidden-apis:jdk-system-out |
 | B023 | intellij:ExceptionFromCatchWhichDoesntWrap, errorprone:UnusedException, pmd:PreserveStackTrace |
 | B024 | intellij:CloneCallsConstructors, pmd:FinalizeDoesNotCallSuperFinalize, pmd:ProperCloneImplementation, netbeans:clone() does not call super.clone() (bugs), netbeans:finalize() does not call super.finalize() (finalization) |

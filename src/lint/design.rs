@@ -1,6 +1,7 @@
 //! Rules of group A: design and structure of types and files.
 
 mod constant_interface;
+mod constructor_grouping;
 mod declaration_usage_distance;
 mod final_class;
 mod magic_number;
@@ -18,13 +19,14 @@ mod throws_exception;
 mod mutable_public_array;
 mod protected_in_final_class;
 
-use jtk_parser::ast::{ClassDecl, K, Tag, Tree};
+use jtk_parser::ast::{ClassDecl, K, Tag, Tree, VarDecl};
 
 // Batch 7.
 mod commented_out_code;
 mod public_constructor_in_abstract_class;
 
 use super::Rule;
+use super::tree::Context;
 
 /// The checks on the AST, with the kinds of trees each checks.
 pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
@@ -36,6 +38,7 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::OneTopLevelClass, &[Tag::CompilationUnit], one_top_level_class::check),
     (Rule::PackageDirectory, &[Tag::CompilationUnit], package_directory::check),
     (Rule::OverloadOrder, &[Tag::Class, Tag::NewClass], overload_order::check),
+    (Rule::ConstructorGrouping, &[Tag::Class], constructor_grouping::check),
     (Rule::ThrowsException, &[Tag::Method], throws_exception::check),
     (Rule::AbstractWithoutAbstract, &[Tag::Class], abstract_without_abstract::check),
     (Rule::DeclarationUsageDistance, &[Tag::Block, Tag::Switch, Tag::SwitchExpr], declaration_usage_distance::check),
@@ -47,6 +50,16 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::PublicConstructorInAbstractClass, &[Tag::Class], public_constructor_in_abstract_class::check),
     (Rule::CommentedOutCode, &[Tag::CompilationUnit], commented_out_code::check),
 ];
+
+/// Whether a stray semicolon, which counts as a member, is between two members.
+fn has_semicolon(between: std::ops::Range<usize>, context: &Context) -> bool {
+    context.tokens().in_range(between).any(|token| &context.text[token] == ";")
+}
+
+/// The line (from 1) of an offset.
+fn line(offset: usize, text: &str) -> usize {
+    text.as_bytes()[..offset].iter().filter(|&&b| b == b'\n').count() + 1
+}
 
 /// The qualified name of a type or package (or annotation) without type arguments and annotations: `a.b.C<D>` is
 /// `a.b.C`.
@@ -79,7 +92,7 @@ fn simple_name(name: &str) -> &str {
 }
 
 /// The package a compilation unit declares, or `""`.
-fn package_name(unit: &Tree) -> String {
+pub(in crate::lint) fn package_name(unit: &Tree) -> String {
     match &unit.kind {
         K::CompilationUnit { package: Some((_, name)), .. } => qualified_name(name),
         _ => String::new(),
@@ -101,6 +114,41 @@ fn single_type_imports(unit: &Tree) -> impl Iterator<Item = String> + '_ {
             Some(qualified_name(name))
         }
         _ => None,
+    })
+}
+
+/// Whether one of the annotations is one of the names, qualified (`jakarta.persistence.Entity`). As in Checkstyle, an
+/// annotation matches by its qualified name, or by its simple name unless a single-type import of the compilation
+/// unit names another type so.
+///
+/// This is looser than the PMD-style matching of A010's test annotations, which needs the qualified name or a
+/// single-type import, and stricter than the rules that match well-known annotations by simple name alone (such as
+/// `@Override`): it serves the options that list annotations by qualified name, whose simple names may clash.
+pub(in crate::lint) fn has_annotation(annotations: &[Tree], names: &[String], unit: &Tree) -> bool {
+    annotations.iter().any(|annotation| match &annotation.kind {
+        K::Annotation { ty, .. } => refers_to_one_of(ty, names, unit),
+        _ => false,
+    })
+}
+
+/// Whether the type, as written, refers to one of the names (qualified): by its qualified name, or by its simple name
+/// unless a single-type import of the compilation unit names another type so.
+fn refers_to_one_of(ty: &Tree, names: &[String], unit: &Tree) -> bool {
+    let name = qualified_name(ty);
+    names.contains(&name) || (names.iter().any(|n| simple_name(n) == name) && !imports_other_type(&name, names, unit))
+}
+
+/// Whether the compilation unit imports a type with the simple name other than the names.
+fn imports_other_type(simple: &str, names: &[String], unit: &Tree) -> bool {
+    single_type_imports(unit).any(|name| simple_name(&name) == simple && !names.contains(&name))
+}
+
+/// Whether one of the parameters has one of the types, qualified (`jakarta.interceptor.InvocationContext`), matched
+/// as `has_annotation` matches annotations. Type arguments do not matter; arrays and varargs do not match.
+pub(in crate::lint) fn has_parameter_type(params: &[VarDecl], names: &[String], unit: &Tree) -> bool {
+    params.iter().filter_map(|param| param.ty.as_deref()).any(|ty| match &ty.kind {
+        K::ArrayType { .. } => false,
+        _ => refers_to_one_of(ty, names, unit),
     })
 }
 

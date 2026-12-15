@@ -1,5 +1,14 @@
 //! A015: a numeric literal outside the definition of a constant, other than those in `ignore-numbers` (-1, 0, 1 and
-//! 2 by default; Checkstyle MagicNumber with its other properties' defaults).
+//! 2 by default; Checkstyle MagicNumber with its other properties' defaults, `ignoreAnnotationElementDefaults` being
+//! always on).
+//!
+//! The options, all off by default, allow more numbers as Checkstyle does: `ignore-annotation` those anywhere in an
+//! annotation; `ignore-hash-code-method` those in a method `hashCode()` without parameters, the nearest method
+//! around the number not counting constructors; `ignore-field-declaration` those in the declaration of a field of a
+//! class, record, anonymous class or compact source file, the nearest variable declaration within the nearest class
+//! body, which includes the field's annotations but not enum fields or the bodies of methods of anonymous classes.
+//! Like Checkstyle, it also allows the numbers of `final` fields that would be magic in a constant, such as array
+//! sizes.
 //!
 //! As in Checkstyle, a constant definition is a `final` field or local variable, an interface or annotation field,
 //! or an enum constant's arguments, and a number in it only counts as a constant if it is combined with arithmetic,
@@ -18,7 +27,11 @@ pub fn check(number: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>
         return;
     }
     let ancestors = &context.ancestors;
-    if is_in_annotation_element(ancestors) {
+    let options = &context.options.magic_number;
+    if is_in_annotation_element(ancestors)
+        || options.ignore_annotation && is_in_annotation(ancestors)
+        || options.ignore_hash_code_method && is_in_hash_code_method(ancestors)
+    {
         return;
     }
     let source = context.source(number);
@@ -40,9 +53,12 @@ pub fn check(number: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>
     let is_negative = sign.is_some_and(|(op, _)| op == "-");
     let value = value(digits).map(|v| if is_negative { -v } else { v });
     // Compared like Java's `Arrays.binarySearch`, for which -0.0 is not 0.
-    let ignored = &context.options.magic_number.ignore_numbers;
+    let ignored = &options.ignore_numbers;
     let is_ignored = value.is_some_and(|v| ignored.iter().any(|n| n.total_cmp(&v).is_eq()));
-    if is_ignored || !is_magic(number, ancestors) {
+    if is_ignored
+        || options.ignore_field_declaration && is_in_field_declaration(number, ancestors)
+        || !is_magic(number, ancestors)
+    {
         return;
     }
     let (prefix, offset) = sign.unwrap_or(("", number.start));
@@ -56,6 +72,20 @@ fn is_in_annotation_element(ancestors: &[&Tree]) -> bool {
         matches!(&pair[0].kind, K::Class(class) if class.kind == ClassKind::Annotation)
             && matches!(pair[1].kind, K::Method(_))
     })
+}
+
+/// Whether one of the trees is an annotation.
+fn is_in_annotation(ancestors: &[&Tree]) -> bool {
+    ancestors.iter().any(|a| matches!(a.kind, K::Annotation { .. }))
+}
+
+/// Whether the nearest enclosing method, not counting constructors, is `hashCode()`.
+fn is_in_hash_code_method(ancestors: &[&Tree]) -> bool {
+    let method = ancestors.iter().rev().find_map(|a| match &a.kind {
+        K::Method(method) if method.ret.is_some() => Some(method),
+        _ => None,
+    });
+    method.is_some_and(|m| m.name == "hashCode" && m.params.is_empty())
 }
 
 /// Whether a number with these ancestors is not part of a constant definition.
@@ -73,6 +103,29 @@ fn is_magic(number: &Tree, ancestors: &[&Tree]) -> bool {
     }
     // Whether some expression between the definition and the number is not one constants may be built with.
     (definition + 1..ancestors.len()).any(|i| !is_constant_expression(ancestors[i], child(i)))
+}
+
+/// Whether the nearest variable declaration around a number, within the nearest class body, declares fields of a
+/// class, record, anonymous class or compact source file (Checkstyle's `isFieldDeclaration`, which leaves out enums
+/// and interfaces).
+fn is_in_field_declaration(number: &Tree, ancestors: &[&Tree]) -> bool {
+    let child = |i: usize| ancestors.get(i + 1).copied().unwrap_or(number);
+    for i in (0..ancestors.len()).rev() {
+        match &ancestors[i].kind {
+            K::Vars(_) => {
+                return i > 0
+                    && match &ancestors[i - 1].kind {
+                        K::Class(class) => matches!(class.kind, ClassKind::Class | ClassKind::Record),
+                        K::NewClass { .. } | K::CompilationUnit { .. } => true,
+                        _ => false,
+                    };
+            }
+            K::Var(_) | K::Class(_) => return false,
+            K::NewClass { body, .. } if body.iter().flatten().any(|t| std::ptr::eq(t, child(i))) => return false,
+            _ => {}
+        }
+    }
+    false
 }
 
 /// Whether the tree defines a variable or enum constant with `child` as its value or argument.
