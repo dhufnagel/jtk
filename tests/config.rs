@@ -119,6 +119,11 @@ fn configuration_errors() {
     let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(code, 2);
     assert!(err.contains("unknown field `max-constructors`"), "{err}");
+
+    std::fs::write(d.path("jtk.toml"), "[lint.options.N004]\napply-to-privat = false\n").unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown field `apply-to-privat`"), "{err}");
 }
 
 #[test]
@@ -806,8 +811,9 @@ I002 = { regexp = true, illegal-pkgs = ["sun", 'org\.apache\.commons\.lang3?'], 
     assert!(err.contains("invalid pattern `java.(util`:"), "{err}");
 }
 
-/// Constants of every access with lower camel case names, and fields that the other naming rules check.
-const CONSTANTS: &str = "class A {
+#[test]
+fn constant_name_apply_to_private() {
+    let source = "class A {
     public static final int publicValue = 1;
     protected static final int protectedValue = 2;
     static final int packageValue = 3;
@@ -816,11 +822,8 @@ const CONSTANTS: &str = "class A {
     private final int Total = 0;
 }
 ";
-
-#[test]
-fn constant_name_apply_to_private() {
     let config = "[lint]\nselect = [\"N\"]\n";
-    let d = Dir::new("constant-apply-to-private", &[("jtk.toml", config), ("A.java", CONSTANTS)]);
+    let d = Dir::new("constant-apply-to-private", &[("jtk.toml", config), ("A.java", source)]);
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(line_numbers(&out), ["2", "3", "4", "5", "7"], "{out}");
 
@@ -861,4 +864,39 @@ interface B {
     std::fs::write(d.path("jtk.toml"), config).unwrap();
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(line_numbers(&out), ["2", "5", "9", "13"], "{out}");
+}
+
+#[test]
+fn constant_name_apply_to_declaration_kinds() {
+    let source = "interface A {
+    class B {
+        static final int nestedValue = 1;
+    }
+    enum C {
+        ;
+        private static final int enumValue = 2, otherEnumValue = 3;
+    }
+}
+
+record D(int a) {
+    static final int recordValue = 4;
+    private static final long serialVersionUID = 1L;
+    Object o = new Object() {
+        static final int anonymousValue = 5;
+    };
+}
+";
+    let d = Dir::new("constant-kinds", &[("jtk.toml", "[lint]\nselect = [\"N004\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["3", "7", "7", "12", "15"], "{out}");
+
+    let config = "[lint]\nselect = [\"N004\"]\n\n[lint.options]\nN004 = { apply-to-package = false }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["7", "7"], "{out}");
+
+    let config = "[lint]\nselect = [\"N004\"]\n\n[lint.options]\nN004 = { apply-to-private = false }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["3", "12", "15"], "{out}");
 }

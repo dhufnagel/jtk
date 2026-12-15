@@ -6,7 +6,7 @@
 //! | N001 | classes, interfaces, enums, annotations, records | TypeName |
 //! | N002 | methods | MethodName |
 //! | N003 | instance fields | MemberName |
-//! | N004 | `static final` fields and interface fields, except ArchUnit rules (`@ArchTest`) | ConstantName |
+//! | N004 | `static final` fields and interface fields of selected access, except `@ArchTest` rules | ConstantName |
 //! | N005 | other `static` fields | StaticVariableName |
 //! | N006 | local variables | LocalVariableName, LocalFinalVariableName |
 //! | N007 | method, constructor and lambda parameters | ParameterName, LambdaParameterName |
@@ -204,9 +204,10 @@ pub fn member_name(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnos
     }
 }
 
-/// Skipped: the serialization fields, whose names Java prescribes, ArchUnit rules (`@ArchTest`), which ArchUnit
-/// reports under their field name, so they are named like test methods, and constants whose access the options
-/// exclude. Those are not checked by N003 or N005 either.
+/// Skipped:
+/// - the serialization fields, whose names Java prescribes,
+/// - ArchUnit rules (`@ArchTest`), which ArchUnit reports under their field name, so they are named like test methods,
+/// - constants whose access the options exclude, which N003 and N005 do not check either.
 pub fn constant_name(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
     let fields = fields_of(tree, context, Rule::ConstantName);
     let options = &context.options.constant_name;
