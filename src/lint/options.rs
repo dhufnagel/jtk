@@ -50,7 +50,7 @@ pub struct RuleOptions {
     #[serde(rename = "C009")]
     pub anon_inner_length: Max,
     #[serde(rename = "C010")]
-    pub parameter_number: Max,
+    pub parameter_number: ParameterNumber,
     #[serde(rename = "C011")]
     pub record_component_number: RecordComponentNumber,
     #[serde(rename = "C013")]
@@ -93,7 +93,7 @@ impl Default for RuleOptions {
             file_length: Max { max: 2000 },
             lambda_body_length: Max { max: 10 },
             anon_inner_length: Max { max: 20 },
-            parameter_number: Max { max: 7 },
+            parameter_number: ParameterNumber::default(),
             record_component_number: RecordComponentNumber::default(),
             outer_type_number: Max { max: 1 },
             nested_if_depth: Max { max: 1 },
@@ -270,6 +270,32 @@ impl Default for MagicNumber {
             ignore_annotation: false,
             ignore_hash_code_method: false,
             ignore_field_declaration: false,
+        }
+    }
+}
+
+/// Checkstyle ParameterNumber's `max`, `ignoreAnnotatedBy` and `ignoreOverriddenMethods`, and the option
+/// `max-constructor` of C010, which has no counterpart in Checkstyle.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct ParameterNumber {
+    /// The most parameters a method, and unless `max_constructor` is set a constructor, may have.
+    pub max: u32,
+    /// The most parameters a constructor may have, such as one that injects dependencies.
+    pub max_constructor: Option<u32>,
+    /// The annotations, by qualified name, of methods and constructors to skip, such as `jakarta.inject.Inject`.
+    pub ignore_annotated_by: Vec<String>,
+    /// Whether methods annotated with `@Override`, whose parameters a supertype fixes, are skipped.
+    pub ignore_overridden_methods: bool,
+}
+
+impl Default for ParameterNumber {
+    fn default() -> Self {
+        ParameterNumber {
+            max: 7,
+            max_constructor: None,
+            ignore_annotated_by: Vec::new(),
+            ignore_overridden_methods: false,
         }
     }
 }

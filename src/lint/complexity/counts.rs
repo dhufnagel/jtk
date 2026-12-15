@@ -1,6 +1,9 @@
 //! Counts of declared things, as in Checkstyle:
 //!
-//! - C010: parameters of a method or constructor (Checkstyle ParameterNumber, also for overriding methods),
+//! - C010: parameters of a method or constructor (Checkstyle ParameterNumber), at most `max`, and for constructors
+//!   `max-constructor` if set. Methods and constructors with one of the annotations of the option `ignore-annotated-by`
+//!   (matched as in A002, by default none) are skipped, and with the option `ignore-overridden-methods` (by default
+//!   off) methods annotated with `@Override`,
 //! - C011: components of a record (Checkstyle RecordComponentNumber), of the records with one of the access modifiers
 //!   of the option `access-modifiers` (by default all; members of interfaces and annotation types are public). Records
 //!   with one of the annotations of the option `ignore-annotated` (matched as in A002) or whose simple name matches one
@@ -20,12 +23,21 @@ use jtk_parser::ast::{ClassKind, K, Modifier, Mods, Tree};
 
 pub fn check_parameters(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
     let K::Method(method) = &tree.kind else { return };
-    let max = context.options.parameter_number.max as usize;
+    let options = &context.options.parameter_number;
+    let max = match options.max_constructor {
+        Some(max_constructor) if method.ret.is_none() => max_constructor,
+        _ => options.max,
+    } as usize;
     let count = method.params.len() + usize::from(method.receiver.is_some());
-    if count > max {
-        let message = format!("More than {max} parameters (found {count}).");
-        diagnostics.push(Diagnostic::new(Rule::ParameterNumber, method.name_pos, message));
+    let annotations = &method.mods.annotations;
+    if count <= max
+        || has_annotation(annotations, &options.ignore_annotated_by, context.ancestors[0])
+        || options.ignore_overridden_methods && annotations.iter().any(is_override)
+    {
+        return;
     }
+    let message = format!("More than {max} parameters (found {count}).");
+    diagnostics.push(Diagnostic::new(Rule::ParameterNumber, method.name_pos, message));
 }
 
 pub fn check_record_components(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {

@@ -110,7 +110,7 @@ fn configuration_errors() {
     let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!((code, err), (2, format!("{}: no rule matches 'X1'\n", d.path("jtk.toml"))));
 
-    std::fs::write(d.path("jtk.toml"), "[lint.options.C010]\nmaximum = 8\n").unwrap();
+    std::fs::write(d.path("jtk.toml"), "[lint.options.C013]\nmaximum = 8\n").unwrap();
     let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(code, 2);
     assert!(err.contains("unknown field `maximum`, expected `max`"), "{err}");
@@ -669,4 +669,68 @@ enum G {
     std::fs::write(d.path("jtk.toml"), config).unwrap();
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(line_numbers(&out), ["1", "3", "8"], "{out}");
+}
+
+/// A class with a method and a constructor of 9 parameters each, more than the 7 C010 allows.
+const LONG_CONSTRUCTOR: &str = "class A {
+    void f(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+    A(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+}
+";
+
+#[test]
+fn parameter_number_max_constructor() {
+    let d = Dir::new("max-constructor", &[("jtk.toml", "[lint]\nselect = [\"C010\"]\n"), ("A.java", LONG_CONSTRUCTOR)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["2", "3"], "{out}");
+
+    let config = "[lint]\nselect = [\"C010\"]\n\n[lint.options]\nC010 = { max-constructor = 9 }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(out, "A.java:2:10: C010 More than 7 parameters (found 9).\n");
+
+    let config = "[lint]\nselect = [\"C010\"]\n\n[lint.options]\nC010 = { max = 9, max-constructor = 8 }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(out, "A.java:3:5: C010 More than 8 parameters (found 9).\n");
+}
+
+#[test]
+fn parameter_number_ignore_overridden_methods() {
+    let source = "class A extends B {
+    @Override public void f(int a, int b, int c, int d, int e, int f, int g, int h) {}
+    @java.lang.Override public void g(int a, int b, int c, int d, int e, int f, int g, int h) {}
+    @Deprecated public void h(int a, int b, int c, int d, int e, int f, int g, int h) {}
+}
+";
+    let d = Dir::new("ignore-overridden", &[("jtk.toml", "[lint]\nselect = [\"C010\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["2", "3", "4"], "{out}");
+
+    let config = "[lint]\nselect = [\"C010\"]\n\n[lint.options]\nC010 = { ignore-overridden-methods = true }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["4"], "{out}");
+}
+
+#[test]
+fn parameter_number_ignore_annotated_by() {
+    let source = "import jakarta.inject.Inject;
+import other.Generated;
+
+class A {
+    @Inject A(int a, int b, int c, int d, int e, int f, int g, int h) {}
+    @javax.annotation.processing.Generated void f(int a, int b, int c, int d, int e, int f, int g, int h) {}
+    @Generated void g(int a, int b, int c, int d, int e, int f, int g, int h) {}
+    void h(int a, int b, int c, int d, int e, int f, int g, int h) {}
+}
+";
+    let d = Dir::new("ignore-annotated-by", &[("jtk.toml", "[lint]\nselect = [\"C010\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["5", "6", "7", "8"], "{out}");
+
+    let config = "[lint]\nselect = [\"C010\"]\n\n[lint.options]\nC010 = { ignore-annotated-by = [\"jakarta.inject.Inject\", \"javax.annotation.processing.Generated\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["7", "8"], "{out}");
 }
