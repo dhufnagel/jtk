@@ -19,11 +19,12 @@ mod throws_exception;
 mod mutable_public_array;
 mod protected_in_final_class;
 
-use jtk_parser::ast::{ClassDecl, K, Tag, Tree, VarDecl};
+use jtk_parser::ast::{ClassDecl, K, Mods, Tag, Tree, VarDecl};
 
 // Batch 7.
 mod commented_out_code;
 mod public_constructor_in_abstract_class;
+mod same_return_value;
 
 use super::Rule;
 use super::tree::Context;
@@ -49,6 +50,7 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     // Batch 7.
     (Rule::PublicConstructorInAbstractClass, &[Tag::Class], public_constructor_in_abstract_class::check),
     (Rule::CommentedOutCode, &[Tag::CompilationUnit], commented_out_code::check),
+    (Rule::SameReturnValue, &[Tag::Method], same_return_value::check),
 ];
 
 /// Whether a stray semicolon, which counts as a member, is between two members.
@@ -149,6 +151,17 @@ pub(in crate::lint) fn has_parameter_type(params: &[VarDecl], names: &[String], 
     params.iter().filter_map(|param| param.ty.as_deref()).any(|ty| match &ty.kind {
         K::ArrayType { .. } => false,
         _ => refers_to_one_of(ty, names, unit),
+    })
+}
+
+/// Whether the modifiers have `@Override`, matched by simple name.
+fn has_override(mods: &Mods) -> bool {
+    mods.annotations.iter().any(|a| match &a.kind {
+        K::Annotation { ty, .. } => match &ty.kind {
+            K::Ident(name) | K::MemberSelect { name, .. } => name == "Override",
+            _ => false,
+        },
+        _ => false,
     })
 }
 

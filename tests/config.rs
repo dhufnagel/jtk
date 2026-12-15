@@ -953,3 +953,20 @@ fn forbidden_method_name_options() {
         assert!(err.contains(error), "{err}");
     }
 }
+
+#[test]
+fn same_return_value_ignore_annotated() {
+    let source = r#"import com.fasterxml.jackson.annotation.JsonValue;
+import other.Generated;
+
+class A {
+    @JsonValue private String value() { return "a"; }
+    @Generated private String generated() { return "a"; }
+    private String plain() { return "a"; }
+}
+"#;
+    let config = "[lint]\nselect = [\"A065\"]\n\n[lint.options]\nA065 = { ignore-annotated = [\"com.fasterxml.jackson.annotation.JsonValue\", \"javax.annotation.processing.Generated\"] }\n";
+    let d = Dir::new("same-return-value", &[("jtk.toml", config), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["6", "7"], "{out}");
+}

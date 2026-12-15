@@ -92,6 +92,7 @@ runs, chosen for few false alarms:
 | `S165` | `opt.get()` in a lambda of `opt.map(...)`, `filter`, `ifPresent`, ...: the lambda's parameter |
 | `S189` | from GitHub issues: `Stream.of(a, b)` instead of `Arrays.stream(new T[] {a, b})` or `Arrays.asList(a, b).stream()` |
 | `R001` | REST (Jakarta REST, Quarkus REST): `@NotNull` and `@NotEmpty` on path parameters, which are never null or empty |
+| `A065` | private and package-private methods that always return the same constant |
 
 The other rules are the remaining Checkstyle checks, with Checkstyle's default properties and limits, and PMD rules
 (B016–B019, B022, B028, S004, S005, S010, S019, A010, A011, C022) with PMD's defaults:
@@ -202,6 +203,7 @@ Rules with parameters, with their defaults:
 | `B285` | `visibilities = ["public", "protected", "package-private"]`; `entry-point-annotations`, the annotations of a class or parameter that make methods entry points (by default those of Jakarta EE and Quarkus); `entry-point-patterns = []`, methods as `Class.method` with `*`, such as `"*Dto.get*"`; `used-in = ["**/src/main/resources/**", "**/src/main/webapp/**"]`, the templates and resources whose words count as uses of methods and, as `{item.price}`, of getters |
 | `X005` | `forbidden = []`, the forbidden method names as `{ pattern, message }`, where `pattern` is a regular expression that matches the whole name (as in `C011`) and `message` says why or what to name the method instead, such as `{ pattern = "find(\\w*)ById", message = "use get…() for lookups by id" }`; the first matching entry is reported; `ignore-annotated = []`, the annotations by qualified name of methods to skip, such as `"jakarta.ws.rs.GET"`, as in `A002`; constructors and methods annotated with `@Override` are always skipped |
 | other `C` rules | `max`: C001 10, C003 3, C005 30, C006 150, C007 2000, C008 10, C009 20, C013 1, C014–C016 1, C021 4 |
+| `A065` | `ignore-annotated = []`, the annotations by qualified name of methods to skip, as in `A002` |
 
 Violations are suppressed by `// jtk:ignore` or `// jtk:ignore[S001]` on their line, and by
 `@SuppressWarnings("jtk:S001")` on an enclosing declaration. Existing Checkstyle and PMD suppressions apply to the
