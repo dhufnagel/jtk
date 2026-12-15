@@ -153,6 +153,28 @@ class A {
     assert_eq!(lines(&out), ["10"], "{out}");
 }
 
+#[test]
+fn avoid_static_import_excludes() {
+    let config = "[lint]\nselect = [\"I003\"]\n\n[lint.options]\nI003 = { excludes = [\"java.lang.Math.max\", \" org.hamcrest.Matchers.*\"] }\n";
+    let source = r#"import static java.lang.Math.max;
+import static java.lang.Math.min;
+import static java.lang.Math.*;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.*;
+import static org.hamcrest.Matchers.Inner.value;
+import static org.hamcrest.MatchersX.is;
+import static org.hamcrest.MatchersX.*;
+import static org.hamcrest.Matchers.Inner.*;
+import static org.hamcrest . Matchers . is;
+
+class A {}
+"#;
+    let d = Dir::new("avoid-static-import", &[("jtk.toml", config), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    let lines: Vec<&str> = out.lines().map(|l| l.split(':').nth(1).unwrap()).collect();
+    assert_eq!(lines, ["2", "3", "6", "7", "8", "9"], "{out}");
+}
+
 const NULL_CHECK: &str =
     "class A {\n    boolean f(String x) {\n        if (x.equals(null)) return true;\n        return false;\n    }\n}\n";
 

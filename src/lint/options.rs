@@ -9,6 +9,8 @@ use serde::Deserialize;
 pub struct RuleOptions {
     #[serde(rename = "I002")]
     pub illegal_import: IllegalImport,
+    #[serde(rename = "I003")]
+    pub avoid_static_import: AvoidStaticImport,
     #[serde(rename = "B020")]
     pub illegal_catch: IllegalTypes,
     #[serde(rename = "B021")]
@@ -62,6 +64,7 @@ impl Default for RuleOptions {
     fn default() -> Self {
         RuleOptions {
             illegal_import: IllegalImport::default(),
+            avoid_static_import: AvoidStaticImport::default(),
             illegal_catch: IllegalTypes::of(&["Exception", "Error", "RuntimeException", "Throwable"]),
             illegal_throws: IllegalTypes::of(&["Error", "RuntimeException", "Throwable"]),
             visibility_modifier: VisibilityModifier::default(),
@@ -106,6 +109,14 @@ impl Default for IllegalImport {
     fn default() -> Self {
         IllegalImport { illegal_pkgs: strings(&["sun"]) }
     }
+}
+
+/// Checkstyle AvoidStaticImport's `excludes`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct AvoidStaticImport {
+    /// The members (`java.lang.Math.max`) and classes (`org.hamcrest.Matchers.*`) that may be imported statically.
+    pub excludes: Vec<String>,
 }
 
 /// The exception types a rule reports, also when qualified with `java.lang`.
