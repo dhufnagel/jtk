@@ -305,10 +305,6 @@ fn stream_of_keeps_the_element_type() {
         ("Arrays.stream(new List<?>[] {x, y})", "Stream.<List<?>>of(x, y)"),
         ("Arrays.stream(new B[] {c})", "Stream.<B>of(c)"),
         ("Arrays.stream(new int[][] {x, y})", "Stream.<int[]>of(x, y)"),
-        // Primitive streams.
-        ("Arrays.stream(new int[] {1, 'a'})", "IntStream.of(1, 'a')"),
-        ("Arrays.stream(new long[] {1})", "LongStream.of(1)"),
-        ("Arrays.stream(new double[] {1, 2.5})", "DoubleStream.of(1, 2.5)"),
         // `Arrays.asList` infers its type like `Stream.of`; a single argument that is no array is streamed alike.
         ("Arrays.asList(b, c).stream()", "Stream.of(b, c)"),
         ("Arrays.<Object>asList(b, c).stream()", "Stream.<Object>of(b, c)"),
@@ -317,19 +313,22 @@ fn stream_of_keeps_the_element_type() {
         ("Arrays.asList(new B()).stream()", "Stream.of(new B())"),
     ] {
         let body = |code: &str| format!("  void f(B b, C c, Object p) {{\n    Object o = {code};\n  }}\n");
-        let source = stream_class(&body(code));
-        // A primitive stream class is imported before `Stream`.
-        let primitive_import = match expected.split_once('.') {
-            Some((class, _)) if class != "Stream" => format!("import java.util.stream.{class};\n"),
-            _ => String::new(),
-        };
-        let expected = stream_class(&body(expected)).replace(
-            "import java.util.stream.Stream;\n",
-            &format!("{primitive_import}import java.util.stream.Stream;\n"),
-        );
-        let result = fixed("S189", &source);
-        assert_eq!(result, expected);
+        let result = fixed("S189", &stream_class(&body(code)));
+        assert_eq!(result, stream_class(&body(expected)));
         assert_eq!(fixed("S189", &result), result);
+    }
+    for (code, expected, class) in [
+        ("Arrays.stream(new int[] {1, 'a'})", "IntStream.of(1, 'a')", "IntStream"),
+        ("Arrays.stream(new long[] {1})", "LongStream.of(1)", "LongStream"),
+        ("Arrays.stream(new double[] {1, 2.5})", "DoubleStream.of(1, 2.5)", "DoubleStream"),
+    ] {
+        let source = format!("import java.util.Arrays;\nclass A {{\n  Object o = {code};\n}}\n");
+        assert_eq!(
+            fixed("S189", &source),
+            format!(
+                "import java.util.Arrays;\nimport java.util.stream.{class};\nclass A {{\n  Object o = {expected};\n}}\n"
+            )
+        );
     }
 }
 

@@ -1,7 +1,7 @@
 //! S188: an explicit record accessor that only returns its component (Sonar S6207, IntelliJ RedundantRecordAccessor):
 //! a `public`, non-`static` method of a record without parameters, type parameters or `throws`, named like a
-//! component, whose body is just `return x;` or `return this.x;` (also in parentheses) for that component. The compiler generates the same
-//! accessor.
+//! component, whose body is just `return x;` or `return this.x;` (also in parentheses) for that component. The
+//! compiler generates the same accessor.
 //!
 //! Safe fix: remove the method with its lines, and one blank line next to it so that no double blank line or blank
 //! line after the opening or before the closing brace is left. There is no fix when the method has comments in it,
@@ -12,10 +12,12 @@
 //! Narrower than the originals: methods with modifiers other than `public` and `final` (such as `synchronized`) are
 //! skipped.
 
-use crate::lint::design::is_override;
+use super::shared_batch3::{refers_to, without_whitespace};
 use crate::lint::tree::{Context, member_comment_range, member_removal, strip_parens};
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{ClassKind, K, MethodDecl, Modifier, Tree};
+
+const OVERRIDE: &str = "java.lang.Override";
 
 pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
     let K::Class(class) = &tree.kind else { return };
@@ -75,6 +77,12 @@ fn returns_own_component(method: &MethodDecl) -> bool {
 /// Whether removing the method loses nothing: no annotations but `@Override`, and no comments in it, on its lines or
 /// on the lines above it (a trailing comment of the previous member does not count).
 fn is_removable(member: &Tree, method: &MethodDecl, context: &Context) -> bool {
+    let is_override = |a: &Tree| match &a.kind {
+        K::Annotation { ty, .. } => {
+            refers_to(&without_whitespace(context.source(ty)), OVERRIDE, &context.ancestors, context)
+        }
+        _ => false,
+    };
     let only_override = method.mods.annotations.iter().all(is_override);
     let has_comment = context.tokens().has_comment(member_comment_range(member, context));
     only_override && method.return_type_annotations.is_empty() && !has_comment

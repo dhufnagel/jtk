@@ -10,9 +10,9 @@
 //! of type `java.util.Optional` (or the primitive optionals), not with `var`; a call on `this.opt` or a method's result
 //! is not reported. The `get` must refer to the same declaration as the receiver (no local variable of that name in
 //! the lambda hides the field); a `get` in a class body inside the lambda is not reported, as an inherited member may
-//! hide either name. Nor is a lambda reported whose parameter or receiver is assigned in its body (also as a member of
-//! that name: `this.opt = ...`, `C.this.opt = ...`, `C.opt = ...`), whose parameter has the name of the receiver, or a
-//! `get` that belongs to a lambda of an inner call on the same receiver (that call reports it).
+//! hide either name. Nor is a lambda reported whose parameter or receiver is assigned in its body (also any member of
+//! that name: `this.opt = ...`, `C.this.opt = ...`, `C.opt = ...`, `other.opt = ...`), whose parameter has the name
+//! of the receiver, or a `get` that belongs to a lambda of an inner call on the same receiver (that call reports it).
 //!
 //! Fix: the lambda parameter in place of the call. It is safe for a local variable or parameter, which the lambda
 //! captures effectively final, and unsafe for a field, which a method called in the lambda (or another thread) may

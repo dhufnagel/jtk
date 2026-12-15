@@ -219,10 +219,10 @@ fn has_type(element: &Tree, ty: &str, call: &Tree, context: &Context) -> bool {
     }
 }
 
-/// Whether a single element may be an array, which `Stream.<T>of` would stream the elements of: if `T` (not an
-/// array type) is a supertype of arrays and the element's own type is not known to be no array.
-fn may_be_array(element: &Tree, ty: &str, call: &Tree, context: &Context) -> bool {
-    let is_array_supertype = matches!(simple_name(ty), "Object" | "Serializable" | "Cloneable");
+/// Whether a single element may be an array, which `Stream.<T>of` would stream the elements of: if the component
+/// type `T` (not an array type) is a supertype of arrays and the element's own type is not known to be no array.
+fn may_be_array(element: &Tree, component: &str, call: &Tree, context: &Context) -> bool {
+    let is_array_supertype = matches!(simple_name(component), "Object" | "Serializable" | "Cloneable");
     is_array_supertype && !is_certainly_no_array(element, call, context)
 }
 

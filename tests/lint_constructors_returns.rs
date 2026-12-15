@@ -624,6 +624,10 @@ record Point(int x, int y, int z, int w) {
 ";
     assert_eq!(lines_of("S188", source), [3, 7, 12, 17]);
     assert_eq!(fixed("S188", source), source);
+    // An imported annotation named like `java.lang.Override`.
+    let source = "import com.acme.Override;\nrecord P(int x) {\n    @Override\n    public int x() { return x; }\n}\n";
+    assert_eq!(lines_of("S188", source), [3]);
+    assert_eq!(fixed("S188", source), source);
 }
 
 #[test]
