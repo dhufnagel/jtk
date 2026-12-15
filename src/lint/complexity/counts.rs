@@ -12,6 +12,7 @@
 
 use super::{file_position, token_before};
 use crate::lint::design::has_annotation;
+use crate::lint::naming::is_interface_member;
 use crate::lint::options::AccessModifier;
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
@@ -53,9 +54,7 @@ fn access_modifier(mods: &Mods, context: &Context) -> AccessModifier {
         AccessModifier::Protected
     } else if mods.has(Modifier::Private) {
         AccessModifier::Private
-    } else if matches!(context.parent().map(|p| &p.kind),
-        Some(K::Class(c)) if matches!(c.kind, ClassKind::Interface | ClassKind::Annotation))
-    {
+    } else if is_interface_member(context) {
         AccessModifier::Public
     } else {
         AccessModifier::Package

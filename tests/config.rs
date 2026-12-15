@@ -648,16 +648,21 @@ fn record_component_number_access_modifiers() {
 interface E {
     record F(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
 }
+
+enum G {
+    ;
+    record H(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+}
 ";
     let d = Dir::new("record-access-modifiers", &[("jtk.toml", "[lint]\nselect = [\"C011\"]\n"), ("A.java", source)]);
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
-    assert_eq!(line_numbers(&out), ["1", "2", "3", "4", "8"], "{out}");
+    assert_eq!(line_numbers(&out), ["1", "2", "3", "4", "8", "13"], "{out}");
 
     let config =
         "[lint]\nselect = [\"C011\"]\n\n[lint.options]\nC011 = { access-modifiers = [\"protected\", \"package\"] }\n";
     std::fs::write(d.path("jtk.toml"), config).unwrap();
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
-    assert_eq!(line_numbers(&out), ["2", "4"], "{out}");
+    assert_eq!(line_numbers(&out), ["2", "4", "13"], "{out}");
 
     let config =
         "[lint]\nselect = [\"C011\"]\n\n[lint.options]\nC011 = { access-modifiers = [\"public\", \"private\"] }\n";

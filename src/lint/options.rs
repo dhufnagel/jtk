@@ -279,6 +279,7 @@ impl Default for MagicNumber {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct RecordComponentNumber {
+    /// The most components a record may have.
     pub max: u32,
     /// The annotations, by qualified name, of records to skip, such as records bound to JSON or templates.
     pub ignore_annotated: Vec<String>,
@@ -336,8 +337,10 @@ impl<'de> Deserialize<'de> for NamePattern {
         let pattern = String::deserialize(deserializer)?;
         // Compiled alone first, so that an error shows the pattern as configured.
         Regex::new(&pattern).map_err(|e| de::Error::custom(format!("invalid pattern `{pattern}`: {e}")))?;
-        let whole = Regex::new(&format!("^(?:{pattern})$")).map_err(de::Error::custom)?;
-        Ok(NamePattern(whole))
+        match Regex::new(&format!("^(?:{pattern})$")) {
+            Ok(whole) => Ok(NamePattern(whole)),
+            Err(e) => Err(de::Error::custom(format!("invalid pattern `{pattern}` as a whole name: {e}"))),
+        }
     }
 }
 

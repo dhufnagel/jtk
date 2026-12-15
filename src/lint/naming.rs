@@ -110,8 +110,9 @@ fn is_field(context: &Context) -> bool {
     matches!(context.parent().map(|p| &p.kind), Some(K::Class(_) | K::NewClass { .. }))
 }
 
-/// Whether the parent is the body of an interface or annotation type, whose fields are constants.
-fn is_interface_member(context: &Context) -> bool {
+/// Whether the parent is the body of an interface or annotation type, whose fields are constants and whose members
+/// are public.
+pub(in crate::lint) fn is_interface_member(context: &Context) -> bool {
     matches!(context.parent().map(|p| &p.kind),
         Some(K::Class(c)) if matches!(c.kind, ClassKind::Interface | ClassKind::Annotation))
 }
