@@ -931,3 +931,25 @@ record D(int a) {
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(line_numbers(&out), ["3", "12", "15"], "{out}");
 }
+
+#[test]
+fn forbidden_method_name_options() {
+    let source = "class A {\n    Object findUserById(long id) { return null; }\n}\n";
+    let config = "[lint]\nselect = [\"X005\"]\n\n[lint.options]\nX005 = { forbidden = [{ pattern = \"find\\\\w*ById\", message = \"use get…() for lookups by id\" }] }\n";
+    let d = Dir::new("forbidden-method-name", &[("jtk.toml", config), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert!(out.contains(":2:12: X005 Method name 'findUserById' is forbidden: use get…() for lookups by id"), "{out}");
+
+    for (options, error) in [
+        ("forbidden = [{ pattern = \"find(\", message = \"m\" }]", "invalid pattern `find(`"),
+        ("forbidden = [{ pattern = \"find.*\" }]", "missing field `message`"),
+        ("forbidden = [{ pattern = \"find.*\", message = \"m\", fix = \"get\" }]", "unknown field `fix`"),
+        ("ignore-overrides = false", "unknown field `ignore-overrides`"),
+    ] {
+        let config = format!("[lint]\nselect = [\"X005\"]\n\n[lint.options]\nX005 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{err}");
+    }
+}

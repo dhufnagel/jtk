@@ -46,6 +46,7 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 
 **Nachtrag 15.12.2026:** S188 ist vergeben: Record-Accessor, der nur seine Komponente zurückgibt (Sonar S6207, IntelliJ RedundantRecordAccessor), im Standard-Set. Der sichere Fix entfernt die Methode; mit Kommentar (etwa Javadoc) oder anderen Annotationen als `@Override` wird sie nur gemeldet, weil Kommentar oder Annotation sonst verloren gingen (eine Annotation auf die Komponente zu verschieben ist wegen der Annotation-Targets nicht immer gleichwertig). S189 wird parallel vergeben; neue S-Regeln aus weiteren Tools beginnen bei S190.
 **Nachtrag 15.12.2026:** S189 ist vergeben (GitHub-Issue #55): `Arrays.stream(new T[] {a, b})` und `Arrays.asList(a, b).stream()` statt `Stream.of(a, b)`, im Standard-Set, mit sicherem Fix. Leere Arrays und Listen meldet sie nicht (dafür wäre `Stream.empty()` das Ziel, siehe S150), `List.of(a, b).stream()` auch nicht, weil es null-Elemente ablehnt. Neue S-Regeln aus weiteren Tools beginnen bei S190.
+**Nachtrag 15.12.2026:** X005 ist umgesetzt (GitHub-Issue #23), nicht im Standard-Set: Methodennamen, die auf eines der konfigurierten Muster passen, etwa `find…ById`, wenn Zugriffe über die ID `get…` heißen. Solche Konventionen lassen sich mit den N-Regeln nicht ausdrücken, die je Elementart nur ein Muster erlauben. Die Muster passen auf den ganzen Namen, jede Regel nennt ihre Meldung; ohne Einträge meldet die Regel nichts. Geprüft werden nur Methoden, nicht Felder und Typen (im Issue optional); Konstruktoren und `@Override`-Methoden sind ausgenommen, weil der Name nicht frei gewählt ist, weitere über `ignore-annotated`. X001–X004 bleiben geplant.
 
 | Kategorie | Neue Regeln | Codes | ★ |
 |---|---:|---|---:|
@@ -813,6 +814,7 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | X002 | Konfigurierter Typ als Hash-Schlüssel | 2* | – | errorprone:DiscouragedHashKey | `Set<Foo> s = new HashSet<>();` |  |
 | X003 | @SuppressWarnings verboten oder nur mit Kommentar | 1 | – | intellij:SuppressionAnnotation, errorprone:SuppressWarningsWithoutExplanation | `@SuppressWarnings("unchecked") void f()` | Option: ganz verbieten (intellij) oder Begründungskommentar verlangen (EP); EP-Quelle war als A eingestuft |
 | X004 | assert-Anweisung verwendet | 1 | – | baseline:BadAssert | `assert x > 0;` | Gegenrichtung zu assert-Regeln |
+| X005 | Verbotene Methodennamen (konfigurierbar) ✅ umgesetzt | 1 | – | jtk (GitHub-Issue #23) | `User findUserById(long id)` mit `{ pattern = "find(\\w*)ById", message = "use get…() for lookups by id" }` | Option `forbidden` (Muster für den ganzen Namen und Meldung), `ignore-annotated`; Konstruktoren und `@Override`-Methoden ausgenommen |
 
 ### T: Tests (neu)
 

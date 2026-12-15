@@ -63,3 +63,18 @@ pub fn fixed_with_options(code: &str, options: &str, source: &str) -> String {
     let settings = Settings { options, ..selection(code).into() };
     fix_with(source, &settings, false).unwrap()
 }
+
+/// The violations of the rules whose code starts with `code`, as `line:column CODE message`, with the rule
+/// parameters of `options`, written as in `[lint.options]` of `jtk.toml`.
+pub fn violations_with_options(code: &str, options: &str, source: &str) -> Vec<String> {
+    let options: RuleOptions = toml::from_str(options).unwrap();
+    let settings = Settings { options, ..selection(code).into() };
+    let diagnostics = lint_file(source, None, &settings).unwrap();
+    diagnostics
+        .iter()
+        .map(|d| {
+            let (line, column) = line_column(source, d.offset);
+            format!("{line}:{column} {} {}", d.rule.code(), d.message)
+        })
+        .collect()
+}

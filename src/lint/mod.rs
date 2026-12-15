@@ -5,6 +5,7 @@
 mod bugs;
 mod complexity;
 mod concurrency;
+mod custom;
 mod design;
 mod fix;
 mod imports;
@@ -269,6 +270,7 @@ rules! {
     RedundantRecordAccessor "S188" [] [],
     UnnecessaryOptionalGet "S165" [] [],
     StreamOf "S189" [] [],
+    ForbiddenMethodName "X005" [] [],
 }
 
 impl Rule {
