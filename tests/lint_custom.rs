@@ -40,6 +40,8 @@ class find {
     @POST User findFive() { return null; }
     interface I { User findSix(); }
     Runnable r = new Runnable() { public void findSeven() {} };
+    @interface A { String findEight(); }
+    record R(long findNine) { R { } public long findNine() { return findNine; } }
 }
 ";
     assert_eq!(
@@ -47,7 +49,9 @@ class find {
         [
             "10:16 X005 Method name 'findFive' is forbidden: m",
             "11:24 X005 Method name 'findSix' is forbidden: m",
-            "12:47 X005 Method name 'findSeven' is forbidden: m"
+            "12:47 X005 Method name 'findSeven' is forbidden: m",
+            "13:27 X005 Method name 'findEight' is forbidden: m",
+            "14:49 X005 Method name 'findNine' is forbidden: m"
         ]
     );
 }

@@ -8,8 +8,10 @@
 //! is required because the rule's own text cannot say why a name is forbidden.
 //!
 //! Skipped: constructors, methods annotated with `@Override` (their name is the supertype's), and methods annotated
-//! with one of the option `ignore-annotated`, by qualified name, such as `jakarta.ws.rs.GET`. Only methods are checked,
-//! not fields or types. Without `forbidden` entries, the rule reports nothing; it is not in the default set.
+//! with one of the option `ignore-annotated`, by qualified name, such as `jakarta.ws.rs.GET`. Methods that implement or
+//! override one without `@Override` are reported, as are elements of annotation types and explicit record accessors.
+//! Only methods are checked, not fields or types. Without `forbidden` entries, the rule reports nothing; it is not in
+//! the default set.
 
 use crate::lint::design::has_annotation;
 use crate::lint::tree::Context;
@@ -21,8 +23,12 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     let options = &context.options.forbidden_method_name;
     let annotations = &method.mods.annotations;
     let unit = context.ancestors[0];
+    let is_override = |annotation: &Tree| {
+        matches!(&annotation.kind, K::Annotation { ty, .. }
+            if matches!(context.source(ty), "Override" | "java.lang.Override"))
+    };
     if method.ret.is_none()
-        || has_annotation(annotations, &["java.lang.Override".to_string()], unit)
+        || annotations.iter().any(is_override)
         || has_annotation(annotations, &options.ignore_annotated, unit)
     {
         return;
