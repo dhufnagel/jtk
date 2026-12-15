@@ -13,9 +13,12 @@
 //! that mix literal text and a template (`v{version}`, `items.{format}`): which parts of them are words of the name
 //! is unclear, so the rule leaves them alone rather than report `items.` for a format suffix.
 //!
+//! Also skipped: values with escape sequences other than `\\` (such as `\t`, which no path needs) and text blocks, as
+//! their segments cannot be shown as written. A `}` without `{` is literal text.
+//!
 //! Each offending segment is reported once per occurrence, at its first character in the literal; in a literal with
-//! escape sequences or a concatenation, at the start of the value. There is no fix: renaming a path changes the API.
-//! Not in the default set.
+//! `\\` (in a template's regular expression) or a concatenation, at the start of the value. There is no fix: renaming
+//! a path changes the API. Not in the default set.
 //!
 //! Options: `pattern` (default `[a-z0-9]+(-[a-z0-9]+)*`), the regular expression that a segment must match as a whole;
 //! `ignore-annotated-types` (default `["org.eclipse.microprofile.rest.client.inject.RegisterRestClient"]`), the
@@ -46,6 +49,10 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     }
     let Some(value) = path_annotation(annotations, unit).and_then(annotation_value) else { return };
     let Some(path) = constant_string(value, context.text) else { return };
+    // `constant_string` turns escape sequences other than `\\` into spaces: the segments would not be the source's.
+    if context.source(value).replace(r"\\", "").contains('\\') {
+        return;
+    }
     // Offsets in `path` are offsets in the literal only if it is a single literal without escape sequences.
     let verbatim = matches!(value.kind, K::Literal(LitKind::String))
         && context.text.get(value.start + 1..value.end - 1) == Some(path.as_str());
@@ -68,7 +75,7 @@ fn segments(path: &str) -> Vec<(usize, &str)> {
     for (i, c) in path.char_indices() {
         match c {
             '{' => depth += 1,
-            '}' => depth -= 1,
+            '}' => depth = (depth - 1).max(0),
             '/' if depth == 0 => {
                 segments.push((start, &path[start..i]));
                 start = i + 1;

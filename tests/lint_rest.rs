@@ -229,10 +229,16 @@ interface ItemResource {
 
     @com.example.Path("/Items")
     Item other();
+
+    @Path("{id: \\d+}/Big")
+    Item regex();
+
+    @Path("/a}/BadName")
+    Item stray();
 }
 "#;
-    assert_eq!(violations("R003", source), ["11:11 R003", "14:19 R003", "14:19 R003", "20:27 R003"]);
-    assert_eq!(messages("R003", source)[1], "Path segment 'items ' does not match pattern '[a-z0-9]+(-[a-z0-9]+)*'");
+    assert_eq!(violations("R003", source), ["11:11 R003", "20:27 R003", "26:11 R003", "29:16 R003"]);
+    assert_eq!(messages("R003", source)[2], "Path segment 'Big' does not match pattern '[a-z0-9]+(-[a-z0-9]+)*'");
 }
 
 #[test]
@@ -254,7 +260,14 @@ interface ItemClient {
 "#;
     assert!(lines_of("R003", source).is_empty());
     let options = "[R003]\nignore-annotated-types = [\"com.example.External\"]\n";
-    assert_eq!(violations_with_options("R003", options, source).len(), 3);
+    assert_eq!(
+        violations_with_options("R003", options, source),
+        [
+            "5:9 R003 Path segment 'serviceItems' does not match pattern '[a-z0-9]+(-[a-z0-9]+)*'",
+            "7:13 R003 Path segment 'byName' does not match pattern '[a-z0-9]+(-[a-z0-9]+)*'",
+            "11:17 R003 Path segment 'byName' does not match pattern '[a-z0-9]+(-[a-z0-9]+)*'",
+        ]
+    );
     let source = r#"import jakarta.ws.rs.Path;
 
 @com.example.External
