@@ -5,11 +5,13 @@
 //! import names another type so.
 
 use crate::lint::design::has_annotation;
-use jtk_parser::ast::{ClassDecl, K, LitKind, Tree, VarDecl};
+use crate::lint::logging::shared::constant_string;
+use jtk_parser::ast::{ClassDecl, K, Tree, VarDecl};
 
-/// The annotations that bind a path parameter: Quarkus REST's `@RestPath` and `@PathParam`.
-const PATH_PARAMS: &[&str] =
-    &["org.jboss.resteasy.reactive.RestPath", "jakarta.ws.rs.PathParam", "javax.ws.rs.PathParam"];
+const REST_PATH: &str = "org.jboss.resteasy.reactive.RestPath";
+
+/// The annotations that bind a path parameter: Quarkus REST's `@RestPath` and Jakarta REST's `@PathParam`.
+const PATH_PARAMS: &[&str] = &[REST_PATH, "jakarta.ws.rs.PathParam", "javax.ws.rs.PathParam"];
 
 const PATHS: &[&str] = &["jakarta.ws.rs.Path", "javax.ws.rs.Path"];
 
@@ -28,11 +30,15 @@ pub(super) fn path_param_annotation<'t>(param: &'t VarDecl, unit: &Tree) -> Opti
 
 /// The name of the path parameter that the parameter binds with its annotation `@RestPath` or `@PathParam`: the
 /// annotation's value, or the parameter's name if `@RestPath` has none or an empty one. `None` if the value is not a
-/// plain string literal.
-pub(super) fn path_param_name(annotation: &Tree, param: &VarDecl, text: &str) -> Option<String> {
-    match annotation_value(annotation) {
-        None => Some(param.name.clone()),
-        Some(value) => string_value(value, text).map(|v| if v.is_empty() { param.name.clone() } else { v }),
+/// constant string, or is missing or empty for `@PathParam`.
+pub(super) fn path_param_name(annotation: &Tree, param: &VarDecl, unit: &Tree, text: &str) -> Option<String> {
+    let value = match annotation_value(annotation) {
+        Some(value) => constant_string(value, text)?,
+        None => String::new(),
+    };
+    match value.is_empty() {
+        false => Some(value),
+        true => is_annotation(annotation, &[REST_PATH], unit).then(|| param.name.clone()),
     }
 }
 
@@ -54,13 +60,6 @@ pub(super) fn annotation_value(annotation: &Tree) -> Option<&Tree> {
         K::Assign { lhs, rhs, .. } => matches!(&lhs.kind, K::Ident(name) if name == "value").then_some(&**rhs),
         _ => Some(arg),
     })
-}
-
-/// The value of a string literal without escapes (`None` for others and for text blocks).
-pub(super) fn string_value(tree: &Tree, text: &str) -> Option<String> {
-    let K::Literal(LitKind::String) = tree.kind else { return None };
-    let content = text[tree.start..tree.end].strip_prefix('"')?.strip_suffix('"')?;
-    (!content.contains('\\') && !content.starts_with('"')).then(|| content.to_string())
 }
 
 /// A template of a `@Path` value: `{id}` or `{id: [0-9]+}`.

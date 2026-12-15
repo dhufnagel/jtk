@@ -55,9 +55,6 @@ import javax.validation.constraints.*;
 import javax.ws.rs.PathParam;
 
 class ItemResource {
-    // Uses NotNull only in comments: @NotNull
-    Item get(@PathParam("id") @NotNull Long id) { return null; }
-
     Item put(@PathParam("id") @NotNull Long id, @PathParam("version") @javax.validation.constraints.NotNull int v) {
         return null;
     }
@@ -67,15 +64,44 @@ class ItemResource {
 import javax.ws.rs.PathParam;
 
 class ItemResource {
-    // Uses NotNull only in comments: @NotNull
-    Item get(@PathParam("id") Long id) { return null; }
-
     Item put(@PathParam("id") Long id, @PathParam("version") int v) {
         return null;
     }
 }
 "#;
     assert_eq!(fixed("R001", source), expected);
+}
+
+#[test]
+fn redundant_path_param_constraint_fix_keeps_import_used_elsewhere() {
+    let used_twice = r#"import javax.validation.constraints.NotNull;
+import javax.ws.rs.PathParam;
+
+class ItemResource {
+    Item get(@PathParam("id") @NotNull Long id) { return null; }
+
+    Item put(@PathParam("id") @NotNull Long id) { return null; } // jtk:ignore[R001]
+}
+"#;
+    let expected = r#"import javax.validation.constraints.NotNull;
+import javax.ws.rs.PathParam;
+
+class ItemResource {
+    Item get(@PathParam("id") Long id) { return null; }
+
+    Item put(@PathParam("id") @NotNull Long id) { return null; } // jtk:ignore[R001]
+}
+"#;
+    assert_eq!(fixed("R001", used_twice), expected);
+    let used_in_javadoc = r#"import javax.validation.constraints.NotNull;
+import javax.ws.rs.PathParam;
+
+/** Validates with {@link NotNull}. */
+class ItemResource {
+    Item get(@PathParam("id") @NotNull Long id) { return null; }
+}
+"#;
+    assert!(fixed("R001", used_in_javadoc).starts_with("import javax.validation.constraints.NotNull;"));
 }
 
 #[test]
@@ -132,9 +158,12 @@ class ItemResource {
 
     @Path("{id}")
     Item blank(@RestPath @NotBlank String id) { return null; }
+
+    @Path("{" + "id}")
+    Item concatenated(@RestPath("") @NotEmpty String id, @PathParam("") @NotEmpty String other) { return null; }
 }
 "#;
-    assert_eq!(lines_of("R001", source), [10, 10, 13]);
+    assert_eq!(lines_of("R001", source), [10, 10, 13, 24]);
     assert_eq!(messages("R001", source)[0], "Path parameter is never empty: @NotEmpty is redundant");
 }
 
