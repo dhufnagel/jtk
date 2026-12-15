@@ -43,6 +43,8 @@ mod unnecessary_optional_get;
 
 mod redundant_record_accessor;
 
+mod stream_of;
+
 use super::{Edit, Rule};
 
 use jtk_parser::ast::Tag;
@@ -127,6 +129,7 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::CollectorToList, &[Tag::MethodInvocation], collector_to_list::check),
     (Rule::RedundantRecordAccessor, &[Tag::Class], redundant_record_accessor::check),
     (Rule::UnnecessaryOptionalGet, &[Tag::MethodInvocation], unnecessary_optional_get::check),
+    (Rule::StreamOf, &[Tag::MethodInvocation], stream_of::check),
 ];
 
 /// The range that removes a token or annotation together with the whitespace after it on the same line.

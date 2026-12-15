@@ -45,6 +45,7 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 **Nachtrag 15.12.2026:** B286 ist vergeben: `throw new` von `Exception`, `RuntimeException`, `Error` oder `Throwable` (PMD AvoidThrowingRawExceptionTypes), im Standard-Set. B021 bleibt bei Checkstyles IllegalThrows für `throws`-Klauseln, so meldet `throws Exception` weiterhin nur A010. Neue B-Regeln aus weiteren Tools beginnen bei B287.
 
 **Nachtrag 15.12.2026:** S188 ist vergeben: Record-Accessor, der nur seine Komponente zurückgibt (Sonar S6207, IntelliJ RedundantRecordAccessor), im Standard-Set. Der sichere Fix entfernt die Methode; mit Kommentar (etwa Javadoc) oder anderen Annotationen als `@Override` wird sie nur gemeldet, weil Kommentar oder Annotation sonst verloren gingen (eine Annotation auf die Komponente zu verschieben ist wegen der Annotation-Targets nicht immer gleichwertig). S189 wird parallel vergeben; neue S-Regeln aus weiteren Tools beginnen bei S190.
+**Nachtrag 15.12.2026:** S189 ist vergeben (GitHub-Issue #55): `Arrays.stream(new T[] {a, b})` und `Arrays.asList(a, b).stream()` statt `Stream.of(a, b)`, im Standard-Set, mit sicherem Fix. Leere Arrays und Listen meldet sie nicht (dafür wäre `Stream.empty()` das Ziel, siehe S150), `List.of(a, b).stream()` auch nicht, weil es null-Elemente ablehnt. Neue S-Regeln aus weiteren Tools beginnen bei S190.
 
 | Kategorie | Neue Regeln | Codes | ★ |
 |---|---:|---|---:|
@@ -520,6 +521,7 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | S186 | compareTo auf Wrapper statt statischem compare | 1 | ✅ | eclipse-cleanup:PRIMITIVE_COMPARISON | `Integer.valueOf(a).compareTo(b)` → `Integer.compare(a, b)` |  |
 | S187 | getClass() == X.class statt instanceof bei finaler Klasse | 2 | ⚠️ | eclipse-cleanup:INSTANCEOF | `o.getClass() == String.class` → `o instanceof String` | nur für final-Klassen der Datei oder des JDK; bei o == null wirft getClass(), instanceof nicht |
 | S188 | Record-Accessor gibt nur seine Komponente zurück ✅ umgesetzt | 1 | ✅ | sonar:S6207, intellij:RedundantRecordAccessor | `record P(int x) { public int x() { return x; } }` → `record P(int x) {}` | ohne Fix bei Kommentar oder anderen Annotationen als @Override |
+| S189 | Stream.of statt Arrays.stream/Arrays.asList für aufgezählte Elemente ✅ umgesetzt | 1 | ✅ | github:#55 | `Arrays.stream(new String[] {"a", "b"})` → `Stream.of("a", "b")` | int/long/double-Arrays → IntStream/LongStream/DoubleStream.of; Typargument `Stream.<T>of`, wo die Elemente einen anderen Typ haben können |
 
 ### M: Modernisierung
 

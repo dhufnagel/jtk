@@ -2,6 +2,7 @@
 //! finding the declarations of names, the logging APIs, and what is locally known about the type of an expression.
 
 use crate::lint::Edit;
+use crate::lint::design::package_name;
 use crate::lint::tree::{Context, for_each_descendant, strip_parens};
 use jtk_parser::ast::{ClassDecl, ClassKind, K, LitKind, Mods, Tree, VarDecl};
 
@@ -445,4 +446,67 @@ pub(super) fn count_placeholders(message: &str) -> Option<usize> {
         }
     }
     Some(count)
+}
+
+/// How a fix refers to a class it writes.
+pub(in crate::lint) enum Reference {
+    /// By the simple name, which already refers to it.
+    Simple,
+    /// By the simple name, with this edit that imports it.
+    Import(Edit),
+    /// By the qualified name, as the simple name may refer to another type or the class cannot be imported.
+    Qualified,
+}
+
+/// How a fix refers to the class `qualified`.
+pub(in crate::lint) fn reference(unit: &Tree, qualified: &str, context: &Context) -> Reference {
+    let (package, simple) = qualified.rsplit_once('.').unwrap_or(("", qualified));
+    let type_imports: Vec<(String, bool)> = imports(unit).iter().filter_map(type_import).collect();
+    let single = type_imports.iter().find(|(name, on_demand)| !on_demand && name.rsplit('.').next() == Some(simple));
+    let declared = declares_type(unit, simple);
+    match single {
+        Some((name, _)) if name == qualified && !declared => return Reference::Simple,
+        Some(_) => return Reference::Qualified,
+        None if declared => return Reference::Qualified,
+        None if package_name(unit) == package => return Reference::Simple,
+        None => {}
+    }
+    // Without a single-type import, a simple name already used in the file may refer to a type of the same package
+    // or an inherited member type.
+    let used = uses_simple_name(unit, simple);
+    let on_demand = type_imports.iter().any(|(name, on_demand)| *on_demand && name == package);
+    match import_edit(unit, qualified, context) {
+        _ if used && on_demand => Reference::Simple,
+        Some(edit) if !used => Reference::Import(edit),
+        _ => Reference::Qualified,
+    }
+}
+
+/// Whether the simple name `simple` appears outside the imports.
+fn uses_simple_name(unit: &Tree, simple: &str) -> bool {
+    let mut used = false;
+    for_each_descendant(unit, &mut |tree, _| {
+        used |= matches!(&tree.kind, K::Ident(name) if name == simple);
+        !used && !matches!(tree.kind, K::Import { .. })
+    });
+    used
+}
+
+/// The name by which a fix refers to the class `qualified`: the simple name, with the edit that imports it pushed to
+/// `edits` if needed, or the qualified name.
+pub(in crate::lint) fn class_name<'q>(
+    unit: &Tree,
+    qualified: &'q str,
+    context: &Context,
+    edits: &mut Vec<Edit>,
+) -> &'q str {
+    let simple = qualified.rsplit('.').next().unwrap_or(qualified);
+    match reference(unit, qualified, context) {
+        Reference::Simple => simple,
+        Reference::Import(edit) => {
+            edits.push(edit);
+            simple
+        }
+        Reference::Qualified => qualified,
+    }
 }

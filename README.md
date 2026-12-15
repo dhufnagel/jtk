@@ -90,6 +90,7 @@ runs, chosen for few false alarms:
 | `A020`, `A101`, `B148`, `B174`, `L008`, `S030`, `S155` | issues SonarQube also reports: public constructors of abstract classes, commented-out code, `now()` without time zone, `return null` for collections, concatenated log messages, unnecessary default constructors, `collect(Collectors.toList())` (Java 16) |
 | `S188` | record accessors that only return their component (`public int x() { return x; }`) |
 | `S165` | `opt.get()` in a lambda of `opt.map(...)`, `filter`, `ifPresent`, ...: the lambda's parameter |
+| `S189` | from GitHub issues: `Stream.of(a, b)` instead of `Arrays.stream(new T[] {a, b})` or `Arrays.asList(a, b).stream()` |
 
 The other rules are the remaining Checkstyle checks, with Checkstyle's default properties and limits, and PMD rules
 (B016–B019, B022, B028, S004, S005, S010, S019, A010, A011, C022) with PMD's defaults:
