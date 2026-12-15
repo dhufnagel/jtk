@@ -309,6 +309,44 @@ class B {
 }
 
 #[test]
+fn illegal_throws_ignore_parameter_types() {
+    let source = r#"import org.mockito.invocation.InvocationOnMock;
+import com.example.Task;
+
+class A {
+    Object a(InvocationOnMock invocation) throws Throwable { return invocation.callRealMethod(); }
+    void b(String name, Task task) throws Throwable {}
+    void c(jakarta.interceptor.InvocationContext context) throws RuntimeException {}
+    void d(InvocationOnMock[] invocations) throws Throwable {}
+}
+
+class B {
+    void e(other.InvocationOnMock invocation) throws Error {}
+}
+"#;
+    let d = Dir::new("illegal-throws", &[("jtk.toml", "[lint]\nselect = [\"B021\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["5", "6", "7", "8", "12"], "{out}");
+
+    let config = "[lint]\nselect = [\"B021\"]\n\n[lint.options]\nB021 = { ignore-parameter-types = [\"org.mockito.invocation.InvocationOnMock\", \"com.example.Task\", \"jakarta.interceptor.InvocationContext\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["8", "12"], "{out}");
+
+    let config = "[lint]\nselect = [\"B021\"]\n\n[lint.options]\nB021 = { illegal-class-names = [\"Error\"], ignore-parameter-types = [\"com.example.Task\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["12"], "{out}");
+
+    let config =
+        "[lint]\nselect = [\"B020\"]\n\n[lint.options]\nB020 = { ignore-parameter-types = [\"com.example.Task\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown field `ignore-parameter-types`"), "{err}");
+}
+
+#[test]
 fn avoid_static_import_excludes() {
     let config = "[lint]\nselect = [\"I003\"]\n\n[lint.options]\nI003 = { excludes = [\"java.lang.Math.max\", \" org.hamcrest.Matchers.*\"] }\n";
     let source = r#"import static java.lang.Math.max;

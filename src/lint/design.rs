@@ -141,7 +141,7 @@ fn imports_other_type(simple: &str, names: &[String], unit: &Tree) -> bool {
 
 /// Whether one of the parameters has one of the types, qualified (`jakarta.interceptor.InvocationContext`), matched
 /// as `has_annotation` matches annotations. Type arguments do not matter; arrays and varargs do not match.
-pub(super) fn has_parameter_type(params: &[VarDecl], names: &[String], unit: &Tree) -> bool {
+pub(in crate::lint) fn has_parameter_type(params: &[VarDecl], names: &[String], unit: &Tree) -> bool {
     params.iter().filter_map(|param| param.ty.as_deref()).any(|ty| match &ty.kind {
         K::ArrayType { .. } => false,
         _ => refers_to_one_of(ty, names, unit),

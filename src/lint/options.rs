@@ -15,7 +15,7 @@ pub struct RuleOptions {
     #[serde(rename = "B020")]
     pub illegal_catch: IllegalTypes,
     #[serde(rename = "B021")]
-    pub illegal_throws: IllegalTypes,
+    pub illegal_throws: IllegalThrows,
     #[serde(rename = "A002")]
     pub final_class: FinalClass,
     #[serde(rename = "A003")]
@@ -71,7 +71,7 @@ impl Default for RuleOptions {
             illegal_import: IllegalImport::default(),
             avoid_static_import: AvoidStaticImport::default(),
             illegal_catch: IllegalTypes::of(&["Exception", "Error", "RuntimeException", "Throwable"]),
-            illegal_throws: IllegalTypes::of(&["Error", "RuntimeException", "Throwable"]),
+            illegal_throws: IllegalThrows::default(),
             final_class: FinalClass::default(),
             visibility_modifier: VisibilityModifier::default(),
             abbreviation_in_name: AbbreviationInName::default(),
@@ -126,7 +126,7 @@ pub struct AvoidStaticImport {
     pub excludes: Vec<String>,
 }
 
-/// The exception types a rule reports, also when qualified with `java.lang`.
+/// The exception types B020 reports, also when qualified with `java.lang`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct IllegalTypes {
@@ -136,6 +136,27 @@ pub struct IllegalTypes {
 impl IllegalTypes {
     fn of(names: &[&str]) -> IllegalTypes {
         IllegalTypes { illegal_class_names: strings(names) }
+    }
+}
+
+/// Checkstyle IllegalThrows's `illegalClassNames`, and the option `ignore-parameter-types` of B021, shared with A010,
+/// which has no counterpart in Checkstyle.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct IllegalThrows {
+    /// The exception types reported, also when qualified with `java.lang`.
+    pub illegal_class_names: Vec<String>,
+    /// The types, by qualified name, of parameters that make a method's `throws` forced by an API, such as Mockito's
+    /// `InvocationOnMock`, whose `callRealMethod()` declares `throws Throwable`. Empty by default, unlike A010's.
+    pub ignore_parameter_types: Vec<String>,
+}
+
+impl Default for IllegalThrows {
+    fn default() -> Self {
+        IllegalThrows {
+            illegal_class_names: strings(&["Error", "RuntimeException", "Throwable"]),
+            ignore_parameter_types: Vec::new(),
+        }
     }
 }
 

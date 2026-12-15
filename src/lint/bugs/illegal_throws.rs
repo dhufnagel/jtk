@@ -3,8 +3,15 @@
 //!
 //! As in Checkstyle, `finalize` and methods annotated with `@Override` (whose signature the overridden method
 //! dictates) are not checked.
+//!
+//! Unlike Checkstyle, methods with a parameter of one of the types of the option `ignore-parameter-types` are not
+//! checked either, since an API forces their `throws`: a helper that is passed Mockito's `InvocationOnMock` and calls
+//! its `callRealMethod()` must declare `throws Throwable`. The option is shared with A010 and matches parameter types
+//! the same way: by qualified name, or by simple name unless a single-type import names another type so; array and
+//! varargs parameters do not match. Unlike A010's, its default is empty, as B021 follows Checkstyle's defaults.
 
 use super::illegal_catch::illegal_name;
+use crate::lint::design::has_parameter_type;
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{K, Tree};
@@ -17,11 +24,16 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
             matches!(&a.kind, K::Annotation { ty, .. } if matches!(&text[ty.start..ty.end], "Override" | "java.lang.Override"))
         })
     };
-    if method.throws.is_empty() || method.name == "finalize" || has_override() {
+    let options = &context.options.illegal_throws;
+    if method.throws.is_empty()
+        || method.name == "finalize"
+        || has_override()
+        || has_parameter_type(&method.params, &options.ignore_parameter_types, context.ancestors[0])
+    {
         return;
     }
     for ty in &method.throws {
-        if let Some(name) = illegal_name(ty, text, &context.options.illegal_throws.illegal_class_names) {
+        if let Some(name) = illegal_name(ty, text, &options.illegal_class_names) {
             // Checkstyle reports a qualified name at its last dot.
             let dot = match &ty.kind {
                 K::MemberSelect { .. } => {
