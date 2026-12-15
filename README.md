@@ -180,6 +180,7 @@ Rules with parameters, with their defaults:
 | `I002` | `illegal-pkgs = ["sun"]` |
 | `B020` | `illegal-class-names = ["Exception", "Error", "RuntimeException", "Throwable"]` |
 | `B021` | `illegal-class-names = ["Error", "RuntimeException", "Throwable"]` |
+| `A003` | `ignore-annotations = ["org.junit.Rule", "org.junit.ClassRule", "com.google.common.annotations.VisibleForTesting"]`, the annotations by qualified name that allow a non-private field (a configured list replaces the default); `package-allowed = false`; `protected-allowed = false` |
 | `N013` | `allowed-abbreviation-length = 3` |
 | `A014` | `allowed-distance = 3` |
 | `A015` | `ignore-numbers = [-1, 0, 1, 2]` |

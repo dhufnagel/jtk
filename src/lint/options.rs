@@ -13,6 +13,8 @@ pub struct RuleOptions {
     pub illegal_catch: IllegalTypes,
     #[serde(rename = "B021")]
     pub illegal_throws: IllegalTypes,
+    #[serde(rename = "A003")]
+    pub visibility_modifier: VisibilityModifier,
     #[serde(rename = "N013")]
     pub abbreviation_in_name: AbbreviationInName,
     #[serde(rename = "A014")]
@@ -62,6 +64,7 @@ impl Default for RuleOptions {
             illegal_import: IllegalImport::default(),
             illegal_catch: IllegalTypes::of(&["Exception", "Error", "RuntimeException", "Throwable"]),
             illegal_throws: IllegalTypes::of(&["Error", "RuntimeException", "Throwable"]),
+            visibility_modifier: VisibilityModifier::default(),
             abbreviation_in_name: AbbreviationInName::default(),
             declaration_usage_distance: DeclarationUsageDistance::default(),
             magic_number: MagicNumber::default(),
@@ -115,6 +118,32 @@ pub struct IllegalTypes {
 impl IllegalTypes {
     fn of(names: &[&str]) -> IllegalTypes {
         IllegalTypes { illegal_class_names: strings(names) }
+    }
+}
+
+/// Checkstyle VisibilityModifier's `ignoreAnnotationCanonicalNames` (as `ignore-annotations`), `packageAllowed` and
+/// `protectedAllowed`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct VisibilityModifier {
+    /// The annotations, by qualified name, that make a non-private field intended. A configured list replaces the
+    /// default.
+    pub ignore_annotations: Vec<String>,
+    pub package_allowed: bool,
+    pub protected_allowed: bool,
+}
+
+impl Default for VisibilityModifier {
+    fn default() -> Self {
+        VisibilityModifier {
+            ignore_annotations: strings(&[
+                "org.junit.Rule",
+                "org.junit.ClassRule",
+                "com.google.common.annotations.VisibleForTesting",
+            ]),
+            package_allowed: false,
+            protected_allowed: false,
+        }
     }
 }
 

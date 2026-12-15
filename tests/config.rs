@@ -121,6 +121,38 @@ fn rule_parameters_have_checkstyle_names() {
     assert_eq!(codes, ["I002", "N013", "A015"]);
 }
 
+#[test]
+fn visibility_modifier_options() {
+    let config = "[lint]\nselect = [\"A003\"]\n\n[lint.options.A003]\nignore-annotations = [\"jakarta.inject.Inject\", \"org.mockito.Mock\"]\n";
+    let source = r#"import jakarta.inject.Inject;
+import org.junit.Rule;
+import other.Mock;
+
+class A {
+    @Inject Object injected;
+    @jakarta.inject.Inject Object qualified;
+    @Mock Object otherMock;
+    @org.mockito.Mock Object mock;
+    @Rule public Object rule;
+    protected int b;
+    int c;
+}
+"#;
+    let d = Dir::new("visibility-modifier", &[("jtk.toml", config), ("A.java", source)]);
+    let lines = |out: &str| -> Vec<String> { out.lines().map(|l| l.split(':').nth(1).unwrap().to_string()).collect() };
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(lines(&out), ["8", "10", "11", "12"], "{out}");
+
+    std::fs::write(d.path("jtk.toml"), format!("{config}protected-allowed = true\n")).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(lines(&out), ["8", "10", "12"], "{out}");
+
+    let allowed = format!("{config}package-allowed = true\nprotected-allowed = true\n");
+    std::fs::write(d.path("jtk.toml"), allowed).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(lines(&out), ["10"], "{out}");
+}
+
 const NULL_CHECK: &str =
     "class A {\n    boolean f(String x) {\n        if (x.equals(null)) return true;\n        return false;\n    }\n}\n";
 
