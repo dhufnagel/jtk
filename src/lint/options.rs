@@ -22,6 +22,8 @@ pub struct RuleOptions {
     pub visibility_modifier: VisibilityModifier,
     #[serde(rename = "N013")]
     pub abbreviation_in_name: AbbreviationInName,
+    #[serde(rename = "A010")]
+    pub throws_exception: ThrowsException,
     #[serde(rename = "A014")]
     pub declaration_usage_distance: DeclarationUsageDistance,
     #[serde(rename = "A015")]
@@ -73,6 +75,7 @@ impl Default for RuleOptions {
             final_class: FinalClass::default(),
             visibility_modifier: VisibilityModifier::default(),
             abbreviation_in_name: AbbreviationInName::default(),
+            throws_exception: ThrowsException::default(),
             declaration_usage_distance: DeclarationUsageDistance::default(),
             magic_number: MagicNumber::default(),
             cyclomatic_complexity: Max { max: 10 },
@@ -181,6 +184,26 @@ pub struct AbbreviationInName {
 impl Default for AbbreviationInName {
     fn default() -> Self {
         AbbreviationInName { allowed_abbreviation_length: 3 }
+    }
+}
+
+/// The option `ignore-parameter-types` of A010, which has no counterpart in PMD SignatureDeclareThrowsException.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct ThrowsException {
+    /// The types, by qualified name, of parameters that make a method's `throws Exception` forced by an API, such as
+    /// CDI's `InvocationContext`, whose `proceed()` declares it. A configured list replaces the default.
+    pub ignore_parameter_types: Vec<String>,
+}
+
+impl Default for ThrowsException {
+    fn default() -> Self {
+        ThrowsException {
+            ignore_parameter_types: strings(&[
+                "jakarta.interceptor.InvocationContext",
+                "javax.interceptor.InvocationContext",
+            ]),
+        }
     }
 }
 

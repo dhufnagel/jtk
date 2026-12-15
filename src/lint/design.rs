@@ -19,7 +19,7 @@ mod throws_exception;
 mod mutable_public_array;
 mod protected_in_final_class;
 
-use jtk_parser::ast::{ClassDecl, K, Tag, Tree};
+use jtk_parser::ast::{ClassDecl, K, Tag, Tree, VarDecl};
 
 // Batch 7.
 mod commented_out_code;
@@ -120,18 +120,29 @@ fn single_type_imports(unit: &Tree) -> impl Iterator<Item = String> + '_ {
 /// Whether one of the annotations is one of the names, qualified (`jakarta.persistence.Entity`). As in Checkstyle, an
 /// annotation matches by its qualified name, or by its simple name unless a single-type import of the compilation
 /// unit names another type so.
-fn has_annotation(annotations: &[Tree], names: &[String], unit: &Tree) -> bool {
-    annotations.iter().any(|annotation| {
-        let K::Annotation { ty, .. } = &annotation.kind else { return false };
-        let name = qualified_name(ty);
-        names.contains(&name)
-            || (names.iter().any(|n| simple_name(n) == name) && !imports_other_type(&name, names, unit))
+fn has_annotation(annotations: &[Tree], names: &[impl AsRef<str>], unit: &Tree) -> bool {
+    annotations.iter().any(|annotation| match &annotation.kind {
+        K::Annotation { ty, .. } => is_type_named(ty, names, unit),
+        _ => false,
     })
 }
 
-/// Whether the compilation unit imports a type with the simple name other than the names.
-fn imports_other_type(simple: &str, names: &[String], unit: &Tree) -> bool {
-    single_type_imports(unit).any(|name| simple_name(&name) == simple && !names.contains(&name))
+/// Whether the type is one of the names, qualified, matched as `has_annotation` matches annotations.
+fn is_type_named(ty: &Tree, names: &[impl AsRef<str>], unit: &Tree) -> bool {
+    let name = qualified_name(ty);
+    let is_named = |n: &str| names.iter().any(|candidate| candidate.as_ref() == n);
+    is_named(&name)
+        || (names.iter().any(|n| simple_name(n.as_ref()) == name)
+            && !single_type_imports(unit).any(|imported| simple_name(&imported) == name && !is_named(&imported)))
+}
+
+/// Whether one of the parameters has one of the types, qualified (`jakarta.interceptor.InvocationContext`), matched
+/// as `has_annotation` matches annotations. Type arguments do not matter; arrays and varargs do not match.
+pub(super) fn has_parameter_type(params: &[VarDecl], names: &[impl AsRef<str>], unit: &Tree) -> bool {
+    params.iter().filter_map(|param| param.ty.as_deref()).any(|ty| match &ty.kind {
+        K::ArrayType { .. } => false,
+        _ => is_type_named(ty, names, unit),
+    })
 }
 
 /// The top-level type declarations of a compilation unit.

@@ -275,6 +275,29 @@ fn magic_number_ignore_field_declaration() {
 }
 
 #[test]
+fn throws_exception_ignore_parameter_types() {
+    let source = r#"import jakarta.interceptor.InvocationContext;
+import com.example.Task;
+
+class A {
+    Object a(InvocationContext context) throws Exception { return null; }
+    void b(Task task) throws Exception {}
+    void c(java.util.concurrent.Callable<String> task) throws Exception {}
+    void d(String name) throws Exception {}
+}
+"#;
+    let d = Dir::new("throws-exception", &[("jtk.toml", "[lint]\nselect = [\"A010\"]\n"), ("A.java", source)]);
+    let lines = |out: &str| -> Vec<String> { out.lines().map(|l| l.split(':').nth(1).unwrap().to_string()).collect() };
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(lines(&out), ["6", "7", "8"], "{out}");
+
+    let config = "[lint]\nselect = [\"A010\"]\n\n[lint.options]\nA010 = { ignore-parameter-types = [\"com.example.Task\", \"java.util.concurrent.Callable\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(lines(&out), ["5", "8"], "{out}");
+}
+
+#[test]
 fn avoid_static_import_excludes() {
     let config = "[lint]\nselect = [\"I003\"]\n\n[lint.options]\nI003 = { excludes = [\"java.lang.Math.max\", \" org.hamcrest.Matchers.*\"] }\n";
     let source = r#"import static java.lang.Math.max;

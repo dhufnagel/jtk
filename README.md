@@ -184,6 +184,7 @@ Rules with parameters, with their defaults:
 | `A002` | `ignore-annotated = []`, the annotations by qualified name of classes to skip, such as `jakarta.persistence.Entity` |
 | `A003` | `ignore-annotations = ["org.junit.Rule", "org.junit.ClassRule", "com.google.common.annotations.VisibleForTesting"]`, the annotations by qualified name that allow a non-private field (a configured list replaces the default); `package-allowed = false`; `protected-allowed = false` |
 | `N013` | `allowed-abbreviation-length = 3` |
+| `A010` | `ignore-parameter-types = ["jakarta.interceptor.InvocationContext", "javax.interceptor.InvocationContext"]`, the parameter types by qualified name that make a method's `throws Exception` forced by an API (a configured list replaces the default); CDI interceptor methods (`@AroundInvoke`, `@AroundConstruct`, `@AroundTimeout`) are always skipped |
 | `A014` | `allowed-distance = 3` |
 | `A015` | `ignore-numbers = [-1, 0, 1, 2]`; `ignore-annotation = false`, numbers in annotations; `ignore-hash-code-method = false`, numbers in `hashCode()`; `ignore-field-declaration = false`, numbers in the declarations of fields (also `final` ones) of classes, records, anonymous classes and compact source files, not of enums |
 | `C004` | `method-maximum = 50`, `class-maximum = 1500`, `record-maximum = 150`, `file-maximum = 2000` |
