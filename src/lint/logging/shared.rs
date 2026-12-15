@@ -1,7 +1,7 @@
 //! Helpers shared by the logging rules: the logging APIs, the calls of their level methods, the placeholders of
 //! their messages, and what is locally known about whether an argument is a throwable.
 
-use crate::lint::declarations::{Declared, declaration};
+use crate::lint::declarations::{Declared, LOMBOK_JUL, LOMBOK_LOG4J2, LOMBOK_SLF4J, declaration};
 use crate::lint::names::{declares_type, imports_simple_name, names_type, qualified_name};
 use crate::lint::tree::{Context, strip_parens};
 use jtk_parser::ast::{K, Tree};
@@ -34,11 +34,8 @@ const LOGGER_TYPES: &[(&str, Api)] = &[
 ];
 
 /// The APIs of the loggers that the Lombok annotations of [`Declared::Lombok`] generate.
-const LOMBOK_LOGGERS: &[(&str, Api)] = &[
-    ("lombok.extern.slf4j.Slf4j", Api::Slf4j),
-    ("lombok.extern.log4j.Log4j2", Api::Log4j2),
-    ("lombok.extern.java.Log", Api::Jul),
-];
+const LOMBOK_LOGGERS: &[(&str, Api)] =
+    &[(LOMBOK_SLF4J, Api::Slf4j), (LOMBOK_LOG4J2, Api::Log4j2), (LOMBOK_JUL, Api::Jul)];
 
 /// The logging API of the logger `receiver` (an identifier) of a call below `ancestors`: the declared type of the
 /// variable, or the Lombok annotation that generates it. Log4j 2 loggers count only when created with

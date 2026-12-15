@@ -198,7 +198,7 @@ pub(super) fn refers_to(written: &str, qualified: &str, ancestors: &[&Tree], con
         return true;
     }
     let Some((package, simple)) = qualified.rsplit_once('.') else { return false };
-    if written != simple || declares_type_visible_at(ancestors, simple) {
+    if written != simple || declares_member_or_enclosing_type(ancestors, simple) {
         return false;
     }
     let Some(K::CompilationUnit { imports, .. }) = ancestors.first().map(|u| &u.kind) else { return false };
@@ -217,8 +217,8 @@ pub(super) fn refers_to(written: &str, qualified: &str, ancestors: &[&Tree], con
 
 /// Whether a type named `name` is declared in the file (a top-level or member class) or in the code enclosing the
 /// end of `ancestors` (a local class or a type parameter). Unlike [`crate::lint::names::declares_type`], the local
-/// classes and type parameters of other code do not count.
-fn declares_type_visible_at(ancestors: &[&Tree], name: &str) -> bool {
+/// classes and type parameters of other code do not count, while every member class does, visible or not.
+fn declares_member_or_enclosing_type(ancestors: &[&Tree], name: &str) -> bool {
     let unit = ancestors.first().copied();
     let member = unit.is_some_and(|u| !member_classes(u, name).is_empty());
     member || declares_locally(ancestors, name)

@@ -1,7 +1,8 @@
 //! Type names as the file writes them, resolved without a classpath: qualified and simple names, the file's package
 //! and imports, the types it declares, and whether a written type or annotation names a given class, either strictly
 //! through the imports ([`names_type`]) or Checkstyle-style for the classes that rule options list
-//! ([`has_annotation`]).
+//! ([`has_annotation`]); `@Override` is matched by its written name alone ([`has_override`],
+//! [`has_plain_or_java_lang_override`]).
 
 use crate::lint::tree::for_each_descendant;
 use jtk_parser::ast::{K, Mods, Tree, VarDecl};
@@ -105,8 +106,9 @@ pub(in crate::lint) fn is_java_lang_string(tree: &Tree, unit: &Tree) -> bool {
     }
 }
 
-/// Whether the modifiers have an annotation naming the type `qualified`, resolved like [`names_type`]. Stricter than
-/// [`has_annotation`], which also accepts the bare simple name.
+/// Whether the modifiers have an annotation naming the type `qualified`, resolved like [`names_type`]: a simple name
+/// counts only when imported. Unlike [`has_annotation`], which takes a simple name for the listed type unless a
+/// single-type import names another one.
 pub(in crate::lint) fn has_annotation_of_type(mods: &Mods, qualified: &str, unit: &Tree) -> bool {
     mods.annotations.iter().any(|a| matches!(&a.kind, K::Annotation { ty, .. } if names_type(ty, qualified, unit)))
 }
@@ -180,7 +182,7 @@ pub(in crate::lint) fn has_override(mods: &Mods) -> bool {
 /// Whether the modifiers have `@Override` written as `Override` or `java.lang.Override`: unlike [`has_override`],
 /// `@com.acme.Override` does not count, while a simple `Override` is taken for `java.lang`'s without looking at the
 /// imports.
-pub(in crate::lint) fn has_java_lang_override(mods: &Mods) -> bool {
+pub(in crate::lint) fn has_plain_or_java_lang_override(mods: &Mods) -> bool {
     mods.annotations.iter().any(|a| match &a.kind {
         K::Annotation { ty, .. } => matches!(qualified_name(ty).as_deref(), Some("Override" | "java.lang.Override")),
         _ => false,

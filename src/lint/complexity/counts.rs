@@ -31,7 +31,7 @@ pub fn check_parameters(tree: &Tree, context: &Context, diagnostics: &mut Vec<Di
     let annotations = &method.mods.annotations;
     if count <= max
         || has_annotation(annotations, &options.ignore_annotated, context.ancestors[0])
-        || options.ignore_overridden_methods && annotations.iter().any(is_override)
+        || options.ignore_overridden_methods && annotations.iter().any(is_checkstyle_override)
     {
         return;
     }
@@ -71,7 +71,8 @@ pub fn check_throws(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagno
     let K::Method(method) = &tree.kind else { return };
     let max = context.options.throws_count.max as usize;
     let count = method.throws.len();
-    if count <= max || method.mods.has(Modifier::Private) || method.mods.annotations.iter().any(is_override) {
+    if count <= max || method.mods.has(Modifier::Private) || method.mods.annotations.iter().any(is_checkstyle_override)
+    {
         return;
     }
     let throws = token_before(context, method.throws[0].start, method.throws[0].start);
@@ -81,7 +82,7 @@ pub fn check_throws(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagno
 
 /// Whether the annotation is `@Override`, which Checkstyle recognizes by the last name of a qualified annotation with
 /// more than two names (`@java.lang.Override`) and by the first name of one with two names.
-fn is_override(annotation: &Tree) -> bool {
+fn is_checkstyle_override(annotation: &Tree) -> bool {
     let K::Annotation { ty, .. } = &annotation.kind else { return false };
     let mut names = Vec::new();
     let mut name = &**ty;

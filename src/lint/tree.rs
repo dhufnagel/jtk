@@ -450,7 +450,7 @@ pub(super) fn span_removal_range(span: Range<usize>, text: &str) -> Range<usize>
 /// The value of a string literal, or of a concatenation of string literals, if it has no escape sequences that
 /// could stand for `{`, `}` or `\` (Unicode and octal escapes): other escapes become a space. Made for the
 /// placeholders of log messages, it also serves the rules that only compare values without escapes.
-pub(in crate::lint) fn constant_string(tree: &Tree, text: &str) -> Option<String> {
+pub(super) fn constant_string(tree: &Tree, text: &str) -> Option<String> {
     match &strip_parens(tree).kind {
         K::Literal(LitKind::String) => {
             let literal = strip_parens(tree);

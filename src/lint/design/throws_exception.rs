@@ -23,7 +23,8 @@
 //! Constructors are always checked.
 
 use crate::lint::names::{
-    has_annotation, has_java_lang_override, has_parameter_type, qualified_name, simple_name, single_type_imports,
+    has_annotation, has_parameter_type, has_plain_or_java_lang_override, qualified_name, simple_name,
+    single_type_imports,
 };
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
@@ -101,7 +102,7 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
 
 /// Whether the method is a test or test configuration method, an interceptor method or helper, or overrides a method.
 fn is_ignored(method: &MethodDecl, context: &Context) -> bool {
-    if has_java_lang_override(&method.mods) {
+    if has_plain_or_java_lang_override(&method.mods) {
         return true;
     }
     let annotations: Vec<String> = method

@@ -17,7 +17,7 @@
 //! B021 follows Checkstyle's defaults.
 
 use super::illegal_catch::illegal_name;
-use crate::lint::names::{has_java_lang_override, has_parameter_type};
+use crate::lint::names::{has_parameter_type, has_plain_or_java_lang_override};
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{K, Tree};
@@ -28,7 +28,7 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     let options = &context.options.illegal_throws;
     if method.throws.is_empty()
         || method.name == "finalize"
-        || has_java_lang_override(&method.mods)
+        || has_plain_or_java_lang_override(&method.mods)
         || has_parameter_type(&method.params, &options.ignore_parameter_types, context.ancestors[0])
     {
         return;

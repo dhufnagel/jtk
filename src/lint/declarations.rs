@@ -5,8 +5,12 @@ use crate::lint::names::has_annotation_of_type;
 use crate::lint::tree::Context;
 use jtk_parser::ast::{ClassDecl, ClassKind, K, Tree, VarDecl};
 
+pub(in crate::lint) const LOMBOK_SLF4J: &str = "lombok.extern.slf4j.Slf4j";
+pub(in crate::lint) const LOMBOK_LOG4J2: &str = "lombok.extern.log4j.Log4j2";
+pub(in crate::lint) const LOMBOK_JUL: &str = "lombok.extern.java.Log";
+
 /// The Lombok annotations whose generated logger field `log` is recognized.
-const LOMBOK_LOGGERS: &[&str] = &["lombok.extern.slf4j.Slf4j", "lombok.extern.log4j.Log4j2", "lombok.extern.java.Log"];
+const LOMBOK_LOGGERS: &[&str] = &[LOMBOK_SLF4J, LOMBOK_LOG4J2, LOMBOK_JUL];
 
 /// The declaration a name refers to.
 pub(in crate::lint) enum Declared<'t> {
