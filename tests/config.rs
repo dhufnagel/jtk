@@ -589,3 +589,79 @@ src/main/java/OrderResource.java:5:39: B285 Unused public method 'listOrders'
 "
     );
 }
+
+/// Records with more than the 8 components C011 allows.
+const RECORDS: &str = r#"import io.quarkus.qute.TemplateData;
+import other.RegisterForReflection;
+
+@TemplateData
+record A(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+
+@io.quarkus.runtime.annotations.RegisterForReflection
+record B(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+
+@RegisterForReflection
+record C(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+
+record D(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+"#;
+
+#[test]
+fn record_component_number_ignore_annotated() {
+    let d = Dir::new("record-annotated", &[("jtk.toml", "[lint]\nselect = [\"C011\"]\n"), ("A.java", RECORDS)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["4", "7", "10", "13"], "{out}");
+
+    let config = "[lint]\nselect = [\"C011\"]\n\n[lint.options]\nC011 = { ignore-annotated = [\"io.quarkus.qute.TemplateData\", \"io.quarkus.runtime.annotations.RegisterForReflection\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["10", "13"], "{out}");
+}
+
+#[test]
+fn record_component_number_ignore_name_patterns() {
+    let source = "record OrderRequest(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+record OrderRequestRow(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+record ExportRow(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+record Order(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+";
+    let config = "[lint]\nselect = [\"C011\"]\n\n[lint.options]\nC011 = { ignore-name-patterns = [\".*Request\", \"Export(Row)?\"] }\n";
+    let d = Dir::new("record-name-patterns", &[("jtk.toml", config), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["2", "4"], "{out}");
+
+    let config = "[lint]\nselect = [\"C011\"]\n\n[lint.options]\nC011 = { ignore-name-patterns = [\"Order(\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(code, 2);
+    assert!(err.contains("invalid pattern `Order(`"), "{err}");
+}
+
+#[test]
+fn record_component_number_access_modifiers() {
+    let source = "public record A(int a, int b, int c, int d, int e, int f, int g, int h, int i) {
+    protected record B(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+    private record C(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+    record D(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+}
+
+interface E {
+    record F(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+}
+";
+    let d = Dir::new("record-access-modifiers", &[("jtk.toml", "[lint]\nselect = [\"C011\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["1", "2", "3", "4", "8"], "{out}");
+
+    let config =
+        "[lint]\nselect = [\"C011\"]\n\n[lint.options]\nC011 = { access-modifiers = [\"protected\", \"package\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["2", "4"], "{out}");
+
+    let config =
+        "[lint]\nselect = [\"C011\"]\n\n[lint.options]\nC011 = { access-modifiers = [\"public\", \"private\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["1", "3", "8"], "{out}");
+}

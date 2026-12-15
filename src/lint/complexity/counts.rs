@@ -1,15 +1,21 @@
 //! Counts of declared things, as in Checkstyle:
 //!
 //! - C010: parameters of a method or constructor (Checkstyle ParameterNumber, also for overriding methods),
-//! - C011: components of a record (Checkstyle RecordComponentNumber),
+//! - C011: components of a record (Checkstyle RecordComponentNumber), of the records with one of the access modifiers
+//!   of the option `access-modifiers` (by default all; members of interfaces and annotation types are public). Records
+//!   with one of the annotations of the option `ignore-annotated` (matched as in A002) or whose simple name matches one
+//!   of the regular expressions of the option `ignore-name-patterns` as a whole (both by default none) are skipped,
+//!   such as records that map an external format field by field,
 //! - C013: top-level types of a file (Checkstyle OuterTypeNumber), reported at the first declaration,
 //! - C021: exceptions in a `throws` clause (Checkstyle ThrowsCount), except of private methods and methods annotated
 //!   with `@Override`.
 
 use super::{file_position, token_before};
+use crate::lint::design::has_annotation;
+use crate::lint::options::AccessModifier;
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
-use jtk_parser::ast::{ClassKind, K, Modifier, Tree};
+use jtk_parser::ast::{ClassKind, K, Modifier, Mods, Tree};
 
 pub fn check_parameters(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
     let K::Method(method) = &tree.kind else { return };
@@ -23,11 +29,36 @@ pub fn check_parameters(tree: &Tree, context: &Context, diagnostics: &mut Vec<Di
 
 pub fn check_record_components(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
     let K::Class(class) = &tree.kind else { return };
-    let max = context.options.record_component_number.max as usize;
+    let options = &context.options.record_component_number;
+    let max = options.max as usize;
     let count = class.record_components.len();
-    if class.kind == ClassKind::Record && count > max {
-        let message = format!("Number of record components is {count} (max allowed is {max}).");
-        diagnostics.push(Diagnostic::new(Rule::RecordComponentNumber, tree.start, message));
+    if class.kind != ClassKind::Record
+        || count <= max
+        || has_annotation(&class.mods.annotations, &options.ignore_annotated, context.ancestors[0])
+        || options.ignore_name_patterns.iter().any(|pattern| pattern.matches(&class.name))
+        || !options.access_modifiers.contains(&access_modifier(&class.mods, context))
+    {
+        return;
+    }
+    let message = format!("Number of record components is {count} (max allowed is {max}).");
+    diagnostics.push(Diagnostic::new(Rule::RecordComponentNumber, tree.start, message));
+}
+
+/// The access modifier of a member declaration, as Checkstyle determines it: members of interfaces and annotation types
+/// without one are public.
+fn access_modifier(mods: &Mods, context: &Context) -> AccessModifier {
+    if mods.has(Modifier::Public) {
+        AccessModifier::Public
+    } else if mods.has(Modifier::Protected) {
+        AccessModifier::Protected
+    } else if mods.has(Modifier::Private) {
+        AccessModifier::Private
+    } else if matches!(context.parent().map(|p| &p.kind),
+        Some(K::Class(c)) if matches!(c.kind, ClassKind::Interface | ClassKind::Annotation))
+    {
+        AccessModifier::Public
+    } else {
+        AccessModifier::Package
     }
 }
 

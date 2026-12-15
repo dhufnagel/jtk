@@ -120,7 +120,7 @@ fn single_type_imports(unit: &Tree) -> impl Iterator<Item = String> + '_ {
 /// Whether one of the annotations is one of the names, qualified (`jakarta.persistence.Entity`). As in Checkstyle, an
 /// annotation matches by its qualified name, or by its simple name unless a single-type import of the compilation
 /// unit names another type so.
-fn has_annotation(annotations: &[Tree], names: &[String], unit: &Tree) -> bool {
+pub(in crate::lint) fn has_annotation(annotations: &[Tree], names: &[String], unit: &Tree) -> bool {
     annotations.iter().any(|annotation| match &annotation.kind {
         K::Annotation { ty, .. } => refers_to_one_of(ty, names, unit),
         _ => false,

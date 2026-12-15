@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use regex::Regex;
 use serde::{Deserialize, Deserializer, de};
 
 use super::bugs::default_time_zone;
@@ -51,7 +52,7 @@ pub struct RuleOptions {
     #[serde(rename = "C010")]
     pub parameter_number: Max,
     #[serde(rename = "C011")]
-    pub record_component_number: Max,
+    pub record_component_number: RecordComponentNumber,
     #[serde(rename = "C013")]
     pub outer_type_number: Max,
     #[serde(rename = "C014")]
@@ -93,7 +94,7 @@ impl Default for RuleOptions {
             lambda_body_length: Max { max: 10 },
             anon_inner_length: Max { max: 20 },
             parameter_number: Max { max: 7 },
-            record_component_number: Max { max: 8 },
+            record_component_number: RecordComponentNumber::default(),
             outer_type_number: Max { max: 1 },
             nested_if_depth: Max { max: 1 },
             nested_for_depth: Max { max: 1 },
@@ -270,6 +271,73 @@ impl Default for MagicNumber {
             ignore_hash_code_method: false,
             ignore_field_declaration: false,
         }
+    }
+}
+
+/// Checkstyle RecordComponentNumber's `max` and `accessModifiers`, and the options `ignore-annotated`, named and
+/// matched like A002's, and `ignore-name-patterns` of C011, which have no counterpart in Checkstyle.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct RecordComponentNumber {
+    pub max: u32,
+    /// The annotations, by qualified name, of records to skip, such as records bound to JSON or templates.
+    pub ignore_annotated: Vec<String>,
+    /// The names of records to skip, such as `.*Request`, as regular expressions that match the whole simple name.
+    pub ignore_name_patterns: Vec<NamePattern>,
+    /// The access modifiers of the records checked.
+    pub access_modifiers: Vec<AccessModifier>,
+}
+
+impl Default for RecordComponentNumber {
+    fn default() -> Self {
+        RecordComponentNumber {
+            max: 8,
+            ignore_annotated: Vec::new(),
+            ignore_name_patterns: Vec::new(),
+            access_modifiers: vec![
+                AccessModifier::Public,
+                AccessModifier::Protected,
+                AccessModifier::Package,
+                AccessModifier::Private,
+            ],
+        }
+    }
+}
+
+/// Checkstyle's access modifier options, where `package` is the access without modifier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AccessModifier {
+    Public,
+    Protected,
+    Package,
+    Private,
+}
+
+/// A regular expression that a name matches as a whole, as `.*Request` matches `OrderRequest` but not
+/// `OrderRequestRow`.
+#[derive(Debug, Clone)]
+pub struct NamePattern(Regex);
+
+impl NamePattern {
+    pub fn matches(&self, name: &str) -> bool {
+        self.0.is_match(name)
+    }
+}
+
+impl PartialEq for NamePattern {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.as_str() == other.0.as_str()
+    }
+}
+
+impl<'de> Deserialize<'de> for NamePattern {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let pattern = String::deserialize(deserializer)?;
+        // Compiled alone first, so that an error shows the pattern as configured.
+        Regex::new(&pattern).map_err(|e| de::Error::custom(format!("invalid pattern `{pattern}`: {e}")))?;
+        let whole = Regex::new(&format!("^(?:{pattern})$")).map_err(de::Error::custom)?;
+        Ok(NamePattern(whole))
     }
 }
 
