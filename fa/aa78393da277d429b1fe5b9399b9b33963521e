@@ -1,0 +1,33 @@
+README.md
+  s_522b27a9b8706c::t_e8c74fee8e5f00 208
+src/lint/tree.rs
+  s_522b27a9b8706c::t_cb2de5ec2a41e2 211-221
+src/lint/concurrency/shared.rs
+  s_522b27a9b8706c::t_4f690d8c6d9268 4
+src/lint/options.rs
+  s_522b27a9b8706c::t_50afb7f99c4bba 263-264,269-279
+src/lint/design/same_return_value.rs
+  s_522b27a9b8706c::t_49a0d69097d554 8-14,16-30,38-39,42-43,45,49-50,53,57-60,64-94,97-112,115-117,132-137,149-191,194-198,202-212,214-222,231-243,257-260,266-268
+tests/lint_same_return_value.rs
+  s_522b27a9b8706c::t_97c43dbd6de81a 39-52
+  s_522b27a9b8706c::t_0e931d494d2230 171-213,215-217
+  s_522b27a9b8706c::t_f4b5d632a61be3 214
+docs/regel-erweiterung.md
+  s_522b27a9b8706c::t_e8c74fee8e5f00 55,691
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "faaa78393da277d429b1fe5b9399b9b33963521e",
+  "prompts": {},
+  "sessions": {
+    "s_522b27a9b8706c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0390025d-f561-4f03-8871-72cce4785c47",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Dominik Hufnagel <dominik.hufnagel@buchner.de>"
+    }
+  }
+}
