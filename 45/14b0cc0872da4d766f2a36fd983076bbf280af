@@ -1,0 +1,22 @@
+tests/lint_modernization.rs
+  s_522b27a9b8706c::t_a8c2c496c44f32 408,425,474
+  s_522b27a9b8706c::t_342ff3d39606a7 468,471
+src/lint/modernization/string_formatted.rs
+  s_522b27a9b8706c::t_f28734b9a48fb6 11-13,32,43,46-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4514b0cc0872da4d766f2a36fd983076bbf280af",
+  "prompts": {},
+  "sessions": {
+    "s_522b27a9b8706c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0390025d-f561-4f03-8871-72cce4785c47",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Dominik Hufnagel <dominik.hufnagel@buchner.de>"
+    }
+  }
+}
