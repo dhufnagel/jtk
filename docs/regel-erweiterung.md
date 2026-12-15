@@ -44,6 +44,8 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 
 **Nachtrag 15.12.2026:** B286 ist vergeben: `throw new` von `Exception`, `RuntimeException`, `Error` oder `Throwable` (PMD AvoidThrowingRawExceptionTypes), im Standard-Set. B021 bleibt bei Checkstyles IllegalThrows für `throws`-Klauseln, so meldet `throws Exception` weiterhin nur A010. Neue B-Regeln aus weiteren Tools beginnen bei B287.
 
+**Nachtrag 15.12.2026:** T007 (test-Präfix bei Testmethoden, GitHub-Issue #71) ist umgesetzt, nicht im Standard-Set (kein ★). Abweichend vom Katalog ist der Fix unsicher: Andere Dateien, `@MethodSource` in anderen Klassen, Testfilter (`-Dtest=…#testFoo`) und Testberichte kennen den alten Namen. Die Option `prefixes` (Standard `["test"]`) meldet auch Präfixe wie `should`, `when` oder `given`.
+
 | Kategorie | Neue Regeln | Codes | ★ |
 |---|---:|---|---:|
 | B Fehlerquellen | 252 | B035–B286 | 19 |
@@ -819,7 +821,7 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | T004 | @BeforeClass/@AfterClass-Methode nicht static ★ | 1 | ✅ | errorprone:JUnit4ClassAnnotationNonStatic | `@BeforeClass public void init()` → `public static void init()` | JUnit 4 |
 | T005 | Fehlerhafte Testdeklaration (private, static, Parameter, Rückgabe) ★ | 2 | ⚠️ | intellij:JUnitMalformedDeclaration, pmd:JUnitJupiterTestNoPrivateModifier | `@Test private void t()` → `@Test void t()` | JUnit 4/5 |
 | T006 | Testmethode/-klasse unnötig public | 2 | ✅ | picnic:JUnitMethodDeclaration, pmd:JUnitJupiterTestShouldBePackagePrivate | `@Test public void t()` → `@Test void t()` | JUnit 5; picnic entfernt zusätzlich test-Präfix (→ T007) |
-| T007 | test-Präfix bei @Test-Methode | 1 | ✅ | errorprone:UnnecessaryTestMethodPrefix | `@Test void testFoo()` → `@Test void foo()` | JUnit 4/5; Umbenennung, Aufrufer in der Datei mitziehen |
+| T007 | test-Präfix bei @Test-Methode ✅ umgesetzt | 1 | ⚠️ | errorprone:UnnecessaryTestMethodPrefix | `@Test void testFoo()` → `@Test void foo()` | JUnit 4/5; Umbenennung, Aufrufer in der Datei mitziehen |
 | T008 | Testklasse nicht package-private und final | 1 | ✅ | picnic:JUnitClassModifiers | `public class FooTest` → `final class FooTest` | JUnit 5 |
 | T009 | JUnit-Versionen gemischt (Annotationen, @Rule, TestCase) ★ | 2 | ⚠️ | intellij:JUnitMixedFramework, pmd:WrongTestAnnotation, baseline:JUnit5RuleUsage, errorprone:JUnitAmbiguousTestClass | `import org.junit.Test; … @org.junit.jupiter.api.BeforeEach` | JUnit 3/4/5; per Imports erkennbar |
 | T010 | JUnit-4-Assertions in JUnit-5-Test | 2 | ✅ | intellij:JUnit5AssertionsConverter | `Assert.assertEquals("m", a, b)` → `Assertions.assertEquals(a, b, "m")` | JUnit 4 → 5 |

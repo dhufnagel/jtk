@@ -13,6 +13,7 @@ mod shared;
 mod simplifiable_assertion;
 mod static_mock;
 mod swallowed_assertion;
+mod test_method_prefix;
 mod test_without_annotation;
 
 use super::Rule;
@@ -34,4 +35,5 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::AssertjMethodResult, &[Tag::MethodInvocation], assertj_method_result::check),
     (Rule::StaticMock, &[Tag::Vars], static_mock::check),
     (Rule::IncompleteMockitoCall, &[Tag::MethodInvocation], incomplete_mockito_call::check),
+    (Rule::TestMethodPrefix, &[Tag::Method], test_method_prefix::check),
 ];

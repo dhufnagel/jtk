@@ -464,7 +464,7 @@ fn element_name(iterable: &str, text: &str) -> String {
 }
 
 /// Whether the name occurs in the text as a whole word: then it may be in scope.
-fn occurs_as_word(name: &str, text: &str) -> bool {
+pub(in crate::lint) fn occurs_as_word(name: &str, text: &str) -> bool {
     let is_word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
     text.match_indices(name).any(|(i, _)| {
         !text[..i].chars().next_back().is_some_and(is_word)
@@ -472,7 +472,8 @@ fn occurs_as_word(name: &str, text: &str) -> bool {
     })
 }
 
-const JAVA_KEYWORDS: &[&str] = &[
+/// The reserved words and the contextual keywords `var` and `yield`: no names for new variables or methods.
+pub(in crate::lint) const JAVA_KEYWORDS: &[&str] = &[
     "abstract",
     "assert",
     "boolean",

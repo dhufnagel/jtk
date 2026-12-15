@@ -265,6 +265,7 @@ rules! {
     PublicConstructorInAbstractClass "A020" [] [],
     CommentedOutCode "A101" [] [],
     ConcatenatedLogMessage "L008" [] [],
+    TestMethodPrefix "T007" [] [],
 }
 
 impl Rule {

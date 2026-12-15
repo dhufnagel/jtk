@@ -73,6 +73,8 @@ pub struct RuleOptions {
     pub unused_method: UnusedMethod,
     #[serde(rename = "B286")]
     pub raw_exception_thrown: RawExceptionThrown,
+    #[serde(rename = "T007")]
+    pub test_method_prefix: TestMethodPrefix,
 }
 
 impl Default for RuleOptions {
@@ -109,6 +111,7 @@ impl Default for RuleOptions {
             default_time_zone: DefaultTimeZone::default(),
             unused_method: UnusedMethod::default(),
             raw_exception_thrown: RawExceptionThrown::default(),
+            test_method_prefix: TestMethodPrefix::default(),
         }
     }
 }
@@ -242,6 +245,20 @@ pub struct RawExceptionThrown {
 impl Default for RawExceptionThrown {
     fn default() -> Self {
         RawExceptionThrown { illegal_class_names: strings(&["Error", "Exception", "RuntimeException", "Throwable"]) }
+    }
+}
+
+/// The prefixes T007 reports at the start of test method names, case-sensitive; Error Prone
+/// UnnecessaryTestMethodPrefix's `test` by default.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct TestMethodPrefix {
+    pub prefixes: Vec<String>,
+}
+
+impl Default for TestMethodPrefix {
+    fn default() -> Self {
+        TestMethodPrefix { prefixes: strings(&["test"]) }
     }
 }
 

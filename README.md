@@ -102,6 +102,7 @@ The other rules are the remaining Checkstyle checks, with Checkstyle's default p
 | `N013`, `N014` | abbreviations in names, illegal identifiers |
 | `A001`–`A017`, `A109` | design: utility classes, final classes, visibility, grouped overloads and constructors, magic numbers, file names, ... |
 | `C001`–`C022` | complexity and size: cyclomatic and cognitive complexity, lengths, counts, nesting depths |
+| `T007` | `test` prefix of JUnit 4/5 test method names (`testSum` → `sum`), other prefixes such as `should` configurable; the unsafe fix renames the method and its calls in the file |
 
 Each module in `src/lint/` documents its rule. `scripts/compare-with-checkstyle.sh` compares the rules with their
 Checkstyle equivalents; on the Checkstyle test inputs, they report 99% of Checkstyle's violations on the same line.
@@ -195,6 +196,7 @@ Rules with parameters, with their defaults:
 | `B148` | `replacements = {}`, the expression that the fix puts in place of the `now()` call, per class by qualified name, such as `{ "java.time.LocalDate" = "TimeSource.currentDate()" }`; `import`, the class by qualified name that the fix imports with it, such as `"com.example.TimeSource"` (if it cannot be imported, there is no fix); the fix is safe; classes without an entry keep the fix `now(ZoneId.systemDefault())` |
 | `B286` | `illegal-class-names = ["Error", "Exception", "RuntimeException", "Throwable"]`, the types reported in `throw new` statements, as in PMD |
 | `B285` | `visibilities = ["public", "protected", "package-private"]`; `entry-point-annotations`, the annotations of a class or parameter that make methods entry points (by default those of Jakarta EE and Quarkus); `entry-point-patterns = []`, methods as `Class.method` with `*`, such as `"*Dto.get*"`; `used-in = ["**/src/main/resources/**", "**/src/main/webapp/**"]`, the templates and resources whose words count as uses of methods and, as `{item.price}`, of getters |
+| `T007` | `prefixes = ["test"]`, the prefixes reported at the start of test method names, case-sensitive and followed by an uppercase letter, a digit or `_`, such as `["test", "should", "when", "given"]`; with several matching, the longest is reported |
 | other `C` rules | `max`: C001 10, C003 3, C005 30, C006 150, C007 2000, C008 10, C009 20, C013 1, C014–C016 1, C021 4 |
 
 Violations are suppressed by `// jtk:ignore` or `// jtk:ignore[S001]` on their line, and by
