@@ -5,8 +5,11 @@
 //! Both use the option `illegal-class-names` and match a type the same way, by its name as written, also when
 //! qualified with `java.lang`, as Checkstyle does: a same-named class imported or declared elsewhere is reported too.
 //! The default follows Checkstyle, which allows `Exception` unlike PMD, so `throw new Exception(...)` is reported only
-//! if `Exception` is configured. As in PMD, `throw e` of a variable is not reported; neither is `outer.new Error()`,
-//! which creates an inner class.
+//! if `Exception` is configured. Anonymous subclasses (`throw new RuntimeException() {}`) are reported, as are both
+//! branches of `throw c ? new Error() : new RuntimeException()`. As in PMD, `throw e` of a variable is not reported;
+//! neither is `outer.new Error()`, which creates an inner class, nor, unlike PMD, a `new` in the arguments, such as
+//! the cause in `throw new IllegalStateException(new RuntimeException())`, which is not thrown. A `throw` is reported
+//! at the start of the type's name, as PMD does, a `throws` entry at its last dot, as Checkstyle does.
 //!
 //! As in Checkstyle, the `throws` of `finalize` and of methods annotated with `@Override` (whose signature the
 //! overridden method dictates) are not checked.
@@ -62,10 +65,16 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     }
 }
 
-/// Reports `throw new X(...)` of an illegal type, wherever the statement is.
+/// Reports `throw new X(...)` of an illegal type, wherever the statement is, and either `new` of a conditional.
 fn check_throw(expression: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
+    let expression = strip_parens(expression);
+    if let K::Conditional { then, else_, .. } = &expression.kind {
+        check_throw(then, context, diagnostics);
+        check_throw(else_, context, diagnostics);
+        return;
+    }
     // Not `outer.new Error()`, which creates an inner class of `outer`.
-    let K::NewClass { outer: None, ident, .. } = &strip_parens(expression).kind else { return };
+    let K::NewClass { outer: None, ident, .. } = &expression.kind else { return };
     if let Some(name) = illegal_name(ident, context.text, &context.options.illegal_throws.illegal_class_names) {
         let message = format!("Throwing raw exception type '{name}'");
         diagnostics.push(Diagnostic::new(Rule::IllegalThrows, ident.start, message));

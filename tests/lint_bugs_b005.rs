@@ -1,4 +1,5 @@
-//! The bug rules B005 to B021 that are Checkstyle checks with their default properties (B021 also with PMD's `throw new`).
+//! The bug rules B005 to B021 that are Checkstyle checks with their default properties (B021 also with PMD's
+//! `throw new`).
 
 mod common;
 use common::{lines_of, messages, violations};
@@ -191,12 +192,13 @@ fn illegal_throws_new() {
         if (k == 5) throw new IllegalStateException();
         if (k == 6) throw new com.example.Error();
         if (k == 7) throw this.new Error();
+        if (k == 8) throw k > 9 ? new Error() : (new IllegalStateException(new RuntimeException()));
         RuntimeException e = new RuntimeException();
         throw e;
     }
 }
 ";
-    assert_eq!(violations("B021", source), ["3:31 B021", "4:31 B021", "5:32 B021", "6:31 B021"]);
+    assert_eq!(violations("B021", source), ["3:31 B021", "4:31 B021", "5:32 B021", "6:31 B021", "11:39 B021"]);
     assert_eq!(messages("B021", source)[0], "Throwing raw exception type 'RuntimeException'");
     assert_eq!(messages("B021", source)[1], "Throwing raw exception type 'java.lang.Error'");
 }

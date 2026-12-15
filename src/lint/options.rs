@@ -205,8 +205,9 @@ impl IllegalCatch {
     }
 }
 
-/// Checkstyle IllegalThrows's `illegalClassNames`, and the option `ignore-parameter-types` of B021, named and matched
-/// like A010's, which has no counterpart in Checkstyle.
+/// Checkstyle IllegalThrows's `illegalClassNames`, which B021 also applies to `throw new` as PMD
+/// AvoidThrowingRawExceptionTypes does, and the option `ignore-parameter-types` of B021, named and matched like A010's,
+/// which has no counterpart in Checkstyle.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct IllegalThrows {
