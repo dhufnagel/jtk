@@ -68,7 +68,7 @@ fn imports_statically(unit: &Tree, name: &str) -> bool {
     for import in imports(unit) {
         let K::Import { is_static: true, name: imported } = &import.kind else { continue };
         let K::MemberSelect { expr: class, name: member } = &imported.kind else { continue };
-        let from_collectors = qualified_name(class) == COLLECTORS;
+        let from_collectors = qualified_name(class).as_deref() == Some(COLLECTORS);
         by_name |= from_collectors && member == name;
         on_demand |= from_collectors && member == "*";
     }
@@ -153,7 +153,7 @@ fn declared_type<'t>(tree: &'t Tree, name: &str, context: &Context<'t>) -> Optio
 /// The element type `E` of a type `C<E>` where `C` is one of the `collections` of `java.util`.
 fn collection_element<'t>(ty: &'t Tree, collections: &[&str]) -> Option<&'t Tree> {
     let K::Parameterized { base, args } = &ty.kind else { return None };
-    let name = qualified_name(base);
+    let name = qualified_name(base).unwrap_or_default();
     let simple = name.rsplit('.').next()?;
     let known = collections.contains(&simple) && (name == simple || name == format!("java.util.{simple}"));
     match args.as_slice() {

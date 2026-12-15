@@ -27,6 +27,7 @@ mod illegal_identifier;
 
 mod method_named_like_class;
 
+use super::names::qualified_name;
 use super::options::AccessModifier;
 use super::tree::{Context, TreeCheck};
 use super::{Diagnostic, Rule};
@@ -291,22 +292,8 @@ pub fn type_parameter_name(tree: &Tree, context: &Context, diagnostics: &mut Vec
 /// The package name without the whitespace and comments it may be written with.
 pub fn package_name(tree: &Tree, _: &Context, diagnostics: &mut Vec<Diagnostic>) {
     let K::CompilationUnit { package: Some((_, name)), .. } = &tree.kind else { return };
-    let mut package = String::new();
-    append_qualified_name(name, &mut package);
+    let package = qualified_name(name).unwrap_or_default();
     report(Rule::PackageName, &package, name.start, Format::Package, diagnostics);
-}
-
-/// Appends the identifiers of a qualified name (`MemberSelect`s of an `Ident`), separated by `.`.
-fn append_qualified_name(name: &Tree, out: &mut String) {
-    match &name.kind {
-        K::Ident(identifier) => out.push_str(identifier),
-        K::MemberSelect { expr, name } => {
-            append_qualified_name(expr, out);
-            out.push('.');
-            out.push_str(name);
-        }
-        _ => {}
-    }
 }
 
 /// The checks on the AST, with the kinds of trees each checks.

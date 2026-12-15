@@ -7,7 +7,7 @@
 //! `protected-allowed` allow package-private and protected fields. Interface and annotation constants are not fields
 //! in this sense.
 
-use super::has_annotation;
+use crate::lint::names::has_annotation;
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{ClassKind, K, Modifier, Tree};

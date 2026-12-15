@@ -21,7 +21,8 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     let K::MemberSelect { expr: qualifier, name } = &select.kind else { return };
     let Some(unit) = context.ancestors.first() else { return };
     let simple = matches!(&qualifier.kind, K::Ident(name) if name == "Paths") && imports_type(unit, "Paths", PATHS);
-    let qualified = matches!(qualifier.kind, K::MemberSelect { .. }) && qualified_name(qualifier) == PATHS;
+    let qualified =
+        matches!(qualifier.kind, K::MemberSelect { .. }) && qualified_name(qualifier).as_deref() == Some(PATHS);
     if name != "get" || !type_args.is_empty() || !(simple || qualified) {
         return;
     }

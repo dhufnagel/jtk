@@ -164,7 +164,7 @@ fn import_removal(annotation: &Tree, context: &Context) -> Option<Edit> {
     let imports = imports(unit);
     let import = imports.iter().find(|import| match &import.kind {
         K::Import { is_static: false, name } => {
-            let name = qualified_name(name);
+            let name = qualified_name(name).unwrap_or_default();
             name.rsplit('.').next() == Some(simple) && is_annotation(annotation, &[name.as_str()], unit)
         }
         _ => false,

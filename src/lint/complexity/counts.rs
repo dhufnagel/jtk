@@ -14,7 +14,7 @@
 //!   with `@Override`.
 
 use super::{file_position, token_before};
-use crate::lint::design::has_annotation;
+use crate::lint::names::has_annotation;
 use crate::lint::naming::access_modifier;
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};

@@ -1,16 +1,32 @@
-//! Type names as the file writes them, resolved without a classpath: the qualified names of name trees, the file's
-//! imports, the types it declares, and whether a written type or annotation names a given class.
+//! Type names as the file writes them, resolved without a classpath: qualified and simple names, the file's package
+//! and imports, the types it declares, and whether a written type or annotation names a given class, either strictly
+//! through the imports ([`names_type`]) or Checkstyle-style for the classes that rule options list
+//! ([`has_annotation`]).
 
 use crate::lint::tree::for_each_descendant;
-use jtk_parser::ast::{K, Mods, Tree};
+use jtk_parser::ast::{K, Mods, Tree, VarDecl};
 
-/// The qualified name of a type or package (or annotation) without type arguments and annotations: `a.b.C<D>` is
-/// `a.b.C`.
-pub(in crate::lint) fn qualified_name(tree: &Tree) -> String {
+/// The qualified name of a type, package, annotation or name expression without type arguments and annotations
+/// (`a.b.C<D>` is `a.b.C`, an import's `a.b.*` is `a.b.*`, `A.this` is `A.this`), or the name of a primitive type;
+/// `None` for other trees, such as array types and qualifiers that are not names (`f().g`).
+pub(in crate::lint) fn qualified_name(tree: &Tree) -> Option<String> {
     match &tree.kind {
-        K::Ident(name) | K::Primitive(name) => name.clone(),
-        K::MemberSelect { expr, name } => format!("{}.{name}", qualified_name(expr)),
+        K::Ident(name) | K::Primitive(name) => Some(name.clone()),
+        K::MemberSelect { expr, name } => Some(format!("{}.{name}", qualified_name(expr)?)),
         K::Parameterized { base, .. } | K::Annotated { base, .. } => qualified_name(base),
+        _ => None,
+    }
+}
+
+/// The last segment of a qualified name.
+pub(in crate::lint) fn simple_name(name: &str) -> &str {
+    name.rsplit('.').next().unwrap_or(name)
+}
+
+/// The package a compilation unit declares, or `""`.
+pub(in crate::lint) fn package_name(unit: &Tree) -> String {
+    match &unit.kind {
+        K::CompilationUnit { package: Some((_, name)), .. } => qualified_name(name).unwrap_or_default(),
         _ => String::new(),
     }
 }
@@ -27,8 +43,8 @@ pub(in crate::lint) fn imports(unit: &Tree) -> &[Tree] {
 pub(in crate::lint) fn type_import(import: &Tree) -> Option<(String, bool)> {
     let K::Import { is_static: false, name } = &import.kind else { return None };
     match &name.kind {
-        K::MemberSelect { expr, name } if name == "*" => Some((qualified_name(expr), true)),
-        _ => Some((qualified_name(name), false)),
+        K::MemberSelect { expr, name } if name == "*" => Some((qualified_name(expr)?, true)),
+        _ => Some((qualified_name(name)?, false)),
     }
 }
 
@@ -59,7 +75,7 @@ pub(in crate::lint) fn imports_type(unit: &Tree, simple: &str, qualified: &str) 
     for (name, is_on_demand) in imports(unit).iter().filter_map(type_import) {
         if is_on_demand {
             on_demand |= name == package;
-        } else if name.rsplit('.').next() == Some(simple) {
+        } else if simple_name(&name) == simple {
             single = Some(name);
         }
     }
@@ -70,11 +86,11 @@ pub(in crate::lint) fn imports_type(unit: &Tree, simple: &str, qualified: &str) 
 }
 
 /// Whether the type or qualifier `tree` names the type `qualified`, by its qualified name or by an imported simple
-/// name.
+/// name. A type of `java.lang` or of the file's package counts by its simple name only when imported.
 pub(in crate::lint) fn names_type(tree: &Tree, qualified: &str, unit: &Tree) -> bool {
     match &tree.kind {
         K::Ident(simple) => imports_type(unit, simple, qualified),
-        K::MemberSelect { .. } => qualified_name(tree) == qualified,
+        K::MemberSelect { .. } => qualified_name(tree).is_some_and(|name| name == qualified),
         K::Parameterized { base, .. } | K::Annotated { base, .. } => names_type(base, qualified, unit),
         _ => false,
     }
@@ -83,14 +99,7 @@ pub(in crate::lint) fn names_type(tree: &Tree, qualified: &str, unit: &Tree) -> 
 /// Whether the qualifier is `String` or `java.lang.String`, and `String` is not declared or imported in the file.
 pub(in crate::lint) fn is_java_lang_string(tree: &Tree, unit: &Tree) -> bool {
     match &tree.kind {
-        K::Ident(name) => {
-            name == "String"
-                && !declares_type(unit, name)
-                && !imports(unit)
-                    .iter()
-                    .filter_map(type_import)
-                    .any(|(import, on_demand)| !on_demand && import.rsplit('.').next() == Some(name))
-        }
+        K::Ident(name) => name == "String" && !declares_type(unit, name) && !imports_simple_name(unit, name),
         K::MemberSelect { .. } => names_type(tree, "java.lang.String", unit),
         _ => false,
     }
@@ -104,8 +113,66 @@ pub(in crate::lint) fn has_annotation_of_type(mods: &Mods, qualified: &str, unit
 
 /// Whether a single-type import imports a type named `simple`.
 pub(in crate::lint) fn imports_simple_name(unit: &Tree, simple: &str) -> bool {
-    imports(unit)
-        .iter()
-        .filter_map(type_import)
-        .any(|(name, on_demand)| !on_demand && name.rsplit('.').next() == Some(simple))
+    imports(unit).iter().filter_map(type_import).any(|(name, on_demand)| !on_demand && simple_name(&name) == simple)
+}
+
+/// The qualified names of the single-type imports (not `a.*`), static ones included.
+pub(in crate::lint) fn single_type_imports(unit: &Tree) -> impl Iterator<Item = String> + '_ {
+    imports(unit).iter().filter_map(|import| match &import.kind {
+        K::Import { name, .. } if !matches!(&name.kind, K::MemberSelect { name, .. } if name == "*") => {
+            qualified_name(name)
+        }
+        _ => None,
+    })
+}
+
+/// Whether one of the annotations is one of the names, qualified (`jakarta.persistence.Entity`). As in Checkstyle, an
+/// annotation matches by its qualified name, or by its simple name unless a single-type import of the compilation
+/// unit names another type so.
+///
+/// This is looser than the PMD-style matching of A010's test annotations, which needs the qualified name or a
+/// single-type import, and stricter than the rules that match well-known annotations by simple name alone (such as
+/// `@Override`): it serves the options that list annotations by qualified name, whose simple names may clash.
+pub(in crate::lint) fn has_annotation<S: AsRef<str>>(annotations: &[Tree], names: &[S], unit: &Tree) -> bool {
+    annotations.iter().any(|annotation| match &annotation.kind {
+        K::Annotation { ty, .. } => refers_to_one_of(ty, names, unit),
+        _ => false,
+    })
+}
+
+/// Whether the type, as written, refers to one of the names (qualified): by its qualified name, or by its simple name
+/// unless a single-type import of the compilation unit names another type so.
+fn refers_to_one_of<S: AsRef<str>>(ty: &Tree, names: &[S], unit: &Tree) -> bool {
+    let name = qualified_name(ty).unwrap_or_default();
+    is_one_of(&name, names)
+        || (names.iter().any(|n| simple_name(n.as_ref()) == name) && !imports_other_type(&name, names, unit))
+}
+
+/// Whether the compilation unit imports a type with the simple name other than the names.
+fn imports_other_type<S: AsRef<str>>(simple: &str, names: &[S], unit: &Tree) -> bool {
+    single_type_imports(unit).any(|name| simple_name(&name) == simple && !is_one_of(&name, names))
+}
+
+fn is_one_of<S: AsRef<str>>(name: &str, names: &[S]) -> bool {
+    names.iter().any(|n| n.as_ref() == name)
+}
+
+/// Whether one of the parameters has one of the types, qualified (`jakarta.interceptor.InvocationContext`), matched
+/// as `has_annotation` matches annotations. Type arguments do not matter; arrays and varargs do not match.
+pub(in crate::lint) fn has_parameter_type(params: &[VarDecl], names: &[String], unit: &Tree) -> bool {
+    params.iter().filter_map(|param| param.ty.as_deref()).any(|ty| match &ty.kind {
+        K::ArrayType { .. } => false,
+        _ => refers_to_one_of(ty, names, unit),
+    })
+}
+
+/// Whether the modifiers have `@Override`, matched by simple name.
+pub(in crate::lint) fn has_override(mods: &Mods) -> bool {
+    mods.annotations.iter().any(|a| match &a.kind {
+        K::Annotation { ty, .. } => match &ty.kind {
+            K::Ident(name) | K::MemberSelect { name, .. } => name == "Override",
+            _ => false,
+        },
+        _ => false,
+    })
 }

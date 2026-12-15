@@ -4,7 +4,7 @@
 //! Annotations match as in [`has_annotation`]: by their qualified name, or by their simple name unless a single-type
 //! import names another type so.
 
-use crate::lint::design::has_annotation;
+use crate::lint::names::has_annotation;
 use crate::lint::options::NamePattern;
 use crate::lint::tree::{Context, constant_string, strip_parens};
 use jtk_parser::ast::{K, LitKind, Tree, VarDecl};

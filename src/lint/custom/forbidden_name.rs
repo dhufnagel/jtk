@@ -23,7 +23,7 @@
 //! Methods that implement or override one without `@Override` are reported, as are elements of annotation types and
 //! explicit record accessors. Without `forbidden` entries, the rule reports nothing; it is not in the default set.
 
-use crate::lint::design::{has_annotation, has_override};
+use crate::lint::names::{has_annotation, has_override};
 use crate::lint::naming::{access_modifier, is_field};
 use crate::lint::options::{DeclarationKind, ForbiddenPattern};
 use crate::lint::tree::Context;

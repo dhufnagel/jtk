@@ -42,7 +42,9 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     let Some((_, empty)) = COLLECTIONS.iter().find(|(name, _)| *name == simple) else { return };
     let resolves =
         |simple: &str| imports_type(unit, simple, &format!("java.util.{simple}")) && !declares_type(unit, simple);
-    if qualified && qualified_name(base) != format!("java.util.{simple}") || !qualified && !resolves(simple) {
+    if qualified && qualified_name(base).is_none_or(|name| name != format!("java.util.{simple}"))
+        || !qualified && !resolves(simple)
+    {
         return;
     }
     let mut diagnostic =
@@ -78,7 +80,7 @@ fn is_nullable(method: &MethodDecl) -> bool {
     }
     annotations.iter().any(|annotation| {
         let K::Annotation { ty, .. } = &annotation.kind else { return false };
-        let name = qualified_name(ty);
+        let name = qualified_name(ty).unwrap_or_default();
         let simple = name.rsplit('.').next().unwrap_or_default();
         simple == "Nullable" || simple == "CheckForNull"
     })

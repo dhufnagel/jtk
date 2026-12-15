@@ -22,7 +22,7 @@
 //! names another type so (also with `import jakarta.interceptor.*;`). Array and varargs parameters do not match.
 //! Constructors are always checked.
 
-use super::{has_annotation, has_parameter_type, qualified_name, simple_name, single_type_imports};
+use crate::lint::names::{has_annotation, has_parameter_type, qualified_name, simple_name, single_type_imports};
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{ClassDecl, ClassKind, K, MethodDecl, Modifier, Tree};
@@ -88,7 +88,7 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     let K::Method(method) = &tree.kind else { return };
     let Some(first) = method.throws.first() else { return };
     let throws_exception =
-        method.throws.iter().any(|t| matches!(qualified_name(t).as_str(), "Exception" | "java.lang.Exception"));
+        method.throws.iter().any(|t| matches!(qualified_name(t).as_deref(), Some("Exception" | "java.lang.Exception")));
     if !throws_exception || method.ret.is_some() && is_ignored(method, context) {
         return;
     }
@@ -104,7 +104,7 @@ fn is_ignored(method: &MethodDecl, context: &Context) -> bool {
         .annotations
         .iter()
         .filter_map(|a| match &a.kind {
-            K::Annotation { ty, .. } => Some(qualified_name(ty)),
+            K::Annotation { ty, .. } => qualified_name(ty),
             _ => None,
         })
         .collect();
@@ -153,7 +153,10 @@ fn is_junit3_class(owner: &Tree, context: &Context) -> bool {
     class.kind == ClassKind::Class
         && context.grandparent().is_some_and(|g| std::ptr::eq(g, unit))
         && !class.mods.has(Modifier::Abstract)
-        && class.extends.as_deref().is_some_and(|s| resolve(&qualified_name(s), unit) == "junit.framework.TestCase")
+        && class
+            .extends
+            .as_deref()
+            .is_some_and(|s| resolve(&qualified_name(s).unwrap_or_default(), unit) == "junit.framework.TestCase")
 }
 
 /// Whether the method overrides one of the JDK's methods that PMD finds by type: a method of `Object`, or of an
@@ -170,7 +173,9 @@ fn overrides_jdk_method(method: &MethodDecl, owner: Option<&Tree>) -> bool {
         _ => &[],
     };
     arity == 0
-        && supertypes.iter().any(|t| THROWING_INTERFACE_METHODS.contains(&(simple_name(&qualified_name(t)), name)))
+        && supertypes
+            .iter()
+            .any(|t| THROWING_INTERFACE_METHODS.contains(&(simple_name(&qualified_name(t).unwrap_or_default()), name)))
 }
 
 /// Whether the type's `implements` clause lists interfaces it implements (an interface's lists those it extends).

@@ -36,7 +36,7 @@
 use std::ops::Range;
 
 use super::shared::Names;
-use crate::lint::design::has_override;
+use crate::lint::names::has_override;
 use crate::lint::tree::{Context, JAVA_KEYWORDS, occurs_as_word};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{ClassDecl, K, LitKind, MethodDecl, Tree};

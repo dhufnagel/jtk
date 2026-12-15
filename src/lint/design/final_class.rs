@@ -9,7 +9,7 @@
 //! Classes with one of the annotations of the option `ignore-annotated` (by default none) are skipped, such as JPA
 //! entities that Hibernate subclasses for lazy loading. An annotation matches as in A003's `ignore-annotated`.
 
-use super::{has_annotation, package_name, qualified_name};
+use crate::lint::names::{has_annotation, package_name, qualified_name};
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{ClassKind, K, Modifier, Tree};
@@ -73,7 +73,7 @@ fn collect<'t>(tree: &'t Tree, hierarchy: &mut Hierarchy<'t>) {
             if let Some(superclass) = &class.extends
                 && class.kind == ClassKind::Class
             {
-                let name = segments(&qualified_name(superclass));
+                let name = segments(&qualified_name(superclass).unwrap_or_default());
                 hierarchy.extensions.push(Extension { name, scope: hierarchy.scope.clone() });
             }
             hierarchy.scope.push(class.name.clone());
@@ -110,7 +110,7 @@ fn created_type(creation: &Tree) -> Vec<String> {
         Some(outer @ Tree { kind: K::NewClass { .. }, .. }) => created_type(outer),
         _ => Vec::new(),
     };
-    name.extend(segments(&qualified_name(ident)));
+    name.extend(segments(&qualified_name(ident).unwrap_or_default()));
     name
 }
 

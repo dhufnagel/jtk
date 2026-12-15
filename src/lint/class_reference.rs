@@ -2,7 +2,7 @@
 //! name when the simple name may refer to another type.
 
 use crate::lint::Edit;
-use crate::lint::design::package_name;
+use crate::lint::names::package_name;
 use crate::lint::names::{declares_type, imports, type_import};
 use crate::lint::tree::{Context, for_each_descendant};
 use jtk_parser::ast::{K, Tree};

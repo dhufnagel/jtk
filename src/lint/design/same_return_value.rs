@@ -38,9 +38,10 @@
 //! leaves out anyway, so the list starts empty. Option `visibilities` (`["package-private", "private"]` by default):
 //! the access modifiers of the methods checked, of `public`, `protected`, `package-private` and `private`.
 
-use crate::lint::design::{has_annotation, has_override};
+use crate::lint::names::qualified_name;
+use crate::lint::names::{has_annotation, has_override};
 use crate::lint::naming::access_modifier;
-use crate::lint::tree::{Context, for_each_descendant, qualified_name};
+use crate::lint::tree::{Context, for_each_descendant};
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{ClassDecl, ClassKind, K, LitKind, MethodDecl, Modifier, Mods, Tree, VarDecl};
 

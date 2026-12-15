@@ -17,7 +17,7 @@
 //! B021 follows Checkstyle's defaults.
 
 use super::illegal_catch::illegal_name;
-use crate::lint::design::has_parameter_type;
+use crate::lint::names::has_parameter_type;
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{K, Tree};

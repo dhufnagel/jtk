@@ -7,7 +7,7 @@
 
 use std::path::{MAIN_SEPARATOR, MAIN_SEPARATOR_STR};
 
-use super::qualified_name;
+use crate::lint::names::qualified_name;
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{K, Tree};
@@ -26,7 +26,7 @@ pub fn check(unit: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
         }
         return;
     };
-    let package = qualified_name(name).replace('.', MAIN_SEPARATOR_STR);
+    let package = qualified_name(name).unwrap_or_default().replace('.', MAIN_SEPARATOR_STR);
     let path = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
     let path = path.to_string_lossy();
     let directory = path.rfind(MAIN_SEPARATOR).map_or("", |i| &path[..i]);

@@ -10,7 +10,7 @@
 //! Interfaces cannot declare `protected` methods, so implemented interfaces do not matter. Only classes with the
 //! `final` keyword count (not records or enums), as in Error Prone.
 
-use crate::lint::design::has_override;
+use crate::lint::names::has_override;
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{ClassKind, K, Modifier, Tree};

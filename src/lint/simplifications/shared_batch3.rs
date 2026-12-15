@@ -196,7 +196,7 @@ pub(super) fn refers_to(written: &str, qualified: &str, ancestors: &[&Tree], con
         return true;
     }
     let Some((package, simple)) = qualified.rsplit_once('.') else { return false };
-    if written != simple || declares_type(ancestors, simple) {
+    if written != simple || declares_type_visible_at(ancestors, simple) {
         return false;
     }
     let Some(K::CompilationUnit { imports, .. }) = ancestors.first().map(|u| &u.kind) else { return false };
@@ -214,8 +214,9 @@ pub(super) fn refers_to(written: &str, qualified: &str, ancestors: &[&Tree], con
 }
 
 /// Whether a type named `name` is declared in the file (a top-level or member class) or in the code enclosing the
-/// end of `ancestors` (a local class or a type parameter).
-pub(super) fn declares_type(ancestors: &[&Tree], name: &str) -> bool {
+/// end of `ancestors` (a local class or a type parameter). Unlike [`crate::lint::names::declares_type`], the local
+/// classes and type parameters of other code do not count.
+fn declares_type_visible_at(ancestors: &[&Tree], name: &str) -> bool {
     let unit = ancestors.first().copied();
     let member = unit.is_some_and(|u| !member_classes(u, name).is_empty());
     member || declares_locally(ancestors, name)
@@ -224,17 +225,6 @@ pub(super) fn declares_type(ancestors: &[&Tree], name: &str) -> bool {
 /// Whether the code enclosing the end of `ancestors` declares a local class or type parameter named `name`.
 pub(super) fn declares_locally(ancestors: &[&Tree], name: &str) -> bool {
     ancestors.iter().any(|a| declares_in(a, name))
-}
-
-/// Whether the file has a single-type import of a type named `name`.
-pub(super) fn imports(ancestors: &[&Tree], name: &str) -> bool {
-    let Some(K::CompilationUnit { imports, .. }) = ancestors.first().map(|u| &u.kind) else { return false };
-    imports.iter().any(|import| match &import.kind {
-        K::Import { is_static: false, name: imported } => {
-            matches!(&imported.kind, K::MemberSelect { name: n, .. } if n == name)
-        }
-        _ => false,
-    })
 }
 
 /// The top-level and member classes named `name` in the compilation unit, not those of method bodies.

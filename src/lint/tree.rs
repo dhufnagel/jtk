@@ -208,17 +208,6 @@ pub(super) fn strip_parens(mut tree: &Tree) -> &Tree {
     tree
 }
 
-/// The qualified name of a class type without type arguments and annotations (`a.b.C<D>` is `a.b.C`, an import's
-/// `a.b.*` is `a.b.*`), or of a name expression (`a.b.C`, `A.this`); `None` for other trees.
-pub(super) fn qualified_name(tree: &Tree) -> Option<String> {
-    match &tree.kind {
-        K::Ident(name) => Some(name.clone()),
-        K::MemberSelect { expr, name } => Some(format!("{}.{name}", qualified_name(expr)?)),
-        K::Parameterized { base, .. } | K::Annotated { base, .. } => qualified_name(base),
-        _ => None,
-    }
-}
-
 /// Whether the name occurs in the text as a whole word: then it may be in scope.
 pub(super) fn occurs_as_word(name: &str, text: &str) -> bool {
     let is_word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';

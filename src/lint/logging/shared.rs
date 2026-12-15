@@ -148,7 +148,7 @@ fn type_kind(ty: &Tree, unit: &Tree) -> Kind {
         K::Ident(name) | K::MemberSelect { name, .. } => {
             let java_lang = |simple: &str| match &ty.kind {
                 K::Ident(_) => !declares_type(unit, simple) && !imports_simple_name(unit, simple),
-                _ => qualified_name(ty) == format!("java.lang.{simple}"),
+                _ => qualified_name(ty).is_some_and(|name| name == format!("java.lang.{simple}")),
             };
             if (name == "Throwable" || name.ends_with("Exception")) && !declares_type(unit, name) {
                 Kind::Throwable
