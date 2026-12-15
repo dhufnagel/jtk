@@ -1002,7 +1002,7 @@ class A {
 }
 
 #[test]
-fn test_method_prefix_prefixes() {
+fn unnecessary_test_prefix_prefixes() {
     let source = r#"import org.junit.jupiter.api.Test;
 
 class CartTest {
@@ -1021,14 +1021,29 @@ class CartTest {
     std::fs::write(d.path("jtk.toml"), config).unwrap();
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(line_numbers(&out), ["4", "5", "6"], "{out}");
-    assert!(out.contains("T007 Test method name starts with the unnecessary prefix `should`"), "{out}");
+    let messages: Vec<&str> = out.lines().map(|line| line.split_once(" T007 ").unwrap().1).collect();
+    assert_eq!(
+        messages,
+        [
+            "Test method name starts with the unnecessary prefix `test`",
+            "Test method name starts with the unnecessary prefix `should`",
+            "Test method name starts with the unnecessary prefix `should`",
+        ]
+    );
 
     jtk(&d, &["lint", "--fix", "--unsafe-fixes", &d.path("A.java")]);
     let fixed = std::fs::read_to_string(d.path("A.java")).unwrap();
-    assert!(
-        fixed.contains("@Test void sum() {}\n    @Test void sumItems() {}\n    @Test void skip_empty() {}"),
-        "{fixed}"
-    );
+    let expected = r#"import org.junit.jupiter.api.Test;
+
+class CartTest {
+    @Test void sum() {}
+    @Test void sumItems() {}
+    @Test void skip_empty() {}
+    @Test void shoulder() {}
+    @Test void whenEmpty() {}
+}
+"#;
+    assert_eq!(fixed, expected);
 
     std::fs::write(d.path("jtk.toml"), "[lint.options.T007]\nprefix = [\"should\"]\n").unwrap();
     let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);

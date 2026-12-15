@@ -17,6 +17,12 @@ pub fn violations(code: &str, source: &str) -> Vec<String> {
     lint(source, &selection(code)).unwrap().iter().map(|d| located(source, d)).collect()
 }
 
+/// The violations of the rules whose code starts with `code` in code of the Java version, as `line:column CODE`.
+pub fn violations_in_java(code: &str, java_version: u32, source: &str) -> Vec<String> {
+    let selection = selection(code).with_java_version(java_version);
+    lint(source, &selection).unwrap().iter().map(|d| located(source, d)).collect()
+}
+
 /// A diagnostic as `line:column CODE`.
 fn located(source: &str, diagnostic: &Diagnostic) -> String {
     let (line, column) = line_column(source, diagnostic.offset);

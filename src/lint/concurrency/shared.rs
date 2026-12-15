@@ -1,7 +1,7 @@
 //! Helpers shared by the rules of the group: the variables declared in the file, the types known locally and the
 //! resolution of type names through the file's imports.
 
-use crate::lint::tree::{Context, for_each_descendant, path_to, strip_parens};
+use crate::lint::tree::{Context, for_each_descendant, path_to, qualified_name, strip_parens};
 use jtk_parser::ast::{ClassDecl, ClassKind, K, Modifier, Tree, VarDecl};
 
 /// A variable declared in the file: a local variable, parameter, field or record component.
@@ -244,17 +244,6 @@ fn declares_type(unit: &Tree, simple: &str) -> bool {
         !found
     });
     found
-}
-
-/// The qualified name of a class type without type arguments and annotations (`a.b.C<D>` is `a.b.C`, an import's
-/// `a.b.*` is `a.b.*`); `None` for other types.
-fn qualified_name(tree: &Tree) -> Option<String> {
-    match &tree.kind {
-        K::Ident(name) => Some(name.clone()),
-        K::MemberSelect { expr, name } => Some(format!("{}.{name}", qualified_name(expr)?)),
-        K::Parameterized { base, .. } | K::Annotated { base, .. } => qualified_name(base),
-        _ => None,
-    }
 }
 
 /// The receiver and the name of a method invocation (`None` as receiver for an unqualified call).

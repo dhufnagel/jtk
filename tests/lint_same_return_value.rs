@@ -36,18 +36,26 @@ class A {
 }
 "#;
     assert_eq!(lines_of("A065", source), [7, 8, 9, 10, 11, 12, 14, 15, 16]);
-    let messages = messages("A065", source);
-    assert_eq!(messages[1], "method always returns -1L");
-    assert_eq!(messages[3], "method always returns Color.RED");
-    assert_eq!(messages[5], "method always returns 3");
-    assert_eq!(messages[6], "method always returns -1.5");
+    assert_eq!(
+        messages("A065", source),
+        [
+            "method always returns 1",
+            "method always returns -1L",
+            "method always returns DEFAULT",
+            "method always returns Color.RED",
+            "method always returns true",
+            "method always returns 3",
+            "method always returns -1.5",
+            "method always returns Integer.MAX_VALUE",
+            "method always returns 'x'",
+        ]
+    );
 }
 
 #[test]
 fn skips_different_or_variable_values() {
     let source = r#"
 class A {
-    static int COUNTER;
     final int LIMIT = 3;
     static final int ONE = 1;
     private int literals() { if (a) return 1; return 2; }
@@ -55,7 +63,6 @@ class A {
     private int spelling() { if (a) return ONE; return A.ONE; }
     private int mixed() { if (a) return 1; return count(); }
     private Object nothing() { return null; }
-    private int counter() { return COUNTER; }
     private int limit() { return LIMIT; }
     private int local() { int x = 1; return x; }
     private int field() { return this.ONE; }
@@ -160,4 +167,56 @@ class G {
 }
 "#;
     assert_eq!(lines_of("A065", source), [6, 7, 15, 20, 23, 27, 32, 33, 39, 44]);
+}
+
+#[test]
+fn reports_named_constants_of_primitive_or_string_type_in_package_private_methods() {
+    let source = r#"
+class A {
+    static final int DEFAULT_TIMEOUT = 30;
+    static final String NAME = "a";
+    static final A INSTANCE = new A();
+    static final Integer BOXED = 1;
+    static int timeout() { return DEFAULT_TIMEOUT; }
+    static String name() { return NAME; }
+    static A getInstance() { return INSTANCE; }
+    static Integer boxed() { return BOXED; }
+    static int max() { return Integer.MAX_VALUE; }
+    interface I { int SIZE = 4; }
+    static class B implements I {
+        static int size() { return SIZE; }
+    }
+}
+"#;
+    assert_eq!(lines_of("A065", source), [7, 8]);
+    assert_eq!(messages("A065", source), ["method always returns DEFAULT_TIMEOUT", "method always returns NAME"]);
+}
+
+#[test]
+fn checks_the_configured_visibilities() {
+    let source = r#"
+class A {
+    public static int api() { return 1; }
+    protected final int api2() { return 2; }
+    public int open() { return 3; }
+    static int closed() { return 4; }
+    private int hidden() { return 5; }
+    public static final int MAX = 9;
+    public static int max() { return MAX; }
+}
+interface I {
+    static int api() { return 6; }
+    default int open() { return 7; }
+}
+"#;
+    let options = r#"A065 = { visibilities = ["public", "protected"] }"#;
+    assert_eq!(
+        violations_with_options("A065", options, source),
+        [
+            "3:23 A065 method always returns 1",
+            "4:25 A065 method always returns 2",
+            "9:23 A065 method always returns MAX",
+            "12:16 A065 method always returns 6",
+        ]
+    );
 }

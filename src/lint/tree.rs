@@ -208,6 +208,89 @@ pub(super) fn strip_parens(mut tree: &Tree) -> &Tree {
     tree
 }
 
+/// The qualified name of a class type without type arguments and annotations (`a.b.C<D>` is `a.b.C`, an import's
+/// `a.b.*` is `a.b.*`), or of a name expression (`a.b.C`, `A.this`); `None` for other trees.
+pub(super) fn qualified_name(tree: &Tree) -> Option<String> {
+    match &tree.kind {
+        K::Ident(name) => Some(name.clone()),
+        K::MemberSelect { expr, name } => Some(format!("{}.{name}", qualified_name(expr)?)),
+        K::Parameterized { base, .. } | K::Annotated { base, .. } => qualified_name(base),
+        _ => None,
+    }
+}
+
+/// Whether the name occurs in the text as a whole word: then it may be in scope.
+pub(super) fn occurs_as_word(name: &str, text: &str) -> bool {
+    let is_word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    text.match_indices(name).any(|(i, _)| {
+        !text[..i].chars().next_back().is_some_and(is_word)
+            && !text[i + name.len()..].chars().next().is_some_and(is_word)
+    })
+}
+
+/// The reserved words, the literals and the contextual keywords `var`, `yield`, `record`, `sealed` and `permits`: no
+/// names for new variables or methods.
+pub(super) const JAVA_KEYWORDS: &[&str] = &[
+    "abstract",
+    "assert",
+    "boolean",
+    "break",
+    "byte",
+    "case",
+    "catch",
+    "char",
+    "class",
+    "const",
+    "continue",
+    "default",
+    "do",
+    "double",
+    "else",
+    "enum",
+    "extends",
+    "final",
+    "finally",
+    "float",
+    "for",
+    "goto",
+    "if",
+    "implements",
+    "import",
+    "instanceof",
+    "int",
+    "interface",
+    "long",
+    "native",
+    "new",
+    "package",
+    "private",
+    "protected",
+    "public",
+    "return",
+    "short",
+    "static",
+    "strictfp",
+    "super",
+    "switch",
+    "synchronized",
+    "this",
+    "throw",
+    "throws",
+    "transient",
+    "try",
+    "void",
+    "volatile",
+    "while",
+    "true",
+    "false",
+    "null",
+    "var",
+    "yield",
+    "record",
+    "sealed",
+    "permits",
+];
+
 pub(super) fn is_boolean_literal(tree: &Tree) -> bool {
     matches!(tree.kind, K::Literal(LitKind::Boolean))
 }

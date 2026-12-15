@@ -6,7 +6,7 @@ use jtk::cli::run;
 use jtk::lint::{Selection, fix, lint};
 
 mod common;
-use common::{fixed, lines_of, violations};
+use common::{fixed, lines_of, violations, violations_in_java};
 
 #[test]
 fn equals_without_hash_code() {
@@ -737,8 +737,7 @@ fn instanceof_pattern() {
 }
 ";
     assert_eq!(fixed("M001", source), expected);
-    let java_11 = Selection::new(vec!["M001".to_string()], vec![]).unwrap().with_java_version(11);
-    assert!(lint(source, &java_11).unwrap().is_empty());
+    assert_eq!(violations_in_java("M001", 11, source), Vec::<String>::new());
 }
 
 #[test]

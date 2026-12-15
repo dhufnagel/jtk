@@ -1,8 +1,7 @@
 //! Rules of group M (modernization). The expected positions are those Checkstyle 14.4.0 reports.
 
 mod common;
-use common::{fixed, lines_of, messages, violations};
-use jtk::lint::{Selection, lint};
+use common::{fixed, lines_of, messages, violations, violations_in_java};
 
 #[test]
 fn enhanced_switch() {
@@ -390,13 +389,6 @@ fn final_parameters_fix_skips_reassigned_parameters() {
 }
 
 #[test]
-fn string_formatted() {
-    let source = "class A {\n    String a = String.format(\"x %s\", a);\n}\n";
-    assert_eq!(violations("M038", source), ["2:16 M038"]);
-    assert_eq!(fixed("M038", source), "class A {\n    String a = \"x %s\".formatted(a);\n}\n");
-}
-
-#[test]
 fn string_formatted_variants() {
     let source = r#"class A {
     void f(Object a, Object b) {
@@ -414,7 +406,10 @@ fn string_formatted_variants() {
     }
 }
 "#;
-    assert_eq!(lines_of("M038", source), [3, 4, 5, 8, 9, 9, 10]);
+    assert_eq!(
+        violations("M038", source),
+        ["3:11 M038", "4:11 M038", "5:11 M038", "8:11 M038", "9:11 M038", "9:31 M038", "10:11 M038"]
+    );
     let expected = r#"class A {
     void f(Object a, Object b) {
         g("%s and %s".formatted(a, b));
@@ -450,11 +445,11 @@ class A {
     }
 }
 "#;
-    assert!(violations("M038", source).is_empty());
+    assert_eq!(violations("M038", source), Vec::<String>::new());
     let source = "import com.example.String;\nclass A { Object a = String.format(\"%s\", 1); }\n";
-    assert!(violations("M038", source).is_empty());
+    assert_eq!(violations("M038", source), Vec::<String>::new());
     let source = "class A { class String {} Object a = String.format(\"%s\", 1); }\n";
-    assert!(violations("M038", source).is_empty());
+    assert_eq!(violations("M038", source), Vec::<String>::new());
 }
 
 #[test]
@@ -477,8 +472,6 @@ fn string_formatted_keeps_comments() {
 #[test]
 fn string_formatted_needs_java_15() {
     let source = "class A { Object a = String.format(\"%s\", 1); }\n";
-    let java_14 = Selection::new(vec!["M038".to_string()], vec![]).unwrap().with_java_version(14);
-    assert!(lint(source, &java_14).unwrap().is_empty());
-    let java_15 = Selection::new(vec!["M038".to_string()], vec![]).unwrap().with_java_version(15);
-    assert_eq!(lint(source, &java_15).unwrap().len(), 1);
+    assert_eq!(violations_in_java("M038", 14, source), Vec::<String>::new());
+    assert_eq!(violations_in_java("M038", 15, source), ["1:22 M038"]);
 }

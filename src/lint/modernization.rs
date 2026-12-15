@@ -1,7 +1,7 @@
 //! Rules of group M: code that newer Java versions can express better.
 
 mod diamond_operator;
-pub(super) mod enhanced_for;
+mod enhanced_for;
 mod enhanced_switch;
 mod final_field;
 mod final_local_variable;

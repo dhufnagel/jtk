@@ -1,7 +1,7 @@
 //! The rules of group T: test code (JUnit, TestNG, AssertJ, Mockito).
 
 mod common;
-use common::{fixed, lines_of, messages, unsafe_fixed};
+use common::{fixed, lines_of, messages, unsafe_fixed, violations};
 
 #[test]
 fn test_without_annotation() {
@@ -820,7 +820,7 @@ class FooTest {
 }
 
 #[test]
-fn test_method_prefix() {
+fn unnecessary_test_prefix() {
     let source = r#"import org.junit.jupiter.api.Test;
 
 class SumTest {
@@ -831,14 +831,24 @@ class SumTest {
     void sumOfNothing() {}
 }
 "#;
-    assert_eq!(lines_of("T007", source), [5]);
+    let expected = r#"import org.junit.jupiter.api.Test;
+
+class SumTest {
+    @Test
+    void sumItems() {}
+
+    @Test
+    void sumOfNothing() {}
+}
+"#;
+    assert_eq!(violations("T007", source), ["5:10 T007"]);
     assert_eq!(messages("T007", source), ["Test method name starts with the unnecessary prefix `test`"]);
-    assert!(unsafe_fixed("T007", source).contains("    void sumItems() {}\n"));
+    assert_eq!(unsafe_fixed("T007", source), expected);
     assert_eq!(fixed("T007", source), source);
 }
 
 #[test]
-fn test_method_prefix_only_before_a_word() {
+fn unnecessary_test_prefix_only_before_a_word() {
     let source = r#"import org.junit.jupiter.api.*;
 import org.junit.jupiter.params.ParameterizedTest;
 
@@ -857,17 +867,30 @@ class SumTest {
     void testHelper() {}
 }
 "#;
+    let expected = r#"import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+
+class SumTest {
+    @Test void testing() {}
+    @Test void tested() {}
+    @Test void test() {}
+    @Test void test_() {}
+    @Test void sum() {}
+    @Test void test2Items() {}
+    @ParameterizedTest void parameterized(int x) {}
+    @RepeatedTest(2) void repeated() {}
+    @TestFactory Object factory() { return null; }
+    @TestTemplate void template() {}
+    @Disabled void testDisabled() {}
+    void testHelper() {}
+}
+"#;
     assert_eq!(lines_of("T007", source), [9, 10, 11, 12, 13, 14]);
-    let result = unsafe_fixed("T007", source);
-    for fixed in ["void sum()", "void test2Items()", "void parameterized(int x)", "void repeated()", "Object factory()"]
-    {
-        assert!(result.contains(fixed), "{fixed}: {result}");
-    }
-    assert!(result.contains("void template()"), "{result}");
+    assert_eq!(unsafe_fixed("T007", source), expected);
 }
 
 #[test]
-fn test_method_prefix_new_names() {
+fn unnecessary_test_prefix_new_names() {
     let source = r#"import org.junit.jupiter.api.Test;
 
 class ParserTest {
@@ -880,19 +903,25 @@ class ParserTest {
     @Test void testYield() {}
 }
 "#;
+    let expected = r#"import org.junit.jupiter.api.Test;
+
+class ParserTest {
+    @Test void urlParsing() {}
+    @Test void url() {}
+    @Test void io2() {}
+    @Test void ärger() {}
+    @Test void testNew() {}
+    @Test void testClass() {}
+    @Test void testYield() {}
+}
+"#;
     assert_eq!(lines_of("T007", source), [4, 5, 6, 7, 8, 9, 10]);
-    let result = unsafe_fixed("T007", source);
-    for fixed in ["void urlParsing()", "void url()", "void io2()", "void ärger()", "void testNew()", "void testClass()"]
-    {
-        assert!(result.contains(fixed), "{fixed}: {result}");
-    }
-    assert!(result.contains("void testYield()"), "{result}");
+    assert_eq!(unsafe_fixed("T007", source), expected);
 }
 
 #[test]
-fn test_method_prefix_renames_references() {
-    let source = r#"import java.util.function.Supplier;
-import org.junit.jupiter.api.Test;
+fn unnecessary_test_prefix_renames_references() {
+    let source = r#"import org.junit.jupiter.api.Test;
 
 class SumTest {
     @Test
@@ -911,8 +940,7 @@ class SumTest {
     }
 }
 "#;
-    let expected = r#"import java.util.function.Supplier;
-import org.junit.jupiter.api.Test;
+    let expected = r#"import org.junit.jupiter.api.Test;
 
 class SumTest {
     @Test
@@ -940,45 +968,57 @@ class SumTest extends BaseTest {
     @Test void sumTwice() { testSum(); }
 }
 "#;
-    let result = unsafe_fixed("T007", subclass);
-    assert!(result.contains("@Test void sum() {}\n    @Test void sumTwice() { sum(); }"), "{result}");
+    let expected_subclass = r#"import org.junit.jupiter.api.Test;
+
+class SumTest extends BaseTest {
+    @Test void sum() {}
+    @Test void sumTwice() { sum(); }
+}
+"#;
+    assert_eq!(unsafe_fixed("T007", subclass), expected_subclass);
 }
 
 #[test]
-fn test_method_prefix_no_fix_when_unsafe_to_rename() {
+fn unnecessary_test_prefix_no_fix_when_unsafe_to_rename() {
     let cases = [
         // The new name is taken, also by an overload or in another class of the file.
-        "@Test void testSum() {}\n    void sum(int x) {}",
-        "@Test void testSum() {}\n    class Inner { void sum() {} }",
+        ("@Test void testSum() {}\n    void sum(int x) {}", [4].as_slice()),
+        ("@Test void testSum() {}\n    class Inner { void sum() {} }", [4].as_slice()),
         // The new name is a method of Object.
-        "@Test void testHashCode() {}",
-        "@Test void testGetClass() {}",
+        ("@Test void testHashCode() {}", [4].as_slice()),
+        ("@Test void testGetClass() {}", [4].as_slice()),
         // The new name is called unqualified: a statically imported or inherited method.
-        "@Test void testFail() {}\n    void other() { fail(); }",
+        ("@Test void testFail() {}\n    void other() { fail(); }", [4].as_slice()),
         // In a subclass, an unqualified call may then call an inherited method.
-        "@Test void testSize() {}\n    Object o = new java.util.ArrayList<String>() { void n() { testSize(); } };",
-        "@Test void testSize() {}\n    class Inner extends java.util.ArrayList<String> { void n() { testSize(); } }",
+        (
+            "@Test void testSize() {}\n    Object o = new java.util.ArrayList<String>() { void n() { testSize(); } };",
+            [4].as_slice(),
+        ),
+        (
+            "@Test void testSize() {}\n    class Inner extends java.util.ArrayList<String> { void n() { testSize(); } }",
+            [4].as_slice(),
+        ),
         // The old name is declared twice.
-        "@Test void testSum() {}\n    void testSum(int x) {}",
+        ("@Test void testSum() {}\n    void testSum(int x) {}", [4].as_slice()),
         // Another method would get the same name.
-        "@Test void testSum() {}\n    @Test void test_sum() {}",
+        ("@Test void testSum() {}\n    @Test void test_sum() {}", [4, 5].as_slice()),
         // A call on another object may be another method.
-        "@Test void testSum() {}\n    void other(SumTest t) { t.testSum(); }",
-        "@Test void testSum() {}\n    Runnable other(SumTest t) { return t::testSum; }",
-        "@Test void testSum() {}\n    void other() { super.testSum(); }",
+        ("@Test void testSum() {}\n    void other(SumTest t) { t.testSum(); }", [4].as_slice()),
+        ("@Test void testSum() {}\n    Runnable other(SumTest t) { return t::testSum; }", [4].as_slice()),
+        ("@Test void testSum() {}\n    void other() { super.testSum(); }", [4].as_slice()),
         // The name in a string: @MethodSource, reflection.
-        "@Test void testSum() {}\n    String name = \"testSum\";",
-        "@Test void testSum() {}\n    String name = \"SumTest#testSum\";",
+        ("@Test void testSum() {}\n    String name = \"testSum\";", [4].as_slice()),
+        ("@Test void testSum() {}\n    String name = \"SumTest#testSum\";", [4].as_slice()),
     ];
-    for members in cases {
+    for (members, lines) in cases {
         let source = format!("import org.junit.jupiter.api.Test;\n\nclass SumTest {{\n    {members}\n}}\n");
-        assert_eq!(lines_of("T007", &source)[0], 4, "{source}");
+        assert_eq!(lines_of("T007", &source), lines, "{source}");
         assert_eq!(unsafe_fixed("T007", &source), source);
     }
 }
 
 #[test]
-fn test_method_prefix_junit4_and_exceptions() {
+fn unnecessary_test_prefix_junit4_and_exceptions() {
     let source = r#"import org.junit.Test;
 
 public class SumTest {
@@ -1002,7 +1042,7 @@ public class SumTest extends TestCase {
     public void testSum() {}
 }
 "#;
-    assert!(lines_of("T007", junit3).is_empty());
+    assert_eq!(lines_of("T007", junit3), Vec::<usize>::new());
     let unknown = r#"import com.example.Test;
 
 class SumTest {
@@ -1010,5 +1050,5 @@ class SumTest {
     void testSum() {}
 }
 "#;
-    assert!(lines_of("T007", unknown).is_empty());
+    assert_eq!(lines_of("T007", unknown), Vec::<usize>::new());
 }
