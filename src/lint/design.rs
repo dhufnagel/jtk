@@ -1,6 +1,7 @@
 //! Rules of group A: design and structure of types and files.
 
 mod constant_interface;
+mod constructor_grouping;
 mod declaration_usage_distance;
 mod final_class;
 mod magic_number;
@@ -25,6 +26,7 @@ mod commented_out_code;
 mod public_constructor_in_abstract_class;
 
 use super::Rule;
+use super::tree::Context;
 
 /// The checks on the AST, with the kinds of trees each checks.
 pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
@@ -36,6 +38,7 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::OneTopLevelClass, &[Tag::CompilationUnit], one_top_level_class::check),
     (Rule::PackageDirectory, &[Tag::CompilationUnit], package_directory::check),
     (Rule::OverloadOrder, &[Tag::Class, Tag::NewClass], overload_order::check),
+    (Rule::ConstructorGrouping, &[Tag::Class], constructor_grouping::check),
     (Rule::ThrowsException, &[Tag::Method], throws_exception::check),
     (Rule::AbstractWithoutAbstract, &[Tag::Class], abstract_without_abstract::check),
     (Rule::DeclarationUsageDistance, &[Tag::Block, Tag::Switch, Tag::SwitchExpr], declaration_usage_distance::check),
@@ -47,6 +50,16 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::PublicConstructorInAbstractClass, &[Tag::Class], public_constructor_in_abstract_class::check),
     (Rule::CommentedOutCode, &[Tag::CompilationUnit], commented_out_code::check),
 ];
+
+/// Whether a stray semicolon, which counts as a member, is between two members.
+fn has_semicolon(between: std::ops::Range<usize>, context: &Context) -> bool {
+    context.tokens().in_range(between).any(|token| &context.text[token] == ";")
+}
+
+/// The line (from 1) of an offset.
+fn line(offset: usize, text: &str) -> usize {
+    text.as_bytes()[..offset].iter().filter(|&&b| b == b'\n').count() + 1
+}
 
 /// The qualified name of a type or package (or annotation) without type arguments and annotations: `a.b.C<D>` is
 /// `a.b.C`.

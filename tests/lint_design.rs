@@ -192,7 +192,7 @@ fn package_directory() {
 }
 
 #[test]
-fn overload_order() {
+fn overload_order_and_constructor_grouping() {
     let source = r#"class A {
     A() {}
     void f() {}
@@ -231,15 +231,41 @@ fn overload_order() {
     }
 }
 "#;
-    assert_eq!(lines_of("A008", source), [6, 7, 10, 11, 15, 20, 30, 35]);
+    assert_eq!(lines_of("A008", source), [6, 10, 15, 20]);
     assert_eq!(
         messages("A008", source)[0],
         "All overloaded methods should be placed next to each other. Previous overloaded method located at line 4"
     );
+    assert_eq!(lines_of("A109", source), [7, 11, 30, 35]);
     assert_eq!(
-        messages("A008", source)[1],
+        messages("A109", source)[0],
         "Constructors should be grouped together. The last grouped constructor is declared at line 2"
     );
+}
+
+#[test]
+fn overload_and_constructor_suppressions_are_separate() {
+    let source = r#"class A {
+    @SuppressWarnings("checkstyle:OverloadMethodsDeclarationOrder")
+    class B {
+        B() {}
+        void f() {}
+        void g() {}
+        void f(int x) {}
+        B(int x) {}
+    }
+    @SuppressWarnings("checkstyle:ConstructorsDeclarationGrouping")
+    class C {
+        C() {}
+        void f() {}
+        void g() {}
+        void f(int x) {}
+        C(int x) {}
+    }
+}
+"#;
+    assert_eq!(lines_of("A008", source), [15]);
+    assert_eq!(lines_of("A109", source), [8]);
 }
 
 #[test]

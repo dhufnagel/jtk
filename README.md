@@ -100,7 +100,7 @@ The other rules are the remaining Checkstyle checks, with Checkstyle's default p
 | `M003`–`M016` | `when` guards, unnamed variables (`_`), `final` parameters and locals, `@Deprecated`, `permits` |
 | `M012` | the remaining Eclipse save action: `final` fields |
 | `N013`, `N014` | abbreviations in names, illegal identifiers |
-| `A001`–`A017` | design: utility classes, final classes, visibility, overload order, magic numbers, file names, ... |
+| `A001`–`A017`, `A109` | design: utility classes, final classes, visibility, grouped overloads and constructors, magic numbers, file names, ... |
 | `C001`–`C022` | complexity and size: cyclomatic and cognitive complexity, lengths, counts, nesting depths |
 
 Each module in `src/lint/` documents its rule. `scripts/compare-with-checkstyle.sh` compares the rules with their
