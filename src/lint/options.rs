@@ -722,7 +722,7 @@ impl RestNamePattern {
     }
 
     /// The configured options, the missing ones taken from the defaults.
-    fn deserialize<'de, D: Deserializer<'de>>(deserializer: D, defaults: Self) -> Result<Self, D::Error> {
+    fn deserialize_over<'de, D: Deserializer<'de>>(deserializer: D, defaults: Self) -> Result<Self, D::Error> {
         #[derive(Deserialize)]
         #[serde(deny_unknown_fields, rename_all = "kebab-case")]
         struct Configured {
@@ -738,11 +738,11 @@ impl RestNamePattern {
 }
 
 fn query_param_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<RestNamePattern, D::Error> {
-    RestNamePattern::deserialize(deserializer, RestNamePattern::new(QUERY_PARAM_NAME))
+    RestNamePattern::deserialize_over(deserializer, RestNamePattern::new(QUERY_PARAM_NAME))
 }
 
 fn path_segment_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<RestNamePattern, D::Error> {
-    RestNamePattern::deserialize(deserializer, RestNamePattern::new(PATH_SEGMENT_NAME))
+    RestNamePattern::deserialize_over(deserializer, RestNamePattern::new(PATH_SEGMENT_NAME))
 }
 
 fn strings(values: &[&str]) -> Vec<String> {

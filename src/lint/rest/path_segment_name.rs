@@ -7,11 +7,11 @@
 //! ```
 //!
 //! Checked: the value of `@Path` (`jakarta.ws.rs` or `javax.ws.rs`) on types and methods, if it is a constant string
-//! (a literal, a text block or a concatenation of literals; other values, such as constants, are skipped). The value
-//! is split into segments at the slashes outside templates, as the regular expression of `{id: .*/.*}` may contain
-//! slashes. Empty segments (from leading, trailing or double slashes) and templates (`{itemId}`) are skipped, and so
-//! are segments that mix literal text and a template (`v{version}`, `items.{format}`): which parts of them are words
-//! of the name is unclear, so the rule leaves them alone rather than report `items.` for a format suffix. A `}`
+//! (a literal, a text block or a concatenation of plain literals; other values, such as constants, are skipped). The
+//! value is split into segments at the slashes outside templates, as the regular expression of `{id: .*/.*}` may
+//! contain slashes. Empty segments (from leading, trailing or double slashes) and templates (`{itemId}`) are skipped,
+//! and so are segments that mix literal text and a template (`v{version}`, `items.{format}`): which parts of them are
+//! words of the name is unclear, so the rule leaves them alone rather than report `items.` for a format suffix. A `}`
 //! without `{` is literal text, so `Bad}` is checked (and reported by the default pattern).
 //!
 //! Also skipped: values with escape sequences other than `\\` (such as `\t`, which no path needs), as their segments
@@ -28,6 +28,7 @@
 //! is named `ignore-annotated` like the options of A002, C011 and R002 that also skip types by their annotations.
 
 use super::shared::{annotation_value, in_annotated_type, mismatch, path_annotation, segments, string_value};
+use crate::lint::options::NamePattern;
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{K, LitKind, Tree};
@@ -46,7 +47,7 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     let Some(path) = string_value(value, context) else { return };
     let literal_start = is_verbatim(value, &path, context).then_some(value.start + 1);
     let segments = segments(&path);
-    let mismatches = segments.iter().filter(|(_, segment)| is_literal(segment) && !options.pattern.matches(segment));
+    let mismatches = segments.iter().filter(|(_, segment)| is_misnamed(segment, &options.pattern));
     for (start, segment) in mismatches {
         let offset = literal_start.map_or(value.start, |literal_start| literal_start + start);
         let message = mismatch("Path segment", segment, &options.pattern);
@@ -58,6 +59,11 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
 /// offsets in the literal: not a concatenation, a text block or a literal with `\\`.
 fn is_verbatim(value: &Tree, path: &str, context: &Context) -> bool {
     matches!(value.kind, K::Literal(LitKind::String)) && context.text.get(value.start + 1..value.end - 1) == Some(path)
+}
+
+/// Whether the segment is literal text that breaks the pattern.
+fn is_misnamed(segment: &str, pattern: &NamePattern) -> bool {
+    is_literal(segment) && !pattern.matches(segment)
 }
 
 /// Whether the segment is literal text: not empty, and without a template (`{itemId}`, `v{version}`).

@@ -10,8 +10,9 @@
 //! The templates in sight of a parameter are those of the `@Path` values of its method and of the type declaring the
 //! method. The paths of enclosing types do not count: a nested type with `@Path` is a root resource of its own, and
 //! one without is a sub-resource. A template out of sight may bind the parameter if the declaring type has no `@Path`
-//! (a sub-resource, whose locator's path is out of sight), or if a `@Path` value in sight is not a constant string (a
-//! literal, a text block or a concatenation of literals; such as a constant).
+//! (a sub-resource, whose locator's path is out of sight), if the method has no `@Path` but its type extends or
+//! implements another (the method may inherit `@Path` from the method it overrides), or if a `@Path` value in sight is
+//! not a constant string: neither a literal, a text block nor a concatenation of plain literals (a constant, say).
 //!
 //! `@NotNull` is reported unless no template can bind the parameter: all `@Path` values are in sight and constant, the
 //! parameter's name is known (the value of `@PathParam` or `@RestPath`, else the parameter's name for `@RestPath`),
@@ -40,7 +41,7 @@ use super::shared::{
 use crate::lint::logging::shared::{imports, qualified_name};
 use crate::lint::tree::{Context, span_removal_range};
 use crate::lint::{Diagnostic, Edit, Rule};
-use jtk_parser::ast::{K, MethodDecl, Tree, VarDecl};
+use jtk_parser::ast::{ClassDecl, K, MethodDecl, Tree, VarDecl};
 
 const NOT_NULL: &[&str] = &["jakarta.validation.constraints.NotNull", "javax.validation.constraints.NotNull"];
 
@@ -60,16 +61,15 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
 }
 
 /// What the `@Path` values in sight tell about the template that binds a path parameter.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy)]
 enum Binding {
     /// Declared in sight, only by templates without a regular expression: the segment is never empty.
     NonEmpty,
-    /// Declared in sight, by a template with a regular expression at least.
-    Declared,
-    /// Perhaps declared out of sight, or the parameter's name is not known.
-    Unknown,
+    /// Declared in sight by a template with a regular expression, perhaps declared out of sight, or bound by a name
+    /// that is not known: the segment may be empty.
+    MaybeEmpty,
     /// Declared by no template: the parameter is null.
-    None,
+    Never,
 }
 
 /// The redundant constraint annotations on the path parameters of the method, with their messages.
@@ -80,19 +80,31 @@ fn redundant_constraints<'t>(method: &'t MethodDecl, context: &Context) -> Vec<(
         method.params.iter().filter_map(|param| Some((param, path_param_annotation(&param.mods.annotations, unit)?)));
     path_params
         .flat_map(|(param, path_param)| {
-            let binding = binding(param, path_param, paths.as_deref(), context);
-            param.mods.annotations.iter().filter_map(move |a| Some((a, redundancy(a, binding, unit)?)))
+            redundant_annotations(param, binding(param, path_param, paths.as_deref(), context), unit)
         })
         .collect()
 }
 
+/// The constraint annotations of the parameter that the binding makes redundant, with their messages.
+fn redundant_annotations<'t>(
+    param: &'t VarDecl,
+    binding: Binding,
+    unit: &Tree,
+) -> impl Iterator<Item = (&'t Tree, &'static str)> {
+    param.mods.annotations.iter().filter_map(move |a| Some((a, redundancy(a, binding, unit)?)))
+}
+
 /// The `@Path` values in sight of the method's parameters: of the method and of the type declaring it. `None` if a
-/// template out of sight may bind a parameter: the declaring type has no `@Path`, or a value is not a constant string.
+/// template out of sight may bind a parameter: the declaring type has no `@Path`, the method may inherit one, or a
+/// value is not a constant string.
 fn paths_in_sight(method: &MethodDecl, context: &Context) -> Option<Vec<String>> {
     let unit = context.ancestors[0];
     let K::Class(class) = &context.parent()?.kind else { return None };
     let class_path = path_annotation(&class.mods.annotations, unit)?;
     let method_path = path_annotation(&method.mods.annotations, unit);
+    if method_path.is_none() && has_supertype(class) {
+        return None;
+    }
     [Some(class_path), method_path]
         .into_iter()
         .flatten()
@@ -100,26 +112,31 @@ fn paths_in_sight(method: &MethodDecl, context: &Context) -> Option<Vec<String>>
         .collect()
 }
 
+/// Whether the type extends or implements another, whose methods its methods may override.
+fn has_supertype(class: &ClassDecl) -> bool {
+    class.extends.is_some() || !class.implements.is_empty()
+}
+
 /// How the parameter, bound to a path parameter by the annotation `path_param`, is bound by the templates of the
-/// paths in sight (`None` if a template out of sight may bind it).
+/// paths in sight (`None` if a template out of sight may bind it, and the binding is then `MaybeEmpty`).
 fn binding(param: &VarDecl, path_param: &Tree, paths: Option<&[String]>, context: &Context) -> Binding {
     let (Some(paths), Some(name)) = (paths, path_param_name(path_param, param, context)) else {
-        return Binding::Unknown;
+        return Binding::MaybeEmpty;
     };
     let templates: Vec<_> = paths.iter().flat_map(|path| templates(path)).filter(|t| t.name == name).collect();
     if templates.is_empty() {
-        Binding::None
+        Binding::Never
     } else if templates.iter().all(|t| t.regex.is_none()) {
         Binding::NonEmpty
     } else {
-        Binding::Declared
+        Binding::MaybeEmpty
     }
 }
 
 /// The message if the annotation is a constraint that the binding makes redundant.
 fn redundancy(annotation: &Tree, binding: Binding, unit: &Tree) -> Option<&'static str> {
     match binding {
-        Binding::None => None,
+        Binding::Never => None,
         _ if is_annotation(annotation, NOT_NULL, unit) => Some("Path parameter is never null: @NotNull is redundant"),
         Binding::NonEmpty if is_annotation(annotation, NOT_EMPTY, unit) => {
             Some("Path parameter is never empty: @NotEmpty is redundant")

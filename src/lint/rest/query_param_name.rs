@@ -6,7 +6,7 @@
 //! ```
 //!
 //! Reported at the name: the explicit name, the value of Quarkus REST's `@RestQuery` or Jakarta REST's `@QueryParam`
-//! (`jakarta.ws.rs` or `javax.ws.rs`), if it is a constant string (a literal, a text block or a concatenation of
+//! (`jakarta.ws.rs` or `javax.ws.rs`), if it is a constant string (a literal, a text block or a concatenation of plain
 //! literals, not a constant) that the option `pattern` does not match as a whole. Checked are the parameters of methods
 //! and constructors, methods (setters annotated with `@QueryParam`), and the fields and record components of all
 //! types, which covers bean parameters (`@BeanParam`, or a type that Quarkus REST binds without annotation): which
@@ -29,6 +29,7 @@
 //! also skips types by their annotations; a configured list replaces the default. Not in the default set.
 
 use super::shared::{annotation_value, in_annotated_type, mismatch, query_param_annotation, string_value};
+use crate::lint::options::NamePattern;
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{ClassDecl, K, Tree, VarDecl};
@@ -41,11 +42,16 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     }
     let names = explicit_names(class, context.ancestors[0]);
     let values = names.into_iter().filter_map(|name| Some((name, string_value(name, context)?)));
-    let mismatches = values.filter(|(_, value)| !value.is_empty() && !options.pattern.matches(value));
+    let mismatches = values.filter(|(_, value)| is_misnamed(value, &options.pattern));
     for (name, value) in mismatches {
         let message = mismatch("Query parameter name", &value, &options.pattern);
         diagnostics.push(Diagnostic::new(Rule::QueryParamName, name.start, message));
     }
+}
+
+/// Whether the explicit name breaks the pattern; an empty one takes the Java name.
+fn is_misnamed(name: &str, pattern: &NamePattern) -> bool {
+    !name.is_empty() && !pattern.matches(name)
 }
 
 /// The explicit names that the `@RestQuery` and `@QueryParam` annotations of the class's members give, each once:

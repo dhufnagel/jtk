@@ -469,3 +469,20 @@ class ItemResource {
 "#;
     assert_eq!(lines_of("R001", source), [8, 8, 13, 15]);
 }
+
+#[test]
+fn redundant_path_param_constraint_inherited_path() {
+    let source = r#"import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.Path;
+import org.jboss.resteasy.reactive.RestPath;
+
+@Path("/items")
+class ItemResource implements ItemApi {
+    public Item get(@RestPath @NotNull String id) { return null; }
+
+    @Path("/all")
+    public Item all(@RestPath @NotNull String id) { return null; }
+}
+"#;
+    assert_eq!(lines_of("R001", source), [7]);
+}
