@@ -6,7 +6,7 @@ use std::ops::Range;
 
 use crate::lint::Edit;
 use crate::lint::tree::{Context, for_each_descendant, strip_parens};
-use jtk_parser::ast::{ClassKind, K, LitKind, Modifier, Mods, Tree, VarDecl};
+use jtk_parser::ast::{ClassDecl, ClassKind, K, LitKind, Modifier, Mods, Tree, VarDecl};
 
 /// The test library a class belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -243,6 +243,13 @@ impl<'t> Names<'t> {
         self.annotations(mods).iter().any(|a| names.contains(&a.as_str()))
     }
 
+    /// Whether the class directly extends JUnit 3's `TestCase`.
+    pub fn extends_test_case(&self, class: &ClassDecl) -> bool {
+        class.extends.as_deref().is_some_and(|e| {
+            self.resolve_type(&self.text[e.start..e.end]).as_deref() == Some("junit.framework.TestCase")
+        })
+    }
+
     /// The class (fully qualified) declaring the static method that `call` invokes: from its qualifier
     /// (`Assertions.assertEquals`), or from the static imports for an unqualified call, or `junit.framework.TestCase`
     /// for an assertion called in a subclass of it. `None` if it is unknown or may be a method of the file.
@@ -279,9 +286,7 @@ impl<'t> Names<'t> {
             return found;
         }
         let in_test_case = enclosing.iter().any(|tree| match &tree.kind {
-            K::Class(class) => class.extends.as_deref().is_some_and(|e| {
-                self.resolve_type(&self.text[e.start..e.end]).as_deref() == Some("junit.framework.TestCase")
-            }),
+            K::Class(class) => self.extends_test_case(class),
             _ => false,
         });
         (in_test_case && (method.starts_with("assert") || method == "fail"))

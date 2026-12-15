@@ -77,6 +77,8 @@ pub struct RuleOptions {
     pub forbidden_method_name: ForbiddenMethodName,
     #[serde(rename = "A065")]
     pub same_return_value: SameReturnValue,
+    #[serde(rename = "T007")]
+    pub test_method_prefix: TestMethodPrefix,
 }
 
 impl Default for RuleOptions {
@@ -115,6 +117,7 @@ impl Default for RuleOptions {
             raw_exception_thrown: RawExceptionThrown::default(),
             forbidden_method_name: ForbiddenMethodName::default(),
             same_return_value: SameReturnValue::default(),
+            test_method_prefix: TestMethodPrefix::default(),
         }
     }
 }
@@ -257,6 +260,20 @@ impl Default for RawExceptionThrown {
 pub struct SameReturnValue {
     /// The annotations, by qualified name, of methods to skip, such as those a framework calls for a fixed value.
     pub ignore_annotated: Vec<String>,
+}
+
+/// The prefixes T007 reports at the start of test method names, case-sensitive; Error Prone
+/// UnnecessaryTestMethodPrefix's `test` by default.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct TestMethodPrefix {
+    pub prefixes: Vec<String>,
+}
+
+impl Default for TestMethodPrefix {
+    fn default() -> Self {
+        TestMethodPrefix { prefixes: strings(&["test"]) }
+    }
 }
 
 /// The option `ignore-annotated` of A002, which has no counterpart in Checkstyle FinalClass or PMD

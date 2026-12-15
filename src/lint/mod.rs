@@ -274,6 +274,7 @@ rules! {
     ForbiddenMethodName "X005" [] [],
     RedundantPathParamConstraint "R001" [] [],
     SameReturnValue "A065" [] [],
+    TestMethodPrefix "T007" [] [],
 }
 
 impl Rule {
