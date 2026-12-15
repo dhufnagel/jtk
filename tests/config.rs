@@ -805,3 +805,60 @@ I002 = { regexp = true, illegal-pkgs = ["sun", 'org\.apache\.commons\.lang3?'], 
     assert_eq!(code, 2);
     assert!(err.contains("invalid pattern `java.(util`:"), "{err}");
 }
+
+/// Constants of every access with lower camel case names, and fields that the other naming rules check.
+const CONSTANTS: &str = "class A {
+    public static final int publicValue = 1;
+    protected static final int protectedValue = 2;
+    static final int packageValue = 3;
+    private static final java.text.DateFormat dateFormat = null;
+    private static int counter;
+    private final int Total = 0;
+}
+";
+
+#[test]
+fn constant_name_apply_to_private() {
+    let config = "[lint]\nselect = [\"N\"]\n";
+    let d = Dir::new("constant-apply-to-private", &[("jtk.toml", config), ("A.java", CONSTANTS)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["2", "3", "4", "5", "7"], "{out}");
+
+    // N003 and N005 do not check the private constant N004 skips.
+    let config = "[lint]\nselect = [\"N\"]\n\n[lint.options]\nN004 = { apply-to-private = false }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["2", "3", "4", "7"], "{out}");
+}
+
+#[test]
+fn constant_name_apply_to_access() {
+    let source = "public class A {
+    public static final int publicValue = 1;
+    protected static final int protectedValue = 2;
+    static final int packageValue = 3;
+    private static final int privateValue = 4;
+}
+
+interface B {
+    int interfaceValue = 5;
+}
+
+@interface C {
+    int annotationValue = 6;
+}
+";
+    let d = Dir::new("constant-apply-to", &[("jtk.toml", "[lint]\nselect = [\"N004\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["2", "3", "4", "5", "9", "13"], "{out}");
+
+    let config = "[lint]\nselect = [\"N004\"]\n\n[lint.options]\nN004 = { apply-to-public = false }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["3", "4", "5"], "{out}");
+
+    let config = "[lint]\nselect = [\"N004\"]\n\n[lint.options]\nN004 = { apply-to-protected = false, apply-to-package = false }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["2", "5", "9", "13"], "{out}");
+}

@@ -25,6 +25,8 @@ pub struct RuleOptions {
     pub final_class: FinalClass,
     #[serde(rename = "A003")]
     pub visibility_modifier: VisibilityModifier,
+    #[serde(rename = "N004")]
+    pub constant_name: ConstantName,
     #[serde(rename = "N013")]
     pub abbreviation_in_name: AbbreviationInName,
     #[serde(rename = "A010")]
@@ -81,6 +83,7 @@ impl Default for RuleOptions {
             illegal_throws: IllegalThrows::default(),
             final_class: FinalClass::default(),
             visibility_modifier: VisibilityModifier::default(),
+            constant_name: ConstantName::default(),
             abbreviation_in_name: AbbreviationInName::default(),
             throws_exception: ThrowsException::default(),
             declaration_usage_distance: DeclarationUsageDistance::default(),
@@ -254,6 +257,35 @@ impl Default for VisibilityModifier {
             ]),
             package_allowed: false,
             protected_allowed: false,
+        }
+    }
+}
+
+/// Checkstyle ConstantName's `applyToPublic`, `applyToProtected`, `applyToPackage` and `applyToPrivate`: whether
+/// constants with that access are checked.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct ConstantName {
+    pub apply_to_public: bool,
+    pub apply_to_protected: bool,
+    pub apply_to_package: bool,
+    pub apply_to_private: bool,
+}
+
+impl Default for ConstantName {
+    fn default() -> Self {
+        ConstantName { apply_to_public: true, apply_to_protected: true, apply_to_package: true, apply_to_private: true }
+    }
+}
+
+impl ConstantName {
+    /// Whether constants with the access modifier `access` are checked.
+    pub fn applies_to(&self, access: AccessModifier) -> bool {
+        match access {
+            AccessModifier::Public => self.apply_to_public,
+            AccessModifier::Protected => self.apply_to_protected,
+            AccessModifier::Package => self.apply_to_package,
+            AccessModifier::Private => self.apply_to_private,
         }
     }
 }

@@ -15,11 +15,10 @@
 
 use super::{file_position, token_before};
 use crate::lint::design::has_annotation;
-use crate::lint::naming::is_interface_member;
-use crate::lint::options::AccessModifier;
+use crate::lint::naming::access_modifier;
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
-use jtk_parser::ast::{ClassKind, K, Modifier, Mods, Tree};
+use jtk_parser::ast::{ClassKind, K, Modifier, Tree};
 
 pub fn check_parameters(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
     let K::Method(method) = &tree.kind else { return };
@@ -55,22 +54,6 @@ pub fn check_record_components(tree: &Tree, context: &Context, diagnostics: &mut
     }
     let message = format!("Number of record components is {count} (max allowed is {max}).");
     diagnostics.push(Diagnostic::new(Rule::RecordComponentNumber, tree.start, message));
-}
-
-/// The access modifier of a member declaration, as Checkstyle determines it: members of interfaces and annotation types
-/// without one are public.
-fn access_modifier(mods: &Mods, context: &Context) -> AccessModifier {
-    if mods.has(Modifier::Public) {
-        AccessModifier::Public
-    } else if mods.has(Modifier::Protected) {
-        AccessModifier::Protected
-    } else if mods.has(Modifier::Private) {
-        AccessModifier::Private
-    } else if is_interface_member(context) {
-        AccessModifier::Public
-    } else {
-        AccessModifier::Package
-    }
 }
 
 pub fn check_outer_types(unit: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
