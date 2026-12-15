@@ -44,6 +44,8 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 
 **Nachtrag 15.12.2026:** B286 ist vergeben: `throw new` von `Exception`, `RuntimeException`, `Error` oder `Throwable` (PMD AvoidThrowingRawExceptionTypes), im Standard-Set. B021 bleibt bei Checkstyles IllegalThrows für `throws`-Klauseln, so meldet `throws Exception` weiterhin nur A010. Neue B-Regeln aus weiteren Tools beginnen bei B287.
 
+**Nachtrag 15.12.2026:** Neue Kategorie **R** REST (Jakarta REST, Quarkus REST), Modul `src/lint/rest.rs`. Vergeben sind R001 (redundante `@NotNull`/`@NotEmpty` auf Pfadparametern, GitHub-Issue #20, umgesetzt, im Standard-Set), R002 (Namen von Query-Parametern, #19) und R003 (Muster der Pfadsegmente, #61). Neue R-Regeln beginnen bei R004.
+
 | Kategorie | Neue Regeln | Codes | ★ |
 |---|---:|---|---:|
 | B Fehlerquellen | 252 | B035–B286 | 19 |
@@ -61,13 +63,14 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 | L Logging (neu) | 11 | L001–L011 | 4 |
 | K Nebenläufigkeit (neu) | 64 | K001–K064 | 13 |
 | V Sicherheit (neu) | 14 | V001–V014 | 2 |
+| R REST (neu) | 3 | R001–R003 | 1 |
 | **Summe** | **838** | | **69** |
 
 Regeln je Quelle (eine Regel zählt bei jedem Tool, aus dem sie stammt): IntelliJ IDEA Community 491, Error Prone 323, PMD 7 144, Apache NetBeans java.hints 92, Picnic Error Prone Support 79, Palantir baseline-error-prone 52, Modernizer Maven Plugin 19, forbidden-apis 4, javac `-Xlint` 20, Eclipse JDT Compiler 21, Eclipse JDT Clean-Ups 11.
 
 Legende: **Stufe** 1 = rein syntaktisch, 2 = Symboltabelle der Datei bzw. Import-Auflösung, 3 = Namen aller Dateien des Projekts (nur `jtk lint`, `jtk check` und `jtk`, nicht der Language Server), 2* = nur für Ausdrücke mit lokal bekanntem Typ (Literal, `new X()`, lokal deklarierte Variable, Feld, Parameter), also mit geringerer Trefferquote als im Original, aber ohne Fehlalarme. **Fix** ✅ sicher, ⚠️ unsicher (nur mit `--unsafe-fixes`), – keiner. **★** Kandidat für das Standard-Regelset. **Herkunft** nennt alle Tools und Regelnamen, aus denen die Regel zusammengeführt ist.
 
-Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T** Tests (JUnit 4/5, TestNG, AssertJ, Hamcrest, Mockito), **L** Logging (SLF4J, Log4j 2, java.util.logging), **K** Nebenläufigkeit, **V** Sicherheit.
+Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T** Tests (JUnit 4/5, TestNG, AssertJ, Hamcrest, Mockito), **L** Logging (SLF4J, Log4j 2, java.util.logging), **K** Nebenläufigkeit, **V** Sicherheit, **R** REST (Jakarta REST, Quarkus REST).
 
 ## 3. Regeln
 
@@ -984,6 +987,12 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | V012 | Hartkodierte IP-Adresse | 1 | – | pmd:AvoidUsingHardCodedIP | `String host = "192.168.0.1";` |  |
 | V013 | Klonbare Klasse in sicherem Kontext | 2* | – | intellij:CloneableClassInSecureContext | `class Secret implements Cloneable {…}` | vgl. B034 |
 | V014 | Unicode-Richtungssteuerzeichen im Quelltext ★ | 1 | – | errorprone:UnicodeDirectionalityCharacters | `"\u202E" als Rohzeichen` | Trojan Source |
+
+### R: REST (neu)
+
+| Code | Regel | Stufe | Fix | Herkunft | Beispiel | Hinweis |
+|---|---|---|---|---|---|---|
+| R001 | Redundante Not-null-Bedingung auf Pfadparameter ★ ✅ umgesetzt | 2 | ✅ | GitHub-Issue #20 | `Item get(@RestPath @NotNull UUID id)` | `@NotEmpty` nur bei Template ohne Regex, `@NotBlank` nie (`%20`); nicht in REST-Clients |
 
 ## 4. Durch bestehende jtk-Regeln abgedeckt
 
