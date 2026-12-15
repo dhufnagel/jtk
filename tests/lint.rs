@@ -54,6 +54,37 @@ fn missing_braces() {
 }
 
 #[test]
+fn missing_braces_fix_keeps_trailing_comments_with_the_statement() {
+    let source = "class A {
+    int f(int offset) {
+        if (offset == 0) return Integer.MIN_VALUE; // preferred day goes first
+        if (offset < 0) return -offset; /* days before */
+        if (offset > 9) g(); else h(); // both
+        while (offset > 0) offset--;
+        // not trailing
+        return offset;
+    }
+}
+";
+    assert_eq!(
+        fixed("S001", source),
+        "class A {
+    int f(int offset) {
+        if (offset == 0) { return Integer.MIN_VALUE; // preferred day goes first
+        }
+        if (offset < 0) { return -offset; /* days before */ }
+        if (offset > 9) { g(); } else { h(); // both
+        }
+        while (offset > 0) { offset--; }
+        // not trailing
+        return offset;
+    }
+}
+"
+    );
+}
+
+#[test]
 fn syntax_error() {
     assert_eq!(
         lint("class A { void f( }", &Selection::default()).unwrap_err().to_string(),
