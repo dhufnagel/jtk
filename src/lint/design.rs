@@ -112,9 +112,13 @@ fn has_annotation(annotations: &[Tree], names: &[String], unit: &Tree) -> bool {
         let K::Annotation { ty, .. } = &annotation.kind else { return false };
         let name = qualified_name(ty);
         names.contains(&name)
-            || names.iter().any(|n| simple_name(n) == name)
-                && !single_type_imports(unit).any(|i| simple_name(&i) == name && !names.contains(&i))
+            || (names.iter().any(|n| simple_name(n) == name) && !imports_other_type(&name, names, unit))
     })
+}
+
+/// Whether the compilation unit imports a type with the simple name other than the names.
+fn imports_other_type(simple: &str, names: &[String], unit: &Tree) -> bool {
+    single_type_imports(unit).any(|name| simple_name(&name) == simple && !names.contains(&name))
 }
 
 /// The top-level type declarations of a compilation unit.

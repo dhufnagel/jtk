@@ -1,5 +1,6 @@
 //! The rules' parameters, as set in `[lint.options.<code>]` of `jtk.toml`. Defaults are those of the Checkstyle
-//! check or PMD rule the rule follows, under the same names in kebab case (`max`, `allowed-distance`, …).
+//! check or PMD rule the rule follows, under the same names in kebab case (`max`, `allowed-distance`, …) where it
+//! has the parameter.
 
 use serde::Deserialize;
 
@@ -135,8 +136,8 @@ impl IllegalTypes {
     }
 }
 
-/// The classes A002 skips, which Checkstyle FinalClass and PMD ClassWithOnlyPrivateConstructorsShouldBeFinal do not
-/// have.
+/// The option `ignore-annotated` of A002, which has no counterpart in Checkstyle FinalClass or PMD
+/// ClassWithOnlyPrivateConstructorsShouldBeFinal.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct FinalClass {

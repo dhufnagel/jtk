@@ -29,6 +29,11 @@ impl Drop for Dir {
     }
 }
 
+/// The line numbers of the diagnostics in the output of `jtk lint`.
+fn line_numbers(out: &str) -> Vec<&str> {
+    out.lines().map(|l| l.split(':').nth(1).unwrap()).collect()
+}
+
 /// Runs the tool, returning (exit code, stdout with the directory's path removed and `/` as separator, stderr).
 fn jtk(dir: &Dir, args: &[&str]) -> (i32, String, String) {
     let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
@@ -139,18 +144,17 @@ class A {
 }
 "#;
     let d = Dir::new("visibility-modifier", &[("jtk.toml", config), ("A.java", source)]);
-    let lines = |out: &str| -> Vec<String> { out.lines().map(|l| l.split(':').nth(1).unwrap().to_string()).collect() };
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
-    assert_eq!(lines(&out), ["8", "10", "11", "12"], "{out}");
+    assert_eq!(line_numbers(&out), ["8", "10", "11", "12"], "{out}");
 
     std::fs::write(d.path("jtk.toml"), format!("{config}protected-allowed = true\n")).unwrap();
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
-    assert_eq!(lines(&out), ["8", "10", "12"], "{out}");
+    assert_eq!(line_numbers(&out), ["8", "10", "12"], "{out}");
 
     let allowed = format!("{config}package-allowed = true\nprotected-allowed = true\n");
     std::fs::write(d.path("jtk.toml"), allowed).unwrap();
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
-    assert_eq!(lines(&out), ["10"], "{out}");
+    assert_eq!(line_numbers(&out), ["10"], "{out}");
 }
 
 #[test]
@@ -179,14 +183,13 @@ class D {
 }
 "#;
     let d = Dir::new("final-class", &[("jtk.toml", "[lint]\nselect = [\"A002\"]\n"), ("A.java", source)]);
-    let lines = |out: &str| -> Vec<String> { out.lines().map(|l| l.split(':').nth(1).unwrap().to_string()).collect() };
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
-    assert_eq!(lines(&out), ["4", "9", "14", "19"], "{out}");
+    assert_eq!(line_numbers(&out), ["4", "9", "14", "19"], "{out}");
 
     let config = "[lint]\nselect = [\"A002\"]\n\n[lint.options]\nA002 = { ignore-annotated = [\"jakarta.persistence.Entity\", \"jakarta.persistence.Embeddable\", \"jakarta.persistence.MappedSuperclass\"] }\n";
     std::fs::write(d.path("jtk.toml"), config).unwrap();
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
-    assert_eq!(lines(&out), ["14", "19"], "{out}");
+    assert_eq!(line_numbers(&out), ["14", "19"], "{out}");
 }
 
 #[test]

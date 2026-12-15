@@ -169,7 +169,7 @@ baseline = "jtk-baseline.json"     # do not report the violations frozen in this
 [lint.per-file-ignores]
 "src/test/**" = ["B022", "C"]
 
-[lint.options]                     # rule parameters, named after Checkstyle's (PMD's for C022)
+[lint.options]                     # rule parameters, named after Checkstyle's (PMD's for C022) where they have one
 C001 = { max = 15 }
 ```
 
