@@ -14,11 +14,13 @@
 //! has the name of the receiver, or a `get` that belongs to a lambda of an inner call on the same receiver (that call
 //! reports it).
 //!
-//! Safe fix: the lambda parameter in place of the call. No fix if the parameter is unnamed (`_`) or explicitly typed
-//! (its type may be a supertype of the value's), or if the call contains a comment.
+//! Fix: the lambda parameter in place of the call. It is safe for a local variable or parameter, which the lambda
+//! captures effectively final, and unsafe for a field, which a method called in the lambda (or another thread) may
+//! change before the `get`. No fix if the parameter is unnamed (`_`) or explicitly typed (its type may be a supertype
+//! of the value's), or if the call contains a comment.
 
-use super::shared_batch3::{class_name, declared_type, is_assigned_in, refers_to};
-use crate::lint::tree::Context;
+use super::shared_batch3::{class_name, declared_type, is_assigned_in, is_local_variable, refers_to};
+use crate::lint::tree::{Context, for_each_descendant, path_to};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, Tree, VarDecl};
 
@@ -30,17 +32,16 @@ const OPTIONALS: &[(&str, &[&str], &[&str])] = &[
     ("OptionalDouble", &["ifPresent", "ifPresentOrElse"], &["getAsDouble", "orElseThrow"]),
 ];
 
-/// A call `receiver.method(param -> body)` of a method that some optional type passes its value to the lambda in.
+/// A call `receiver.method(param -> ...)` of a method that some optional type passes its value to the lambda in.
 struct OptionalLambda<'t> {
     receiver: &'t str,
     method: &'t str,
     param: &'t VarDecl,
-    body: &'t Tree,
+    lambda: &'t Tree,
 }
 
 pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
-    let Some(call) = optional_lambda(tree) else { return };
-    let OptionalLambda { receiver, method, param, body } = call;
+    let Some(OptionalLambda { receiver, method, param, lambda }) = optional_lambda(tree) else { return };
     let ancestors = &context.ancestors;
     let Some(declared) = declared_type(tree, ancestors, receiver, context) else { return };
     let Some(class) = class_name(declared, context) else { return };
@@ -48,21 +49,29 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
         methods.contains(&method) && refers_to(&class, &format!("java.util.{name}"), ancestors, context)
     });
     let Some(&(_, _, getters)) = optional else { return };
-    if param.name == receiver || is_assigned_in(body, &param.name) || is_assigned_in(body, receiver) {
+    if param.name == receiver || is_assigned_in(lambda, &param.name) || is_assigned_in(lambda, receiver) {
         return;
     }
-    let mut path = ancestors.clone();
-    path.push(tree);
     let mut gets = Vec::new();
-    find_gets(body, receiver, getters, &mut path, &mut |get, getter, path| {
-        let same = declared_type(get, path, receiver, context).is_some_and(|d| std::ptr::eq(d, declared));
-        if same {
-            gets.push((get, getter));
-        }
+    for_each_descendant(lambda, &mut |child, _| {
+        let getter = called_getter(child, receiver, getters);
+        gets.extend(getter.map(|getter| (child, getter)));
+        let is_class_body = matches!(child.kind, K::Class(_) | K::NewClass { body: Some(_), .. });
+        let is_inner_call = optional_lambda(child).is_some_and(|inner| inner.receiver == receiver);
+        getter.is_none() && !is_class_body && !is_inner_call
     });
-    let fixable = param.ty.is_none() && param.name != "_";
+    let unnamed = param.name == "_";
+    let fixable = param.ty.is_none() && !unnamed;
+    let is_local = is_local_variable(tree, ancestors, receiver, context);
     for (get, getter) in gets {
-        let message = if param.name == "_" {
+        let mut path = ancestors.clone();
+        path.push(tree);
+        path.extend(path_to(tree, get.start..get.end));
+        path.pop();
+        if !declared_type(get, &path, receiver, context).is_some_and(|d| std::ptr::eq(d, declared)) {
+            continue;
+        }
+        let message = if unnamed {
             format!("{receiver}.{getter}() in a lambda of {receiver}.{method}(): name the lambda parameter and use it")
         } else {
             format!(
@@ -71,15 +80,16 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
             )
         };
         let diagnostic = Diagnostic::new(Rule::UnnecessaryOptionalGet, get.start, message);
-        diagnostics.push(if fixable && !context.tokens().has_comment(get.start..get.end) {
-            diagnostic.with_fix(vec![Edit::new(get.start..get.end, param.name.clone())])
-        } else {
-            diagnostic
+        let edits = vec![Edit::new(get.start..get.end, param.name.clone())];
+        diagnostics.push(match fixable && !context.tokens().has_comment(get.start..get.end) {
+            false => diagnostic,
+            true if is_local => diagnostic.with_fix(edits),
+            true => diagnostic.with_unsafe_fix(edits),
         });
     }
 }
 
-/// The call `receiver.method(param -> body)` (with a second argument for `ifPresentOrElse`), for any of the methods
+/// The call `receiver.method(param -> ...)` (with a second argument for `ifPresentOrElse`), for any of the methods
 /// of [`OPTIONALS`].
 fn optional_lambda(tree: &Tree) -> Option<OptionalLambda<'_>> {
     let K::MethodInvocation { select, type_args, args } = &tree.kind else { return None };
@@ -91,36 +101,17 @@ fn optional_lambda(tree: &Tree) -> Option<OptionalLambda<'_>> {
         (_, [lambda]) => lambda,
         _ => return None,
     };
-    let K::Lambda { params, body } = &lambda.kind else { return None };
+    let K::Lambda { params, .. } = &lambda.kind else { return None };
     let [param] = params.as_slice() else { return None };
-    let known = OPTIONALS.iter().any(|(_, methods, _)| methods.contains(&method.as_str()));
-    (known && type_args.is_empty()).then_some(OptionalLambda { receiver, method, param, body })
+    let is_optional_method = OPTIONALS.iter().any(|(_, methods, _)| methods.contains(&method.as_str()));
+    (is_optional_method && type_args.is_empty()).then_some(OptionalLambda { receiver, method, param, lambda })
 }
 
-/// Calls `found` with each call `receiver.getter()` below `tree` and its ancestors, outside class bodies and the
-/// lambdas of other optional calls on `receiver`.
-fn find_gets<'t>(
-    tree: &'t Tree,
-    receiver: &str,
-    getters: &[&'static str],
-    path: &mut Vec<&'t Tree>,
-    found: &mut impl FnMut(&'t Tree, &'static str, &[&'t Tree]),
-) {
-    match &tree.kind {
-        K::Class(_) | K::NewClass { body: Some(_), .. } => return,
-        _ if optional_lambda(tree).is_some_and(|inner| inner.receiver == receiver) => return,
-        K::MethodInvocation { select, type_args, args } if type_args.is_empty() && args.is_empty() => {
-            if let K::MemberSelect { expr, name } = &select.kind
-                && matches!(&expr.kind, K::Ident(n) if n == receiver)
-                && let Some(getter) = getters.iter().find(|g| **g == name)
-            {
-                found(tree, getter, path);
-                return;
-            }
-        }
-        _ => {}
-    }
-    path.push(tree);
-    tree.for_each_child(&mut |child| find_gets(child, receiver, getters, path, found));
-    path.pop();
+/// The getter of `getters` that `tree` calls on `receiver` without arguments, if it is such a call.
+fn called_getter(tree: &Tree, receiver: &str, getters: &[&'static str]) -> Option<&'static str> {
+    let K::MethodInvocation { select, type_args, args } = &tree.kind else { return None };
+    let K::MemberSelect { expr, name } = &select.kind else { return None };
+    let on_receiver = matches!(&expr.kind, K::Ident(n) if n == receiver);
+    let getter = getters.iter().find(|g| **g == name).copied()?;
+    (on_receiver && type_args.is_empty() && args.is_empty()).then_some(getter)
 }

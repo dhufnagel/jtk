@@ -1,7 +1,7 @@
 //! The rule S165 (`opt.get()` in a lambda of the same `Optional`) and its fix.
 
 mod common;
-use common::{fixed, messages, violations};
+use common::{fixed, messages, unsafe_fixed, violations};
 
 #[test]
 fn reports_get_of_the_receiver_in_its_lambda() {
@@ -34,11 +34,21 @@ class C {
         opt.ifPresent(x -> {
             System.out.println(x);
         });
-        field.flatMap(s -> Optional.of(s.trim()));
+        field.flatMap(s -> Optional.of(field.get().trim()));
     }
 }
 "
     );
+    // A method called in the lambda may change the field before the get.
+    assert_eq!(unsafe_fixed("S165", source).lines().nth(9), Some("        field.flatMap(s -> Optional.of(s.trim()));"));
+    let local = "class C {
+    void f() {
+        java.util.Optional<String> v = find();
+        v.map(x -> v.get());
+    }
+}
+";
+    assert_eq!(fixed("S165", local).lines().nth(3), Some("        v.map(x -> x);"));
 }
 
 #[test]
