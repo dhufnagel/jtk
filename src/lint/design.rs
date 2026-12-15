@@ -89,7 +89,7 @@ fn append_name(tree: &Tree, name: &mut String) {
 }
 
 /// The last segment of a qualified name.
-fn simple_name(name: &str) -> &str {
+pub(in crate::lint) fn simple_name(name: &str) -> &str {
     name.rsplit('.').next().unwrap_or(name)
 }
 

@@ -178,6 +178,11 @@ pub(super) fn class_name<'t>(ty: &'t Tree, context: &Context<'t>) -> Option<Stri
     }
 }
 
+/// Whether the variable is declared with the type `ty`, written without whitespace.
+pub(super) fn is_declared_as(var: &VarDecl, ty: &str, context: &Context) -> bool {
+    var.ty.as_deref().is_some_and(|t| without_whitespace(context.source(t)) == ty)
+}
+
 pub(super) fn without_whitespace(code: &str) -> String {
     code.chars().filter(|c| !c.is_whitespace()).collect()
 }

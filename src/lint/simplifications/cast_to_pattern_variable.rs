@@ -13,7 +13,7 @@ use crate::lint::tree::{Context, strip_parens};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, Tree};
 
-use super::shared_batch3::{is_assigned_in, is_local_variable, without_whitespace};
+use super::shared_batch3::{is_assigned_in, is_declared_as, is_local_variable, without_whitespace};
 
 pub fn check(cast: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
     let K::Cast { ty, expr } = &cast.kind else { return };
@@ -68,8 +68,7 @@ fn binding_when_true<'t>(condition: &'t Tree, variable: &str, ty: &str, context:
         K::InstanceOf { expr, target } => {
             let K::Ident(name) = &strip_parens(expr).kind else { return None };
             let K::BindingPattern { var } = &target.kind else { return None };
-            let same_type = var.ty.as_deref().is_some_and(|t| without_whitespace(context.source(t)) == ty);
-            (name == variable && same_type && var.name != "_").then_some(var.name.as_str())
+            (name == variable && is_declared_as(var, ty, context) && var.name != "_").then_some(var.name.as_str())
         }
         K::Binary { op, lhs, rhs } if op == "&&" => {
             binding_when_true(lhs, variable, ty, context).or_else(|| binding_when_true(rhs, variable, ty, context))

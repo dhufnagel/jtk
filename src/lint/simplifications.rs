@@ -38,12 +38,10 @@ use std::ops::Range;
 
 // Batch 7.
 mod collector_to_list;
+mod redundant_record_accessor;
+mod stream_of;
 mod unnecessary_constructor;
 mod unnecessary_optional_get;
-
-mod redundant_record_accessor;
-
-mod stream_of;
 
 use super::{Edit, Rule};
 
