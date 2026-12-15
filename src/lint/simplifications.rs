@@ -40,6 +40,8 @@ use std::ops::Range;
 mod collector_to_list;
 mod unnecessary_constructor;
 
+mod redundant_record_accessor;
+
 use super::{Edit, Rule};
 
 use jtk_parser::ast::Tag;
@@ -122,6 +124,7 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     // Batch 7.
     (Rule::UnnecessaryConstructor, &[Tag::Class], unnecessary_constructor::check),
     (Rule::CollectorToList, &[Tag::MethodInvocation], collector_to_list::check),
+    (Rule::RedundantRecordAccessor, &[Tag::Class], redundant_record_accessor::check),
 ];
 
 /// The range that removes a token or annotation together with the whitespace after it on the same line.

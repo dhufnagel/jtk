@@ -68,7 +68,7 @@ mod return_null_collection;
 use super::Rule;
 
 use jtk_parser::ast::Tag;
-pub(super) use unused_private_member::UsedNames;
+pub(super) use unused_private_member::{UsedNames, member_removal};
 
 /// The checks on the AST, with the kinds of trees each checks.
 pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[

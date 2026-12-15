@@ -465,3 +465,186 @@ class A {
 ";
     assert_eq!(lines_of("B174", source), [7]);
 }
+
+// S188: record accessor that only returns its component.
+
+#[test]
+fn redundant_record_accessor() {
+    let source = "\
+record Point(int x, int y) {
+    public int x() {
+        return x;
+    }
+
+    public int y() { return this.y; }
+}
+";
+    assert_eq!(lines_of("S188", source), [2, 6]);
+    assert_eq!(messages("S188", source)[0], "Redundant accessor: the record generates the same `x()`");
+}
+
+#[test]
+fn necessary_record_accessors() {
+    let source = "\
+record A(int x, List<String> list, int y, int z, int w, int v) {
+    public List<String> list() {
+        return List.copyOf(list);
+    }
+
+    int x() {
+        return x;
+    }
+
+    public static int y() {
+        return 0;
+    }
+
+    public synchronized int z() {
+        return z;
+    }
+
+    public int w() {
+        log();
+        return w;
+    }
+
+    public int v() {
+        return x;
+    }
+
+    public int other() {
+        return x;
+    }
+
+    public int x(int factor) {
+        return x * factor;
+    }
+}
+
+class B {
+    private int x;
+
+    public int x() {
+        return x;
+    }
+}
+";
+    assert!(lines_of("S188", source).is_empty());
+}
+
+#[test]
+fn redundant_record_accessor_fix_removes_lines() {
+    let source = "\
+record Point(int x, int y, int z) {
+    public int x() {
+        return x;
+    }
+
+    @Override
+    public final int y() {
+        return this.y;
+    }
+
+    void f() {}
+
+    public int z() { return z; }
+}
+";
+    let expected = "\
+record Point(int x, int y, int z) {
+    void f() {}
+}
+";
+    assert_eq!(fixed("S188", source), expected);
+    assert_eq!(fixed("S188", expected), expected);
+    assert_eq!(fixed("S188", "record P(int x) { public int x() { return x; } }\n"), "record P(int x) { }\n");
+}
+
+#[test]
+fn redundant_record_accessor_fix_keeps_single_blank_lines() {
+    let source = "\
+record Point(int x, int y) {
+    static final int ORIGIN = 0;
+
+    public int x() {
+        return x;
+    }
+
+    void f() {}
+}
+";
+    let expected = "\
+record Point(int x, int y) {
+    static final int ORIGIN = 0;
+
+    void f() {}
+}
+";
+    assert_eq!(fixed("S188", source), expected);
+}
+
+#[test]
+fn redundant_record_accessor_without_fix() {
+    let source = "\
+record Point(int x, int y, int z, int w) {
+    /** The horizontal coordinate. */
+    public int x() {
+        return x;
+    }
+
+    @JsonProperty(\"why\")
+    public int y() {
+        return y;
+    }
+
+    public int z() {
+        // The depth.
+        return z;
+    }
+
+    public @NonNull int w() {
+        return w;
+    }
+}
+";
+    assert_eq!(lines_of("S188", source), [3, 7, 12, 17]);
+    assert_eq!(fixed("S188", source), source);
+}
+
+#[test]
+fn redundant_record_accessor_with_trailing_comments() {
+    let source = "\
+record Point(int x, int y) {
+    static final int ORIGIN = 0; // The origin.
+
+    public int x() {
+        return x;
+    }
+
+    public int y() { return y; } // The vertical coordinate.
+}
+";
+    let expected = "\
+record Point(int x, int y) {
+    static final int ORIGIN = 0; // The origin.
+
+    public int y() { return y; } // The vertical coordinate.
+}
+";
+    assert_eq!(lines_of("S188", source), [4, 8]);
+    assert_eq!(fixed("S188", source), expected);
+}
+
+#[test]
+fn redundant_record_accessor_fix_after_opening_brace() {
+    let source = "\
+record Point(int x) {
+    public int x() {
+        return x;
+    }
+
+    void f() {}
+}
+";
+    assert_eq!(fixed("S188", source), "record Point(int x) {\n    void f() {}\n}\n");
+}
