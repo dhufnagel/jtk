@@ -73,6 +73,8 @@ pub struct RuleOptions {
     pub unused_method: UnusedMethod,
     #[serde(rename = "B286")]
     pub raw_exception_thrown: RawExceptionThrown,
+    #[serde(rename = "X005")]
+    pub forbidden_method_name: ForbiddenMethodName,
 }
 
 impl Default for RuleOptions {
@@ -109,6 +111,7 @@ impl Default for RuleOptions {
             default_time_zone: DefaultTimeZone::default(),
             unused_method: UnusedMethod::default(),
             raw_exception_thrown: RawExceptionThrown::default(),
+            forbidden_method_name: ForbiddenMethodName::default(),
         }
     }
 }
@@ -630,6 +633,24 @@ pub enum Visibility {
     Public,
     Protected,
     PackagePrivate,
+}
+
+/// The method names X005 forbids, and the annotations of methods it skips.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct ForbiddenMethodName {
+    pub forbidden: Vec<ForbiddenName>,
+    /// Annotations (qualified) of methods whose names are not checked.
+    pub ignore_annotated: Vec<String>,
+}
+
+/// A forbidden name, and why it is forbidden.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ForbiddenName {
+    pub pattern: NamePattern,
+    /// The reason, or what to name the method instead, shown after the name.
+    pub message: String,
 }
 
 fn strings(values: &[&str]) -> Vec<String> {

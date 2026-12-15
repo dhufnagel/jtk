@@ -163,7 +163,7 @@ fn selection() {
     assert!(all.contains(&"B003") && all.contains(&"S001"));
     assert_eq!(codes(&["B00"], &[]), ["B003"]);
     assert_eq!(codes(&[], &["S001"]), ["B003"]);
-    assert!(Selection::new(vec!["X".to_string()], vec![]).is_err());
+    assert!(Selection::new(vec!["Z".to_string()], vec![]).is_err());
     let extended = Selection::new(vec!["S".to_string()], vec![]).unwrap().extended(vec!["B003".to_string()]).unwrap();
     let codes: Vec<_> = lint(source, &extended).unwrap().iter().map(|d| d.rule.code()).collect();
     assert_eq!(codes, ["B003", "S001"]);

@@ -5,6 +5,7 @@
 mod bugs;
 mod complexity;
 mod concurrency;
+mod custom;
 mod design;
 mod fix;
 mod imports;
@@ -265,6 +266,7 @@ rules! {
     PublicConstructorInAbstractClass "A020" [] [],
     CommentedOutCode "A101" [] [],
     ConcatenatedLogMessage "L008" [] [],
+    ForbiddenMethodName "X005" [] [],
 }
 
 impl Rule {

@@ -44,6 +44,8 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 
 **Nachtrag 15.12.2026:** B286 ist vergeben: `throw new` von `Exception`, `RuntimeException`, `Error` oder `Throwable` (PMD AvoidThrowingRawExceptionTypes), im Standard-Set. B021 bleibt bei Checkstyles IllegalThrows für `throws`-Klauseln, so meldet `throws Exception` weiterhin nur A010. Neue B-Regeln aus weiteren Tools beginnen bei B287.
 
+**Nachtrag 15.12.2026:** X005 ist umgesetzt (GitHub-Issue #23), nicht im Standard-Set: Methodennamen, die auf eines der konfigurierten Muster passen, etwa `find…ById`, wenn Zugriffe über die ID `get…` heißen. Solche Konventionen lassen sich mit den N-Regeln nicht ausdrücken, die je Elementart nur ein Muster erlauben. Die Muster passen auf den ganzen Namen, jede Regel nennt ihre Meldung; ohne Einträge meldet die Regel nichts. Geprüft werden nur Methoden, nicht Felder und Typen (im Issue optional); Konstruktoren und `@Override`-Methoden sind ausgenommen, weil der Name nicht frei gewählt ist, weitere über `ignore-annotated`. X001–X004 bleiben geplant.
+
 | Kategorie | Neue Regeln | Codes | ★ |
 |---|---:|---|---:|
 | B Fehlerquellen | 252 | B035–B286 | 19 |
@@ -808,6 +810,7 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | X002 | Konfigurierter Typ als Hash-Schlüssel | 2* | – | errorprone:DiscouragedHashKey | `Set<Foo> s = new HashSet<>();` |  |
 | X003 | @SuppressWarnings verboten oder nur mit Kommentar | 1 | – | intellij:SuppressionAnnotation, errorprone:SuppressWarningsWithoutExplanation | `@SuppressWarnings("unchecked") void f()` | Option: ganz verbieten (intellij) oder Begründungskommentar verlangen (EP); EP-Quelle war als A eingestuft |
 | X004 | assert-Anweisung verwendet | 1 | – | baseline:BadAssert | `assert x > 0;` | Gegenrichtung zu assert-Regeln |
+| X005 | Verbotene Methodennamen (konfigurierbar) ✅ umgesetzt | 1 | – | jtk (GitHub-Issue #23) | `User findUserById(long id)` mit `{ pattern = "find(\\w*)ById", message = "use get…() for lookups by id" }` | Option `forbidden` (Muster für den ganzen Namen und Meldung), `ignore-annotated`; Konstruktoren und `@Override`-Methoden ausgenommen |
 
 ### T: Tests (neu)
 
