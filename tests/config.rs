@@ -953,3 +953,27 @@ fn forbidden_method_name_options() {
         assert!(err.contains(error), "{err}");
     }
 }
+
+#[test]
+fn path_segment_name_options() {
+    let source = "@jakarta.ws.rs.Path(\"/service-items/serviceItems\")\nclass A {}\n";
+    let config = "[lint]\nselect = [\"R003\"]\n\n[lint.options]\nR003 = { pattern = \"[a-z][a-zA-Z0-9]*\" }\n";
+    let d = Dir::new("path-segment-name", &[("jtk.toml", config), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert!(
+        out.contains(":1:23: R003 Path segment 'service-items' does not match pattern '[a-z][a-zA-Z0-9]*'"),
+        "{out}"
+    );
+    assert_eq!(out.matches("R003").count(), 1, "{out}");
+
+    for (options, error) in [
+        ("pattern = \"[a-z\"", "invalid pattern `[a-z`"),
+        ("ignore-annotated = []", "unknown field `ignore-annotated`"),
+    ] {
+        let config = format!("[lint]\nselect = [\"R003\"]\n\n[lint.options]\nR003 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{err}");
+    }
+}

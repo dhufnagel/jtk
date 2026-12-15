@@ -75,6 +75,8 @@ pub struct RuleOptions {
     pub raw_exception_thrown: RawExceptionThrown,
     #[serde(rename = "X005")]
     pub forbidden_method_name: ForbiddenMethodName,
+    #[serde(rename = "R003")]
+    pub path_segment_name: PathSegmentName,
 }
 
 impl Default for RuleOptions {
@@ -112,6 +114,7 @@ impl Default for RuleOptions {
             unused_method: UnusedMethod::default(),
             raw_exception_thrown: RawExceptionThrown::default(),
             forbidden_method_name: ForbiddenMethodName::default(),
+            path_segment_name: PathSegmentName::default(),
         }
     }
 }
@@ -457,9 +460,9 @@ pub enum AccessModifier {
 }
 
 /// A regular expression that a name matches as a whole, as `.*Request` matches `OrderRequest` but not
-/// `OrderRequestRow`.
+/// `OrderRequestRow`. Keeps the pattern as configured, for messages.
 #[derive(Debug, Clone)]
-pub struct NamePattern(Regex);
+pub struct NamePattern(Regex, String);
 
 impl NamePattern {
     fn new(pattern: &str) -> Result<Self, String> {
@@ -471,13 +474,18 @@ impl NamePattern {
     fn followed_by(pattern: &str, suffix: &str) -> Result<Self, String> {
         Regex::new(pattern).map_err(|e| format!("invalid pattern `{pattern}`: {e}"))?;
         match Regex::new(&format!("^(?:{pattern}){suffix}$")) {
-            Ok(whole) => Ok(NamePattern(whole)),
+            Ok(whole) => Ok(NamePattern(whole, pattern.to_string())),
             Err(e) => Err(format!("invalid pattern `{pattern}` as a whole name: {e}")),
         }
     }
 
     pub fn matches(&self, name: &str) -> bool {
         self.0.is_match(name)
+    }
+
+    /// The pattern as configured, without the anchors and suffix of the whole-name match.
+    pub fn as_str(&self) -> &str {
+        &self.1
     }
 }
 
@@ -651,6 +659,25 @@ pub struct ForbiddenName {
     pub pattern: NamePattern,
     /// The reason, or what to name the method instead, shown after the name.
     pub message: String,
+}
+
+/// The pattern R003 matches the literal segments of `@Path` values against, and the annotations of types it skips.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct PathSegmentName {
+    pub pattern: NamePattern,
+    /// Annotations (qualified) of types whose paths are not checked, such as REST clients that call foreign APIs.
+    pub ignore_annotated_types: Vec<String>,
+}
+
+impl Default for PathSegmentName {
+    /// Kebab-case segments; REST clients are skipped.
+    fn default() -> Self {
+        PathSegmentName {
+            pattern: NamePattern::new("[a-z0-9]+(-[a-z0-9]+)*").expect("valid pattern"),
+            ignore_annotated_types: strings(&["org.eclipse.microprofile.rest.client.inject.RegisterRestClient"]),
+        }
+    }
 }
 
 fn strings(values: &[&str]) -> Vec<String> {

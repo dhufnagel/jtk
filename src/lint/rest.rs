@@ -1,5 +1,6 @@
 //! Rules of group R: REST resources and clients (Jakarta REST, Quarkus REST).
 
+mod path_segment_name;
 mod redundant_path_param_constraint;
 mod shared;
 
@@ -8,5 +9,7 @@ use super::Rule;
 use jtk_parser::ast::Tag;
 
 /// The checks on the AST, with the kinds of trees each checks.
-pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] =
-    &[(Rule::RedundantPathParamConstraint, &[Tag::Method], redundant_path_param_constraint::check)];
+pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
+    (Rule::RedundantPathParamConstraint, &[Tag::Method], redundant_path_param_constraint::check),
+    (Rule::PathSegmentName, &[Tag::Class, Tag::Method], path_segment_name::check),
+];

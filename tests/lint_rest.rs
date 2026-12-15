@@ -1,7 +1,7 @@
 //! The rules of group R: REST resources (Jakarta REST, Quarkus REST).
 
 mod common;
-use common::{fixed, lines_of, messages};
+use common::{fixed, lines_of, messages, violations, violations_with_options};
 
 #[test]
 fn redundant_path_param_constraint() {
@@ -179,4 +179,90 @@ interface ItemClient {
 }
 "#;
     assert!(lines_of("R001", source).is_empty());
+}
+
+#[test]
+fn path_segment_name() {
+    let source = r#"import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+
+@Path("/serviceItems/{itemId}")
+class ItemResource {
+    @GET
+    @Path("/service-items/{itemId}/sub_items")
+    Item get() { return null; }
+}
+"#;
+    assert_eq!(violations("R003", source), ["4:9 R003", "7:36 R003"]);
+    assert_eq!(
+        messages("R003", source),
+        [
+            "Path segment 'serviceItems' does not match pattern '[a-z0-9]+(-[a-z0-9]+)*'",
+            "Path segment 'sub_items' does not match pattern '[a-z0-9]+(-[a-z0-9]+)*'"
+        ]
+    );
+}
+
+#[test]
+fn path_segment_name_templates_and_values() {
+    let source = r#"import javax.ws.rs.Path;
+
+@Path("//items//v2/")
+interface ItemResource {
+    @Path("{id: [A-Z]{3}/[a-z]+}/v{version}/items.{format}/{Name}")
+    Item get();
+
+    @Path(Paths.ITEMS_BY_ID)
+    Item constant();
+
+    @Path("/items/" + "byName")
+    Item concatenated();
+
+    @Path(value = "/items\t/Big")
+    Item escaped();
+
+    @Path("")
+    Item empty();
+
+    @jakarta.ws.rs.Path("/Items")
+    Item qualified();
+
+    @com.example.Path("/Items")
+    Item other();
+}
+"#;
+    assert_eq!(violations("R003", source), ["11:11 R003", "14:19 R003", "14:19 R003", "20:27 R003"]);
+    assert_eq!(messages("R003", source)[1], "Path segment 'items ' does not match pattern '[a-z0-9]+(-[a-z0-9]+)*'");
+}
+
+#[test]
+fn path_segment_name_ignored_types() {
+    let source = r#"import jakarta.ws.rs.Path;
+import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
+
+@RegisterRestClient
+@Path("/serviceItems")
+interface ItemClient {
+    @Path("/byName")
+    Item get();
+
+    interface Nested {
+        @Path("/byName")
+        Item get();
+    }
+}
+"#;
+    assert!(lines_of("R003", source).is_empty());
+    let options = "[R003]\nignore-annotated-types = [\"com.example.External\"]\n";
+    assert_eq!(violations_with_options("R003", options, source).len(), 3);
+    let source = r#"import jakarta.ws.rs.Path;
+
+@com.example.External
+@Path("/serviceItems")
+class ItemResource {
+    @Path("/byName")
+    Item get() { return null; }
+}
+"#;
+    assert!(violations_with_options("R003", options, source).is_empty());
 }
