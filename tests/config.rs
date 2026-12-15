@@ -757,3 +757,44 @@ class A {
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(line_numbers(&out), ["7", "8"], "{out}");
 }
+
+/// Imports of `java.util.logging.Logger`, its package, its members and nested classes.
+const LOGGER_IMPORTS: &str = "import java.util.logging.Logger;
+import java.util.logging.Level;
+import static java.util.logging.Logger.getLogger;
+import java.util.logging.Logger.Inner;
+import java.util.logging.Logger.*;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.StringUtilsTest;
+import sun.misc.Unsafe;
+
+class A {}
+";
+
+#[test]
+fn illegal_import_illegal_classes() {
+    let config = "[lint]\nselect = [\"I002\"]\n\n[lint.options]\nI002 = { illegal-classes = [\"java.util.logging.Logger\", \"org.apache.commons.lang3.StringUtils\"] }\n";
+    let d = Dir::new("illegal-classes", &[("jtk.toml", config), ("A.java", LOGGER_IMPORTS)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["1", "6", "8"], "{out}");
+}
+
+#[test]
+fn illegal_import_regexp() {
+    let config = r#"[lint]
+select = ["I002"]
+
+[lint.options]
+I002 = { regexp = true, illegal-pkgs = ["sun", 'org\.apache\.commons\.lang3?'], illegal-classes = ['java\.util\.logging\.Logger(\..*)?', 'java\.util\.logging'] }
+"#;
+    let d = Dir::new("illegal-import-regexp", &[("jtk.toml", config), ("A.java", LOGGER_IMPORTS)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["1", "3", "4", "5", "6", "7", "8"], "{out}");
+
+    let config =
+        "[lint]\nselect = [\"I002\"]\n\n[lint.options]\nI002 = { regexp = true, illegal-classes = [\"Logger(\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(code, 2);
+    assert!(err.contains("invalid pattern `Logger(`"), "{err}");
+}

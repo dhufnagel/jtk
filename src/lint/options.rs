@@ -114,15 +114,59 @@ pub struct Max {
     pub max: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+/// Checkstyle IllegalImport's `illegalPkgs`, `illegalClasses` and `regexp`.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(try_from = "IllegalImportNames")]
 pub struct IllegalImport {
-    pub illegal_pkgs: Vec<String>,
+    names: IllegalImportNames,
+    /// With `regexp`, the patterns of both lists, packages as `(?:package)\..*`; empty otherwise.
+    patterns: Vec<NamePattern>,
 }
 
-impl Default for IllegalImport {
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+struct IllegalImportNames {
+    /// The packages whose classes, subpackages and members may not be imported.
+    illegal_pkgs: Vec<String>,
+    /// The imports, by fully qualified name, that may not appear: as in Checkstyle, an entry matches only an
+    /// import of exactly that name, not static imports of its members, its nested classes or `.*`.
+    illegal_classes: Vec<String>,
+    /// Whether the entries of both lists are regular expressions that match the whole imported name.
+    regexp: bool,
+}
+
+impl Default for IllegalImportNames {
     fn default() -> Self {
-        IllegalImport { illegal_pkgs: strings(&["sun"]) }
+        IllegalImportNames { illegal_pkgs: strings(&["sun"]), illegal_classes: Vec::new(), regexp: false }
+    }
+}
+
+impl TryFrom<IllegalImportNames> for IllegalImport {
+    type Error = String;
+
+    fn try_from(names: IllegalImportNames) -> Result<Self, String> {
+        let mut patterns = Vec::new();
+        if names.regexp {
+            for package in &names.illegal_pkgs {
+                NamePattern::new(package)?;
+                patterns.push(NamePattern::new(&format!(r"(?:{package})\..*"))?);
+            }
+            for class in &names.illegal_classes {
+                patterns.push(NamePattern::new(class)?);
+            }
+        }
+        Ok(IllegalImport { names, patterns })
+    }
+}
+
+impl IllegalImport {
+    /// Whether an import of `name`, spelled as Checkstyle does (`a.b.C.member`, `a.b.*`), is illegal.
+    pub fn is_illegal(&self, name: &str) -> bool {
+        if self.names.regexp {
+            return self.patterns.iter().any(|p| p.matches(name));
+        }
+        let in_package = |p: &String| name.strip_prefix(p.as_str()).is_some_and(|rest| rest.starts_with('.'));
+        self.names.illegal_pkgs.iter().any(in_package) || self.names.illegal_classes.iter().any(|c| c == name)
     }
 }
 
@@ -347,6 +391,16 @@ pub enum AccessModifier {
 pub struct NamePattern(Regex);
 
 impl NamePattern {
+    /// The pattern, or an error that shows it as given if it is not a valid regular expression.
+    pub fn new(pattern: &str) -> Result<Self, String> {
+        // Compiled alone first, so that an error shows the pattern as configured.
+        Regex::new(pattern).map_err(|e| format!("invalid pattern `{pattern}`: {e}"))?;
+        match Regex::new(&format!("^(?:{pattern})$")) {
+            Ok(whole) => Ok(NamePattern(whole)),
+            Err(e) => Err(format!("invalid pattern `{pattern}` as a whole name: {e}")),
+        }
+    }
+
     pub fn matches(&self, name: &str) -> bool {
         self.0.is_match(name)
     }
@@ -360,13 +414,7 @@ impl PartialEq for NamePattern {
 
 impl<'de> Deserialize<'de> for NamePattern {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let pattern = String::deserialize(deserializer)?;
-        // Compiled alone first, so that an error shows the pattern as configured.
-        Regex::new(&pattern).map_err(|e| de::Error::custom(format!("invalid pattern `{pattern}`: {e}")))?;
-        match Regex::new(&format!("^(?:{pattern})$")) {
-            Ok(whole) => Ok(NamePattern(whole)),
-            Err(e) => Err(de::Error::custom(format!("invalid pattern `{pattern}` as a whole name: {e}"))),
-        }
+        NamePattern::new(&String::deserialize(deserializer)?).map_err(de::Error::custom)
     }
 }
 
