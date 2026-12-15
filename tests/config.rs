@@ -193,6 +193,81 @@ class D {
 }
 
 #[test]
+fn magic_number_ignore_annotation() {
+    let source = r#"@Cache(maxAge = 600)
+class A {
+    @Size(max = 366) String name;
+    @Throttled(maxCallsPerSecond = 100)
+    void f(@Min(18) int age) {
+        @Max(65) int b = 3;
+        java.util.List<@Size(max = 4) String> c = null;
+    }
+}
+"#;
+    let d = Dir::new("magic-number-annotation", &[("jtk.toml", "[lint]\nselect = [\"A015\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["1", "3", "4", "5", "6", "6", "7"], "{out}");
+
+    let config = "[lint]\nselect = [\"A015\"]\n\n[lint.options]\nA015 = { ignore-annotation = true }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["6"], "{out}");
+}
+
+#[test]
+fn magic_number_ignore_hash_code_method() {
+    let source = r#"class A {
+    int a;
+    @Override
+    public int hashCode() {
+        java.util.function.IntSupplier s = () -> 37 * a;
+        return 31 * a + 17 + new Object() { int f() { return 5; } }.f();
+    }
+    int hashCode(int seed) {
+        return 31 * seed;
+    }
+    int other() {
+        return 31 * a;
+    }
+}
+"#;
+    let d = Dir::new("magic-number-hash-code", &[("jtk.toml", "[lint]\nselect = [\"A015\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["5", "6", "6", "6", "9", "12"], "{out}");
+
+    let config = "[lint]\nselect = [\"A015\"]\n\n[lint.options]\nA015 = { ignore-hash-code-method = true }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["6", "9", "12"], "{out}");
+}
+
+#[test]
+fn magic_number_ignore_field_declaration() {
+    let source = r#"class A {
+    int a = 5;
+    int[] b = {6, 7};
+    final int[] c = new int[8];
+    @Size(max = 9) String d;
+    Object e = new Object() { int f = 10; int g() { return 11; } };
+    void m() { int h = 12; }
+    enum E { X; int i = 13; }
+    record R(int x) { static int j = 14; }
+    Runnable r = () -> { int k = 15; };
+    int l = foo(16);
+    static int foo(int x) { return x; }
+}
+"#;
+    let d = Dir::new("magic-number-field", &[("jtk.toml", "[lint]\nselect = [\"A015\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["2", "3", "3", "4", "5", "6", "6", "7", "8", "9", "10", "11"], "{out}");
+
+    let config = "[lint]\nselect = [\"A015\"]\n\n[lint.options]\nA015 = { ignore-field-declaration = true }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["4", "6", "7", "8", "10"], "{out}");
+}
+
+#[test]
 fn avoid_static_import_excludes() {
     let config = "[lint]\nselect = [\"I003\"]\n\n[lint.options]\nI003 = { excludes = [\"java.lang.Math.max\", \" org.hamcrest.Matchers.*\"] }\n";
     let source = r#"import static java.lang.Math.max;

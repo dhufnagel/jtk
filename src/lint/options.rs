@@ -196,15 +196,27 @@ impl Default for DeclarationUsageDistance {
     }
 }
 
+/// Checkstyle MagicNumber's `ignoreNumbers`, `ignoreAnnotation`, `ignoreHashCodeMethod` and `ignoreFieldDeclaration`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct MagicNumber {
     pub ignore_numbers: Vec<f64>,
+    /// Whether numbers in annotations are allowed.
+    pub ignore_annotation: bool,
+    /// Whether numbers in `hashCode()` methods are allowed.
+    pub ignore_hash_code_method: bool,
+    /// Whether numbers in the declarations of non-final fields of classes, records and anonymous classes are allowed.
+    pub ignore_field_declaration: bool,
 }
 
 impl Default for MagicNumber {
     fn default() -> Self {
-        MagicNumber { ignore_numbers: vec![-1.0, 0.0, 1.0, 2.0] }
+        MagicNumber {
+            ignore_numbers: vec![-1.0, 0.0, 1.0, 2.0],
+            ignore_annotation: false,
+            ignore_hash_code_method: false,
+            ignore_field_declaration: false,
+        }
     }
 }
 
