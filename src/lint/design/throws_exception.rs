@@ -17,11 +17,12 @@
 //! `@AroundInvoke`, `@AroundConstruct` or `@AroundTimeout` of `jakarta.interceptor` or `javax.interceptor`), and
 //! methods with a parameter of one of the types of the option `ignore-parameter-types`, by default `InvocationContext`
 //! of both packages, whose `proceed()` declares `throws Exception`; this covers the helpers an interceptor passes the
-//! context to. Annotations and parameter types match as in A003's `ignore-annotations`: by qualified name, or by
-//! simple name unless a single-type import names another type so. Array and varargs parameters do not match.
+//! context to. The interceptor annotations are recognized like the test annotations. Parameter types match like the
+//! annotations of A003's `ignore-annotations`, as Checkstyle matches types: by qualified name, or by simple name
+//! unless a single-type import names another type so. Array and varargs parameters do not match.
 //! Constructors are always checked.
 
-use super::{has_annotation, has_parameter_type, qualified_name, simple_name, single_type_imports};
+use super::{has_parameter_type, qualified_name, simple_name, single_type_imports};
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{ClassDecl, ClassKind, K, MethodDecl, Modifier, Tree};
@@ -109,7 +110,7 @@ fn is_ignored(method: &MethodDecl, context: &Context) -> bool {
     let is_annotated = |names: &[&str]| annotations.iter().any(|a| names.contains(&resolve(a, unit).as_str()));
     if is_annotated(TEST_ANNOTATIONS)
         || is_annotated(CONFIGURATION_ANNOTATIONS)
-        || has_annotation(&method.mods.annotations, INTERCEPTOR_ANNOTATIONS, unit)
+        || is_annotated(INTERCEPTOR_ANNOTATIONS)
         || has_parameter_type(&method.params, &context.options.throws_exception.ignore_parameter_types, unit)
     {
         return true;

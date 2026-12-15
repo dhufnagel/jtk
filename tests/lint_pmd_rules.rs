@@ -96,6 +96,11 @@ class A {
 }
 ";
     assert_eq!(lines_of("A010", source), [9]);
+    let unimported = "class A {
+    @AroundInvoke Object a(Object context) throws Exception { return null; }
+}
+";
+    assert_eq!(lines_of("A010", unimported), [2]);
 }
 
 #[test]
@@ -113,6 +118,11 @@ class B {
 }
 ";
     assert_eq!(lines_of("A010", source), [5, 6, 7, 10]);
+    let unimported = "class A {
+    Object a(InvocationContext context) throws Exception { return null; }
+}
+";
+    assert_eq!(lines_of("A010", unimported), Vec::<usize>::new());
 }
 
 #[test]

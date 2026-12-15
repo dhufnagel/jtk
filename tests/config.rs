@@ -285,16 +285,27 @@ class A {
     void c(java.util.concurrent.Callable<String> task) throws Exception {}
     void d(String name) throws Exception {}
 }
+
+class B {
+    Object e(InvocationContext context) throws Exception { return null; }
+}
 "#;
     let d = Dir::new("throws-exception", &[("jtk.toml", "[lint]\nselect = [\"A010\"]\n"), ("A.java", source)]);
-    let lines = |out: &str| -> Vec<String> { out.lines().map(|l| l.split(':').nth(1).unwrap().to_string()).collect() };
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
-    assert_eq!(lines(&out), ["6", "7", "8"], "{out}");
+    assert_eq!(line_numbers(&out), ["6", "7", "8"], "{out}");
 
     let config = "[lint]\nselect = [\"A010\"]\n\n[lint.options]\nA010 = { ignore-parameter-types = [\"com.example.Task\", \"java.util.concurrent.Callable\"] }\n";
     std::fs::write(d.path("jtk.toml"), config).unwrap();
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
-    assert_eq!(lines(&out), ["5", "8"], "{out}");
+    assert_eq!(line_numbers(&out), ["5", "8", "12"], "{out}");
+
+    std::fs::write(
+        d.path("jtk.toml"),
+        "[lint]\nselect = [\"A010\"]\n\n[lint.options]\nA010 = { ignore-parameter-types = [] }\n",
+    )
+    .unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["5", "6", "7", "8", "12"], "{out}");
 }
 
 #[test]
