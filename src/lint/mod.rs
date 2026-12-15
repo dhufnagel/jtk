@@ -168,6 +168,7 @@ rules! {
     OneTopLevelClass "A006" ["OneTopLevelClass"] [],
     PackageDirectory "A007" ["PackageDeclaration"] [],
     OverloadOrder "A008" ["OverloadMethodsDeclarationOrder"] [],
+    ConstructorGrouping "A109" ["ConstructorsDeclarationGrouping"] [],
     ThrowsException "A010" [] ["SignatureDeclareThrowsException"],
     AbstractWithoutAbstract "A011" [] ["AbstractClassWithoutAbstractMethod"],
     DeclarationUsageDistance "A014" ["VariableDeclarationUsageDistance"] [],
@@ -262,7 +263,6 @@ rules! {
     CollectorToList "S155" [] [],
     PublicConstructorInAbstractClass "A020" [] [],
     CommentedOutCode "A101" [] [],
-    ConstructorGrouping "A109" ["ConstructorsDeclarationGrouping"] [],
     ConcatenatedLogMessage "L008" [] [],
 }
 

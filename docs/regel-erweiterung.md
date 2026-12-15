@@ -40,6 +40,8 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 
 **Nachtrag 29.11.2026:** B285 (unbenutzte public-, protected- und package-private-Methode, IntelliJ `unused`) ist umgesetzt, nicht im Standard-Set. Die Regel braucht als erste die Namen des ganzen Projekts (Stufe 3): Die CLI liest dafür alle Java-Dateien unter dem Verzeichnis der `jtk.toml` und die Templates und Ressourcen der Option `used-in`. Einstiegspunkte von Jakarta EE und Quarkus (`@Observes`, `@Provider`, `@RegisterForReflection`, JSON-Binding von REST-DTOs, Implementierungen von `@Path`-Interfaces, …) sind ausgenommen, siehe `src/lint/bugs/unused_method.rs`. Auf dem Backend von digitale-praxis meldet sie mit konfiguriertem Template-Verzeichnis 81 Methoden; eine Einzelprüfung der ersten Fassung (145 Treffer) ergab 61 Fehlalarme (Qute-Templates, CDI-Observer, JSON-B), die die Ausnahmen jetzt alle abfangen.
 
+**Nachtrag 15.12.2026:** A109 ist vergeben: Checkstyle ConstructorsDeclarationGrouping, bis jtk 0.10 Teil von A008 (siehe [regel-analyse.md](regel-analyse.md)). Neue A-Regeln aus weiteren Tools beginnen bei A110.
+
 | Kategorie | Neue Regeln | Codes | ★ |
 |---|---:|---|---:|
 | B Fehlerquellen | 251 | B035–B285 | 19 |

@@ -1,8 +1,8 @@
 //! A008: overloaded methods that are not declared next to each other (Checkstyle OverloadMethodsDeclarationOrder).
 //!
 //! As in Checkstyle, a method is reported if the previous method with its name is not directly before it. Stray
-//! semicolons between members count as members. The methods of annotation types are not checked. Constructors are
-//! A109.
+//! semicolons between members count as members. The methods of annotation types and of enum constant bodies are not
+//! checked. Constructors are A109.
 
 use std::collections::HashMap;
 
