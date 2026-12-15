@@ -1005,9 +1005,9 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 
 | Code | Regel | Stufe | Fix | Herkunft | Beispiel | Hinweis |
 |---|---|---|---|---|---|---|
-| R001 | Redundante Not-null-Bedingung auf Pfadparameter ★ ✅ umgesetzt | 2 | ✅ | GitHub-Issue #20 | `Item get(@RestPath @NotNull UUID id)` | `@NotEmpty` nur bei Template ohne Regex, `@NotBlank` nie (`%20`); nicht in REST-Clients |
-| R002 | Name eines Query-Parameters entspricht nicht dem Muster ✅ umgesetzt | 2 | – | GitHub-Issue #19 | `List<Item> list(@RestQuery("page_size") int pageSize)` | Optionen `pattern` (ganzer Name, Standard `[a-z][a-zA-Z0-9]*`) und `ignore-annotated` (Standard `@RegisterRestClient`); nur explizite Namen von `@RestQuery`/`@QueryParam`, auch Felder und Record-Komponenten (Bean-Parameter); nicht im Standard-Set |
-| R003 | Pfadsegment passt nicht auf das Muster ✅ umgesetzt | 1 | – | GitHub-Issue #61 | `@Path("/serviceItems/{itemId}")` → `/service-items/{itemId}` | Optionen `pattern` (Standard kebab-case) und `ignore-annotated` (Standard `@RegisterRestClient`); Templates und gemischte Segmente (`v{version}`) übersprungen; nicht im Standard-Set |
+| R001 | Redundante Not-null-Bedingung auf Pfadparameter ★ ✅ umgesetzt | 2 | ✅ | GitHub-Issue #20 | `Item get(@RestPath @NotNull UUID id)` | `@NotEmpty` nur bei Template ohne Regex, `@NotBlank` nie (`%20`); `@NotNull` nicht, wenn alle `@Path` in Sicht (Methode und deklarierende Klasse) konstant sind und keines das Template deklariert; nicht in REST-Clients |
+| R002 | Name eines Query-Parameters entspricht nicht dem Muster ✅ umgesetzt | 2 | – | GitHub-Issue #19 | `List<Item> list(@RestQuery("page_size") int pageSize)` | Optionen `pattern` (ganzer Name, Standard `[a-z][a-zA-Z0-9]*`) und `ignore-annotated` (Standard `@RegisterRestClient`); nur explizite Namen von `@RestQuery`/`@QueryParam`, auch Felder, Record-Komponenten (Bean-Parameter), Setter und Text-Blöcke; nicht im Standard-Set |
+| R003 | Pfadsegment passt nicht auf das Muster ✅ umgesetzt | 1 | – | GitHub-Issue #61 | `@Path("/serviceItems/{itemId}")` → `/service-items/{itemId}` | Optionen `pattern` (Standard kebab-case) und `ignore-annotated` (Standard `@RegisterRestClient`); Templates und gemischte Segmente (`v{version}`) übersprungen, `}` ohne `{` ist Text; auch Text-Blöcke; nicht im Standard-Set |
 
 ## 4. Durch bestehende jtk-Regeln abgedeckt
 

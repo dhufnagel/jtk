@@ -79,10 +79,10 @@ pub struct RuleOptions {
     pub same_return_value: SameReturnValue,
     #[serde(rename = "T007")]
     pub test_method_prefix: TestMethodPrefix,
-    #[serde(rename = "R003")]
-    pub path_segment_name: PathSegmentName,
-    #[serde(rename = "R002")]
-    pub query_param_name: QueryParamName,
+    #[serde(rename = "R003", deserialize_with = "path_segment_name")]
+    pub path_segment_name: RestNamePattern,
+    #[serde(rename = "R002", deserialize_with = "query_param_name")]
+    pub query_param_name: RestNamePattern,
 }
 
 impl Default for RuleOptions {
@@ -122,8 +122,8 @@ impl Default for RuleOptions {
             forbidden_method_name: ForbiddenMethodName::default(),
             same_return_value: SameReturnValue::default(),
             test_method_prefix: TestMethodPrefix::default(),
-            path_segment_name: PathSegmentName::default(),
-            query_param_name: QueryParamName::default(),
+            path_segment_name: RestNamePattern::new(PATH_SEGMENT_NAME),
+            query_param_name: RestNamePattern::new(QUERY_PARAM_NAME),
         }
     }
 }
@@ -696,43 +696,53 @@ pub struct ForbiddenName {
     pub message: String,
 }
 
-/// The pattern R003 matches the literal segments of `@Path` values against, and the annotations of types it skips.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
-pub struct PathSegmentName {
+/// The options of R002 and R003, which check REST names (query parameter names, path segments): the pattern names
+/// must match as a whole, and the annotations (qualified) of types that are skipped with their nested types, by
+/// default REST clients, which follow the conventions of the API they call. A missing option takes the rule's default,
+/// as the rules' default patterns differ.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RestNamePattern {
     pub pattern: NamePattern,
-    /// Annotations (qualified) of types whose paths are not checked, such as REST clients that call foreign APIs.
     pub ignore_annotated: Vec<String>,
 }
 
-impl Default for PathSegmentName {
-    /// Kebab-case segments; REST clients are skipped.
-    fn default() -> Self {
-        PathSegmentName {
-            pattern: NamePattern::new("[a-z0-9]+(-[a-z0-9]+)*").expect("valid pattern"),
-            ignore_annotated: strings(&["org.eclipse.microprofile.rest.client.inject.RegisterRestClient"]),
+/// R002's default pattern: lower camel case.
+const QUERY_PARAM_NAME: &str = "[a-z][a-zA-Z0-9]*";
+
+/// R003's default pattern: kebab-case.
+const PATH_SEGMENT_NAME: &str = "[a-z0-9]+(-[a-z0-9]+)*";
+
+impl RestNamePattern {
+    /// The options with the pattern, skipping REST clients.
+    fn new(pattern: &str) -> Self {
+        RestNamePattern {
+            pattern: NamePattern::new(pattern).expect("valid pattern"),
+            ignore_annotated: strings(&[super::rest::REGISTER_REST_CLIENT]),
         }
+    }
+
+    /// The configured options, the missing ones taken from the defaults.
+    fn deserialize<'de, D: Deserializer<'de>>(deserializer: D, defaults: Self) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields, rename_all = "kebab-case")]
+        struct Configured {
+            pattern: Option<NamePattern>,
+            ignore_annotated: Option<Vec<String>>,
+        }
+        let configured = Configured::deserialize(deserializer)?;
+        Ok(RestNamePattern {
+            pattern: configured.pattern.unwrap_or(defaults.pattern),
+            ignore_annotated: configured.ignore_annotated.unwrap_or(defaults.ignore_annotated),
+        })
     }
 }
 
-/// The pattern R002 requires of query parameter names, and the annotations of the types it skips.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
-pub struct QueryParamName {
-    /// The pattern the explicit names must match as a whole.
-    pub pattern: NamePattern,
-    /// Annotations (qualified) of the types whose query parameters are not checked, with their nested types.
-    pub ignore_annotated: Vec<String>,
+fn query_param_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<RestNamePattern, D::Error> {
+    RestNamePattern::deserialize(deserializer, RestNamePattern::new(QUERY_PARAM_NAME))
 }
 
-impl Default for QueryParamName {
-    /// Lower camel case, and REST clients skipped: the API they call dictates their names.
-    fn default() -> Self {
-        QueryParamName {
-            pattern: NamePattern::new("[a-z][a-zA-Z0-9]*").expect("valid pattern"),
-            ignore_annotated: strings(&["org.eclipse.microprofile.rest.client.inject.RegisterRestClient"]),
-        }
-    }
+fn path_segment_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<RestNamePattern, D::Error> {
+    RestNamePattern::deserialize(deserializer, RestNamePattern::new(PATH_SEGMENT_NAME))
 }
 
 fn strings(values: &[&str]) -> Vec<String> {

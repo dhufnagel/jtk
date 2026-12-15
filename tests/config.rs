@@ -1013,10 +1013,19 @@ fn path_segment_name_options() {
     let d = Dir::new("path-segment-name", &[("jtk.toml", config), ("A.java", source)]);
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     assert!(
-        out.contains(":1:23: R003 Path segment 'service-items' does not match pattern '[a-z][a-zA-Z0-9]*'"),
+        out.contains(":1:23: R003 Path segment 'service-items' does not match the pattern '[a-z][a-zA-Z0-9]*'"),
         "{out}"
     );
     assert_eq!(out.matches("R003").count(), 1, "{out}");
+
+    let external = "@com.example.External\n@jakarta.ws.rs.Path(\"/serviceItems\")\nclass B {}\n";
+    std::fs::write(d.path("B.java"), external).unwrap();
+    let config =
+        "[lint]\nselect = [\"R003\"]\n\n[lint.options]\nR003 = { ignore-annotated = [\"com.example.External\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (code, out, err) = jtk(&d, &["lint", &d.path("B.java")]);
+    assert_eq!(code, 0, "{err}");
+    assert!(!out.contains("R003"), "{out}");
 
     for (options, error) in [
         ("pattern = \"[a-z\"", "invalid pattern `[a-z`"),
@@ -1032,18 +1041,24 @@ fn path_segment_name_options() {
 
 #[test]
 fn query_param_name_options() {
-    let source = "class A {\n    Object list(@org.jboss.resteasy.reactive.RestQuery(\"pageSize\") int size) { return null; }\n}\n";
+    let source = "@com.example.External\nclass A {\n    Object list(@org.jboss.resteasy.reactive.RestQuery(\"page_size\") int size) { return null; }\n}\n";
     let d = Dir::new("query-param-name", &[("A.java", source)]);
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     assert!(!out.contains("R002"), "not in the default set: {out}");
 
-    let config = "[lint]\nselect = [\"R002\"]\n\n[lint.options]\nR002 = { pattern = \"^[a-z]+(_[a-z]+)*$\" }\n";
+    let config = "[lint]\nselect = [\"R002\"]\n\n[lint.options]\nR002 = { ignore-annotated = [] }\n";
     std::fs::write(d.path("jtk.toml"), config).unwrap();
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     assert!(
-        out.contains(":2:56: R002 Query parameter name 'pageSize' does not match the pattern '^[a-z]+(_[a-z]+)*$'"),
+        out.contains(":3:56: R002 Query parameter name 'page_size' does not match the pattern '[a-z][a-zA-Z0-9]*'"),
         "{out}"
     );
+    let config =
+        "[lint]\nselect = [\"R002\"]\n\n[lint.options]\nR002 = { ignore-annotated = [\"com.example.External\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (code, out, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(code, 0, "{err}");
+    assert!(!out.contains("R002"), "{out}");
 
     for (options, error) in [
         ("pattern = \"[a-z\"", "invalid pattern `[a-z`"),
