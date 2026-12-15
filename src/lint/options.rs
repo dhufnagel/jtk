@@ -117,16 +117,17 @@ pub struct Max {
     pub max: u32,
 }
 
-/// Checkstyle IllegalImport's `illegalPkgs`, `illegalClasses` and `regexp`.
+/// Checkstyle IllegalImport's `illegalPkgs`, `illegalClasses` and `regexp`. Unlike in Checkstyle, a class also matches
+/// the static imports of its members, its nested classes and its members on demand.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(try_from = "IllegalImportNames")]
 pub struct IllegalImport(IllegalNames);
 
 #[derive(Debug, Clone, PartialEq)]
 enum IllegalNames {
-    /// Packages, which match the names in them, and classes, which match only their own name.
+    /// Packages, which match the names in them, and classes, which match their own name and the names in them.
     Exact { packages: Vec<String>, classes: Vec<String> },
-    /// Regular expressions that match the whole name, packages followed by `.` and anything.
+    /// Regular expressions that match the whole name: packages followed by `.` and anything, classes optionally so.
     Patterns(Vec<NamePattern>),
 }
 
@@ -152,7 +153,7 @@ impl TryFrom<IllegalImportNames> for IllegalImport {
             return Ok(IllegalImport::exact(names));
         }
         let packages = names.illegal_pkgs.iter().map(|p| NamePattern::followed_by(p, r"\..*"));
-        let classes = names.illegal_classes.iter().map(|c| NamePattern::new(c));
+        let classes = names.illegal_classes.iter().map(|c| NamePattern::followed_by(c, r"(\..*)?"));
         Ok(IllegalImport(IllegalNames::Patterns(packages.chain(classes).collect::<Result<_, _>>()?)))
     }
 }
@@ -172,7 +173,8 @@ impl IllegalImport {
     pub fn is_illegal(&self, name: &str) -> bool {
         match &self.0 {
             IllegalNames::Exact { packages, classes } => {
-                packages.iter().any(|p| is_in_package(name, p)) || classes.iter().any(|c| c == name)
+                let in_class = |class: &String| name == class || is_in_package(name, class);
+                packages.iter().any(|p| is_in_package(name, p)) || classes.iter().any(in_class)
             }
             IllegalNames::Patterns(patterns) => patterns.iter().any(|p| p.matches(name)),
         }

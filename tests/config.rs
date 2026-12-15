@@ -799,7 +799,8 @@ fn illegal_import_illegal_classes() {
     let config = "[lint]\nselect = [\"I002\"]\n\n[lint.options]\nI002 = { illegal-classes = [\"java.util.logging.Logger\", \"org.apache.commons.lang3.StringUtils\"] }\n";
     let d = Dir::new("illegal-classes", &[("jtk.toml", config), ("A.java", LOGGER_IMPORTS)]);
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
-    assert_eq!(line_numbers(&out), ["1", "6", "8"], "{out}");
+    // The class with its static members, nested classes and members on demand, but not `StringUtilsTest`.
+    assert_eq!(line_numbers(&out), ["1", "3", "4", "5", "6", "8"], "{out}");
 }
 
 #[test]
@@ -808,7 +809,7 @@ fn illegal_import_regexp() {
 select = ["I002"]
 
 [lint.options]
-I002 = { regexp = true, illegal-pkgs = ["sun", 'org\.apache\.commons\.lang3?'], illegal-classes = ['java\.util\.logging\.Logger(\..*)?', 'java\.util\.logging'] }
+I002 = { regexp = true, illegal-pkgs = ["sun", 'org\.apache\.commons\.lang3?'], illegal-classes = ['java\.util\.logging\.Logg(er)'] }
 "#;
     let d = Dir::new("illegal-import-regexp", &[("jtk.toml", config), ("A.java", LOGGER_IMPORTS)]);
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);

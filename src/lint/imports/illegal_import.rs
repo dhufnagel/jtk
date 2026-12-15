@@ -3,11 +3,11 @@
 //! single imports, such as `java.util.logging.Logger` in a project that logs through a facade.
 //!
 //! As in Checkstyle, an import's name is the whole name after `import` or `import static`: `a.b.C.member` for a
-//! static import, `a.b.*` on demand. A package matches the names that start with it and a `.`; a class matches only
-//! its own name, so `import static java.util.logging.Logger.getLogger`, `java.util.logging.Logger.Nested` and
-//! `java.util.logging.Logger.*` are not illegal for `java.util.logging.Logger`. With `regexp`, the entries are
-//! regular expressions that match the whole name, packages followed by `.` and anything, so
-//! `java\.util\.logging\.Logger(\..*)?` forbids the class with its members and nested classes.
+//! static import, `a.b.*` on demand. A package matches the names that start with it and a `.`. Unlike in Checkstyle,
+//! where a class matches only its own name, a class also matches the names in it, so that a forbidden class cannot
+//! be reached through `import static java.util.logging.Logger.getLogger`, `java.util.logging.Logger.Nested` or
+//! `java.util.logging.Logger.*`. With `regexp`, the entries are regular expressions that match the whole name,
+//! packages followed by `.` and anything, classes optionally so.
 
 use super::imported_name;
 use crate::lint::tree::Context;
