@@ -275,6 +275,7 @@ rules! {
     RedundantPathParamConstraint "R001" [] [],
     SameReturnValue "A065" [] [],
     TestMethodPrefix "T007" [] [],
+    PathSegmentName "R003" [] [],
 }
 
 impl Rule {

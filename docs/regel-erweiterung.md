@@ -1006,6 +1006,7 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | Code | Regel | Stufe | Fix | Herkunft | Beispiel | Hinweis |
 |---|---|---|---|---|---|---|
 | R001 | Redundante Not-null-Bedingung auf Pfadparameter ★ ✅ umgesetzt | 2 | ✅ | GitHub-Issue #20 | `Item get(@RestPath @NotNull UUID id)` | `@NotEmpty` nur bei Template ohne Regex, `@NotBlank` nie (`%20`); nicht in REST-Clients |
+| R003 | Pfadsegment passt nicht auf das Muster ✅ umgesetzt | 1 | – | GitHub-Issue #61 | `@Path("/serviceItems/{itemId}")` → `/service-items/{itemId}` | Optionen `pattern` (Standard kebab-case) und `ignore-annotated-types` (Standard `@RegisterRestClient`); Templates und gemischte Segmente (`v{version}`) übersprungen; nicht im Standard-Set |
 
 ## 4. Durch bestehende jtk-Regeln abgedeckt
 
