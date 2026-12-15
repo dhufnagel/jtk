@@ -982,33 +982,37 @@ class SumTest extends BaseTest {
 fn unnecessary_test_prefix_no_fix_when_unsafe_to_rename() {
     let cases = [
         // The new name is taken, also by an overload or in another class of the file.
-        "@Test void testSum() {}\n    void sum(int x) {}",
-        "@Test void testSum() {}\n    class Inner { void sum() {} }",
+        ("@Test void testSum() {}\n    void sum(int x) {}", [4].as_slice()),
+        ("@Test void testSum() {}\n    class Inner { void sum() {} }", [4].as_slice()),
         // The new name is a method of Object.
-        "@Test void testHashCode() {}",
-        "@Test void testGetClass() {}",
+        ("@Test void testHashCode() {}", [4].as_slice()),
+        ("@Test void testGetClass() {}", [4].as_slice()),
         // The new name is called unqualified: a statically imported or inherited method.
-        "@Test void testFail() {}\n    void other() { fail(); }",
+        ("@Test void testFail() {}\n    void other() { fail(); }", [4].as_slice()),
         // In a subclass, an unqualified call may then call an inherited method.
-        "@Test void testSize() {}\n    Object o = new java.util.ArrayList<String>() { void n() { testSize(); } };",
-        "@Test void testSize() {}\n    class Inner extends java.util.ArrayList<String> { void n() { testSize(); } }",
+        (
+            "@Test void testSize() {}\n    Object o = new java.util.ArrayList<String>() { void n() { testSize(); } };",
+            [4].as_slice(),
+        ),
+        (
+            "@Test void testSize() {}\n    class Inner extends java.util.ArrayList<String> { void n() { testSize(); } }",
+            [4].as_slice(),
+        ),
         // The old name is declared twice.
-        "@Test void testSum() {}\n    void testSum(int x) {}",
+        ("@Test void testSum() {}\n    void testSum(int x) {}", [4].as_slice()),
         // Another method would get the same name.
-        "@Test void testSum() {}\n    @Test void test_sum() {}",
+        ("@Test void testSum() {}\n    @Test void test_sum() {}", [4, 5].as_slice()),
         // A call on another object may be another method.
-        "@Test void testSum() {}\n    void other(SumTest t) { t.testSum(); }",
-        "@Test void testSum() {}\n    Runnable other(SumTest t) { return t::testSum; }",
-        "@Test void testSum() {}\n    void other() { super.testSum(); }",
+        ("@Test void testSum() {}\n    void other(SumTest t) { t.testSum(); }", [4].as_slice()),
+        ("@Test void testSum() {}\n    Runnable other(SumTest t) { return t::testSum; }", [4].as_slice()),
+        ("@Test void testSum() {}\n    void other() { super.testSum(); }", [4].as_slice()),
         // The name in a string: @MethodSource, reflection.
-        "@Test void testSum() {}\n    String name = \"testSum\";",
-        "@Test void testSum() {}\n    String name = \"SumTest#testSum\";",
+        ("@Test void testSum() {}\n    String name = \"testSum\";", [4].as_slice()),
+        ("@Test void testSum() {}\n    String name = \"SumTest#testSum\";", [4].as_slice()),
     ];
-    for members in cases {
+    for (members, lines) in cases {
         let source = format!("import org.junit.jupiter.api.Test;\n\nclass SumTest {{\n    {members}\n}}\n");
-        let both_reported = members.contains("test_sum");
-        let expected_lines: &[usize] = if both_reported { &[4, 5] } else { &[4] };
-        assert_eq!(lines_of("T007", &source), expected_lines, "{source}");
+        assert_eq!(lines_of("T007", &source), lines, "{source}");
         assert_eq!(unsafe_fixed("T007", &source), source);
     }
 }

@@ -204,6 +204,10 @@ class A {
     public static final int MAX = 9;
     public static int max() { return MAX; }
 }
+interface I {
+    static int api() { return 6; }
+    default int open() { return 7; }
+}
 "#;
     let options = r#"A065 = { visibilities = ["public", "protected"] }"#;
     assert_eq!(
@@ -212,6 +216,7 @@ class A {
             "3:23 A065 method always returns 1",
             "4:25 A065 method always returns 2",
             "9:23 A065 method always returns MAX",
+            "12:16 A065 method always returns 6",
         ]
     );
 }

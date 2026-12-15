@@ -22,7 +22,7 @@
 //! shared instance (`Collections.emptySet()`, `Base64.getEncoder()`) and accessors that keep callers from inlining a
 //! constant whose value may change later. Methods with `@Override`, parameters, no body (`abstract`, `native`) or
 //! return type `void`, and constructors are never checked; in anonymous classes and enum constant bodies only
-//! `private` methods are.
+//! `private` methods can be.
 //!
 //! A named constant is reported in `private` methods. In others, it is only reported as a simple name of a `static
 //! final` field of an enclosing type whose declared type is primitive or `String` (`return DEFAULT_TIMEOUT;`): other
@@ -199,6 +199,7 @@ fn enclosing_field<'t>(name: &str, context: &Context<'t>) -> Option<Field<'t>> {
     })
 }
 
+/// The field of the name that the class declares.
 fn field_of<'t>(class: &'t ClassDecl, name: &str) -> Option<Field<'t>> {
     let mut fields = class.members.iter().flat_map(|member| match &member.kind {
         K::Vars(vars) => vars.as_slice(),

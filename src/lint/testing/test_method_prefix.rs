@@ -86,13 +86,16 @@ fn renamed<'p>(name: &str, prefixes: &'p [String]) -> Option<(&'p str, String)> 
     strip_prefix(name, prefixes).map(|(prefix, rest)| (prefix, decapitalize(rest)))
 }
 
+/// The edits that put the new name at the ranges.
 fn rename_edits(ranges: Vec<Range<usize>>, new_name: &str) -> Vec<Edit> {
     ranges.into_iter().map(|range| Edit::new(range, new_name.to_string())).collect()
 }
 
 /// What a tree is for the rename.
 enum Place {
-    /// The old name at the range, to rename.
+    /// A declaration of a method with the old name, at the range.
+    Declaration(Range<usize>),
+    /// A call or method reference with the old name, at the range, to rename.
     Rename(Range<usize>),
     /// A tree that forbids the rename.
     Forbidden,
@@ -138,6 +141,10 @@ impl Rename<'_> {
     /// declaring the method.
     fn visit(&mut self, tree: &Tree, in_subclass: bool) {
         match self.place(tree, in_subclass) {
+            Place::Declaration(range) => {
+                self.declarations += 1;
+                self.ranges.push(range);
+            }
             Place::Rename(range) => self.ranges.push(range),
             Place::Forbidden => self.safe = false,
             Place::Other => {}
@@ -149,15 +156,12 @@ impl Rename<'_> {
         tree.for_each_child(&mut |child| self.visit(child, in_subclass));
     }
 
-    /// What the tree is for the rename, counting the declarations of the old name.
-    fn place(&mut self, tree: &Tree, in_subclass: bool) -> Place {
+    /// What the tree is for the rename.
+    fn place(&self, tree: &Tree, in_subclass: bool) -> Place {
         let (old, new) = (self.old, self.new);
         match &tree.kind {
             K::Method(method) if self.takes_new_name(&method.name) => Place::Forbidden,
-            K::Method(method) if method.name == old => {
-                self.declarations += 1;
-                Place::Rename(method.name_pos..method.name_pos + old.len())
-            }
+            K::Method(method) if method.name == old => Place::Declaration(method.name_pos..method.name_pos + old.len()),
             K::MethodInvocation { select, .. } => match &select.kind {
                 K::Ident(name) if name == new => Place::Forbidden,
                 K::Ident(name) if name == old && in_subclass => Place::Forbidden,

@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use jtk::lint::{RuleOptions, Selection, Settings, fix, fix_with, lint, lint_file};
+use jtk::lint::{Diagnostic, RuleOptions, Selection, Settings, fix, fix_with, lint, lint_file};
 use jtk::newlines::line_column;
 
 /// The rules whose code starts with one of the comma-separated prefixes.
@@ -14,19 +14,16 @@ fn selection(code: &str) -> Selection {
 
 /// The violations of the rules whose code starts with `code`, as `line:column CODE`.
 pub fn violations(code: &str, source: &str) -> Vec<String> {
-    let diagnostics = lint(source, &selection(code)).unwrap();
-    diagnostics
-        .iter()
-        .map(|d| {
-            let (line, column) = line_column(source, d.offset);
-            format!("{line}:{column} {}", d.rule.code())
-        })
-        .collect()
+    located(&lint(source, &selection(code)).unwrap(), source)
 }
 
 /// The violations of the rules whose code starts with `code` in code of the Java version, as `line:column CODE`.
 pub fn violations_in_java(code: &str, java_version: u32, source: &str) -> Vec<String> {
-    let diagnostics = lint(source, &selection(code).with_java_version(java_version)).unwrap();
+    located(&lint(source, &selection(code).with_java_version(java_version)).unwrap(), source)
+}
+
+/// The diagnostics as `line:column CODE`.
+fn located(diagnostics: &[Diagnostic], source: &str) -> Vec<String> {
     diagnostics
         .iter()
         .map(|d| {
