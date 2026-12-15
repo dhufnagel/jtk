@@ -507,7 +507,7 @@ impl NamePattern {
     /// The `pattern` as configured followed by the regular expression `suffix`, with errors that show the pattern
     /// as configured.
     fn followed_by(pattern: &str, suffix: &str) -> Result<Self, String> {
-        Regex::new(pattern).map_err(|e| format!("invalid pattern `{pattern}`: {e}"))?;
+        compile(pattern)?;
         match Regex::new(&format!("^(?:{pattern}){suffix}$")) {
             Ok(whole) => Ok(NamePattern { whole, configured: pattern.to_string() }),
             Err(e) => Err(format!("invalid pattern `{pattern}` as a whole name: {e}")),
@@ -560,9 +560,13 @@ impl PartialEq for SearchPattern {
 impl<'de> Deserialize<'de> for SearchPattern {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let pattern = String::deserialize(deserializer)?;
-        let regex = Regex::new(&pattern).map_err(|e| de::Error::custom(format!("invalid pattern `{pattern}`: {e}")))?;
-        Ok(SearchPattern(regex))
+        Ok(SearchPattern(compile(&pattern).map_err(de::Error::custom)?))
     }
+}
+
+/// The regular expression `pattern`, with an error that shows it as configured.
+fn compile(pattern: &str) -> Result<Regex, String> {
+    Regex::new(pattern).map_err(|e| format!("invalid pattern `{pattern}`: {e}"))
 }
 
 /// Checkstyle JavaNCSS's `methodMaximum`, `classMaximum`, `recordMaximum` and `fileMaximum`.
@@ -748,6 +752,17 @@ pub enum DeclarationKind {
     /// Classes, interfaces, enums, records and annotation types.
     Type,
     Field,
+}
+
+impl DeclarationKind {
+    /// The kind as messages name it, such as `Method` in "Method name 'x' is forbidden".
+    pub fn label(self) -> &'static str {
+        match self {
+            DeclarationKind::Method => "Method",
+            DeclarationKind::Type => "Type",
+            DeclarationKind::Field => "Field",
+        }
+    }
 }
 
 /// The pattern R003 matches the literal segments of `@Path` values against, and the annotations of types it skips.

@@ -66,11 +66,7 @@ fn check_name(kind: DeclarationKind, name: &str, offset: usize, mods: &Mods, con
 }
 
 fn message(kind: DeclarationKind, name: &str, forbidden: &ForbiddenPattern) -> String {
-    let kind = match kind {
-        DeclarationKind::Method => "Method",
-        DeclarationKind::Type => "Type",
-        DeclarationKind::Field => "Field",
-    };
+    let kind = kind.label();
     match &forbidden.message {
         Some(message) => format!("{kind} name '{name}' is forbidden: {message}"),
         None => format!("{kind} name '{name}' matches the forbidden pattern '{}'", forbidden.pattern.as_str()),
