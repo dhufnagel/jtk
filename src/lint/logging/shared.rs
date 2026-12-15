@@ -96,6 +96,22 @@ pub(in crate::lint) fn names_type(tree: &Tree, qualified: &str, unit: &Tree) -> 
     }
 }
 
+/// Whether the qualifier is `String` or `java.lang.String`, and `String` is not declared or imported in the file.
+pub(in crate::lint) fn is_java_lang_string(tree: &Tree, unit: &Tree) -> bool {
+    match &tree.kind {
+        K::Ident(name) => {
+            name == "String"
+                && !declares_type(unit, name)
+                && !imports(unit)
+                    .iter()
+                    .filter_map(type_import)
+                    .any(|(import, on_demand)| !on_demand && import.rsplit('.').next() == Some(name))
+        }
+        K::MemberSelect { .. } => names_type(tree, "java.lang.String", unit),
+        _ => false,
+    }
+}
+
 /// Whether the modifiers have an annotation naming the type `qualified`.
 pub(in crate::lint) fn has_annotation(mods: &Mods, qualified: &str, unit: &Tree) -> bool {
     mods.annotations.iter().any(|a| matches!(&a.kind, K::Annotation { ty, .. } if names_type(ty, qualified, unit)))

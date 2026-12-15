@@ -230,6 +230,7 @@ rules! {
     PlaceholderCount "L004" [] ["InvalidLogMessageFormat"],
     ThrowableNotLast "L006" [] [],
     LogGuardLevel "L009" [] [],
+    StringFormatted "M038" [] [],
     PathOf "M043" [] [],
     MethodNamedLikeClass "N015" [] ["MethodWithSameNameAsEnclosingClass"],
     ExtendsObject "S028" [] ["ExtendsObject"],
@@ -278,7 +279,7 @@ impl Rule {
             Rule::DiamondOperator => 7,
             Rule::EnhancedSwitch => 14,
             Rule::UseVar => 10,
-            Rule::TextBlock => 15,
+            Rule::TextBlock | Rule::StringFormatted => 15,
             Rule::IdenticalCatch => 7,
             Rule::EnhancedFor => 5,
             Rule::SealedPermits | Rule::UnnecessaryPermits => 17,
@@ -298,9 +299,9 @@ impl Rule {
             "A044", "A059", "B035", "B054", "B078", "B086", "B087", "B090", "B093", "B096", "B101", "B108", "B140",
             "B142", "B143", "B150", "B168", "B205", "B219", "B241", "B280", "B286", "K001", "K002", "K006", "K010",
             "K016", "K023", "K024", "K026", "K027", "K042", "K043", "K047", "K058", "L002", "L004", "L006", "L009",
-            "M043", "N015", "S028", "S036", "S047", "S056", "S057", "S059", "S070", "S102", "S113", "S129", "S137",
-            "T001", "T004", "T005", "T009", "T025", "T032", "T033", "T035", "T037", "T040", "T049", "T060", "T062",
-            "V008", "V014", // Rules that SonarQube's default profile also reports.
+            "M038", "M043", "N015", "S028", "S036", "S047", "S056", "S057", "S059", "S070", "S102", "S113", "S129",
+            "S137", "T001", "T004", "T005", "T009", "T025", "T032", "T033", "T035", "T037", "T040", "T049", "T060",
+            "T062", "V008", "V014", // Rules that SonarQube's default profile also reports.
             "A020", "A101", "B148", "B174", "L008", "S030", "S155",
         ];
         DEFAULT.contains(&self.code()) || self.code().starts_with('N') && self.code() <= "N012"
