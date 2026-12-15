@@ -10,15 +10,16 @@
 //! round adds the import: it rewrites a neighbouring import, so the fixes of the other calls overlap it and wait for
 //! the next round. No fix with comments inside the parentheses.
 //!
-//! Projects that take the time from one place, such as a static facade or an injected `Clock`, configure the
-//! expression that replaces the whole call per class in the option `replacements` (keys are the qualified names
-//! below; others are a configuration error), such as `TimeSource.currentDate()` for `java.time.LocalDate`; classes
-//! without an entry keep the fix above. The fix is safe even though the time source may use another zone: it is
-//! configured on purpose. The class of the option `import` (one for all entries, as they usually call the same
-//! source; expressions such as `clock.today()` need none) is imported like `ZoneId`, also by a file of its package
-//! without import. Where that fails (its simple name is imported from elsewhere, declared in the file, used without
-//! import, or the file has no imports), there is no fix, as the expression may not compile. No fix with comments
-//! inside the call either.
+//! Projects that take the time from one place, such as a static facade or an injected `Clock`, configure the expression
+//! that replaces the whole call per class in the option `replacements` (keys are the qualified names below; others are
+//! a configuration error), such as `TimeSource.currentDate()` for `java.time.LocalDate`; classes without an entry keep
+//! the fix above. The expression should be a primary, such as a method call, since calls may follow it
+//! (`.minusMinutes(15)`), and must compile wherever `now()` is called: a field such as an injected `clock` does not in
+//! static code. The fix is safe even though the time source may use another zone: it is configured on purpose. The
+//! class of the option `import` (one for all entries, as they usually call the same source; expressions such as
+//! `clock.today()` need none) is imported like `ZoneId`, also by a file of its package without import. Where that fails
+//! (its simple name is imported from elsewhere, declared in the file, used without import, or the file has no imports),
+//! there is no fix, as the expression may not compile. No fix with comments inside the call either.
 //!
 //! Limits: the class must be named by its qualified name or a simple name imported from `java.time` (or
 //! `java.time.chrono`) and not declared in the file (nor, if imported on demand, in a file of the same name next to
@@ -65,7 +66,8 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     let simple = class_name.rsplit('.').next().unwrap_or(class_name);
     let diagnostic =
         Diagnostic::new(Rule::DefaultTimeZone, tree.start, format!("{simple}.now() uses the default time zone"));
-    let replacement = context.options.default_time_zone.replacements.get(*class_name);
+    let options = &context.options.default_time_zone;
+    let replacement = options.replacements.get(*class_name);
     // The configured replacement replaces the whole call, the default fix only the parentheses.
     let replaced = if replacement.is_some() { tree.start..tree.end } else { select.end..tree.end };
     if context.tokens().has_comment(replaced.clone()) {
@@ -73,7 +75,7 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
         return;
     }
     let edits = match replacement {
-        Some(replacement) => replacement_edits(replaced, replacement, unit, context),
+        Some(replacement) => replacement_edits(replaced, replacement, options.import.as_deref(), unit, context),
         None => Some(zone_id_edits(replaced, unit, context)),
     };
     diagnostics.push(match edits {
@@ -82,11 +84,18 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     });
 }
 
-/// The edits that replace the call with the configured expression and import the class of the option `import` if
-/// needed; `None` if it cannot be imported.
-fn replacement_edits(call: Range<usize>, replacement: &str, unit: &Tree, context: &Context) -> Option<Vec<Edit>> {
+/// The edits that replace the call with the configured expression and import the class `import` if needed; `None`
+/// if it cannot be imported.
+fn replacement_edits(
+    call: Range<usize>,
+    replacement: &str,
+    import: Option<&str>,
+    unit: &Tree,
+    context: &Context,
+) -> Option<Vec<Edit>> {
     let mut edits = Vec::new();
-    match context.options.default_time_zone.import.as_deref().map(|import| reference(unit, import, context)) {
+    let import_reference = import.map(|import| reference(unit, import, context));
+    match import_reference {
         None | Some(Reference::Simple) => {}
         Some(Reference::Import(edit)) => edits.push(edit),
         Some(Reference::Qualified) => return None,

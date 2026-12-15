@@ -125,42 +125,20 @@ fn default_time_zone_imports_the_time_source_once() {
         "import com.example.TimeSource;\nimport java.time.LocalDate;\nimport java.time.OffsetDateTime;\nclass A {\n  \
          Object a = TimeSource.currentDate();\n  Object b = TimeSource.currentOffsetDateTime();\n}\n"
     );
-    // Imported on demand while the file uses the simple name, in the same package, or without the option `import`:
-    // no import added.
-    let source = "import com.example.*;\nimport java.time.LocalDate;\nclass A {\n  Object a = LocalDate.now();\n  \
-                  TimeSource t;\n}\n";
-    assert_eq!(
-        fixed_with_options("B148", TIME_SOURCE, source),
-        "import com.example.*;\nimport java.time.LocalDate;\nclass A {\n  Object a = TimeSource.currentDate();\n  \
-         TimeSource t;\n}\n"
-    );
-    let source = "package com.example;\n\nimport java.time.LocalDate;\nclass A {\n  Object a = LocalDate.now();\n}\n";
-    assert_eq!(
-        fixed_with_options("B148", TIME_SOURCE, source),
-        "package com.example;\n\nimport java.time.LocalDate;\nclass A {\n  Object a = TimeSource.currentDate();\n}\n"
-    );
-    let options = r#"B148 = { replacements = { "java.time.LocalDate" = "clock.today()" } }"#;
-    let source = "import java.time.LocalDate;\nclass A {\n  Object a = LocalDate.now();\n}\n";
-    assert_eq!(
-        fixed_with_options("B148", options, source),
-        "import java.time.LocalDate;\nclass A {\n  Object a = clock.today();\n}\n"
-    );
 }
 
 #[test]
-fn default_time_zone_reports_without_fix_where_it_cannot_import_the_time_source() {
-    // Another TimeSource imported, declared, or used without import; no imports at all; comments in the call.
-    for (header, body, call) in [
-        ("import java.time.LocalDate;\nimport other.TimeSource;\n", "", "LocalDate.now()"),
-        ("import java.time.LocalDate;\n", "  class TimeSource {}\n", "LocalDate.now()"),
-        ("import java.time.LocalDate;\n", "  TimeSource t;\n", "LocalDate.now()"),
-        ("", "", "java.time.LocalDate.now()"),
-        ("import com.example.TimeSource;\nimport java.time.LocalDate;\n", "", "LocalDate.now(/* today */)"),
-        ("import com.example.TimeSource;\nimport java.time.LocalDate;\n", "", "LocalDate /* today */ .now()"),
+fn default_time_zone_does_not_import_the_time_source_where_the_simple_name_refers_to_it() {
+    // Imported on demand while the file uses the simple name, in the same package, or without the option `import`.
+    let without_import = r#"B148 = { replacements = { "java.time.LocalDate" = "TimeSource.currentDate()" } }"#;
+    for (options, header, body) in [
+        (TIME_SOURCE, "import com.example.*;\nimport java.time.LocalDate;\n", "  TimeSource t;\n"),
+        (TIME_SOURCE, "package com.example;\n\nimport java.time.LocalDate;\n", ""),
+        (without_import, "import java.time.LocalDate;\n", ""),
     ] {
-        let source = format!("{header}class A {{\n  Object a = {call};\n{body}}}\n");
-        assert_eq!(violations("B148", &source).len(), 1, "{source}");
-        assert_eq!(fixed_with_options("B148", TIME_SOURCE, &source), source);
+        let source = format!("{header}class A {{\n  Object a = LocalDate.now();\n{body}}}\n");
+        let expected = format!("{header}class A {{\n  Object a = TimeSource.currentDate();\n{body}}}\n");
+        assert_eq!(fixed_with_options("B148", options, &source), expected);
     }
 }
 

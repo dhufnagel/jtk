@@ -312,7 +312,7 @@ pub struct DefaultTimeZone {
     #[serde(deserialize_with = "time_classes")]
     pub replacements: BTreeMap<String, String>,
     /// The class, by qualified name, that the fix imports with a replacement, such as `com.example.TimeSource`.
-    #[serde(deserialize_with = "qualified_class")]
+    #[serde(deserialize_with = "qualified_import")]
     pub import: Option<String>,
 }
 
@@ -327,7 +327,7 @@ fn time_classes<'de, D: Deserializer<'de>>(deserializer: D) -> Result<BTreeMap<S
     }
 }
 
-fn qualified_class<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+fn qualified_import<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
     let class = String::deserialize(deserializer)?;
     if !class.contains('.') {
         return Err(de::Error::custom(format!("`import` must be a qualified class name, not `{class}`")));
