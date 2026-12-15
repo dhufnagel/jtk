@@ -905,10 +905,8 @@ class SumTest {
         SumTest.this.testSum();
         Runnable r = this::testSum;
         Runnable s = SumTest.this::testSum;
-        new Thread() {
-            public void run() {
-                testSum();
-            }
+        Runnable t = () -> {
+            testSum();
         };
     }
 }
@@ -927,16 +925,23 @@ class SumTest {
         SumTest.this.sum();
         Runnable r = this::sum;
         Runnable s = SumTest.this::sum;
-        new Thread() {
-            public void run() {
-                sum();
-            }
+        Runnable t = () -> {
+            sum();
         };
     }
 }
 "#;
     assert_eq!(unsafe_fixed("T007", source), expected);
     assert_eq!(unsafe_fixed("T007", expected), expected);
+    let subclass = r#"import org.junit.jupiter.api.Test;
+
+class SumTest extends BaseTest {
+    @Test void testSum() {}
+    @Test void sumTwice() { testSum(); }
+}
+"#;
+    let result = unsafe_fixed("T007", subclass);
+    assert!(result.contains("@Test void sum() {}\n    @Test void sumTwice() { sum(); }"), "{result}");
 }
 
 #[test]
@@ -945,6 +950,14 @@ fn test_method_prefix_no_fix_when_unsafe_to_rename() {
         // The new name is taken, also by an overload or in another class of the file.
         "@Test void testSum() {}\n    void sum(int x) {}",
         "@Test void testSum() {}\n    class Inner { void sum() {} }",
+        // The new name is a method of Object.
+        "@Test void testHashCode() {}",
+        "@Test void testGetClass() {}",
+        // The new name is called unqualified: a statically imported or inherited method.
+        "@Test void testFail() {}\n    void other() { fail(); }",
+        // In a subclass, an unqualified call may then call an inherited method.
+        "@Test void testSize() {}\n    Object o = new java.util.ArrayList<String>() { void n() { testSize(); } };",
+        "@Test void testSize() {}\n    class Inner extends java.util.ArrayList<String> { void n() { testSize(); } }",
         // The old name is declared twice.
         "@Test void testSum() {}\n    void testSum(int x) {}",
         // Another method would get the same name.
