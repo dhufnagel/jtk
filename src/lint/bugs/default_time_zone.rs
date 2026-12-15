@@ -131,7 +131,7 @@ fn may_be_in_package(simple: &str, unit: &Tree, context: &Context) -> bool {
 }
 
 /// How the fix refers to a class: `java.time.ZoneId`, or the class of the option `import`.
-enum Reference {
+pub(in crate::lint) enum Reference {
     /// By the simple name, which already refers to it.
     Simple,
     /// By the simple name, with this edit that imports it.
@@ -141,7 +141,7 @@ enum Reference {
 }
 
 /// How the fix refers to the class `qualified`.
-fn reference(unit: &Tree, qualified: &str, context: &Context) -> Reference {
+pub(in crate::lint) fn reference(unit: &Tree, qualified: &str, context: &Context) -> Reference {
     let (package, simple) = qualified.rsplit_once('.').unwrap_or(("", qualified));
     let type_imports: Vec<(String, bool)> = imports(unit).iter().filter_map(type_import).collect();
     let single = type_imports.iter().find(|(name, on_demand)| !on_demand && name.rsplit('.').next() == Some(simple));

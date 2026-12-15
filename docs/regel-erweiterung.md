@@ -44,6 +44,8 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 
 **Nachtrag 15.12.2026:** B286 ist vergeben: `throw new` von `Exception`, `RuntimeException`, `Error` oder `Throwable` (PMD AvoidThrowingRawExceptionTypes), im Standard-Set. B021 bleibt bei Checkstyles IllegalThrows für `throws`-Klauseln, so meldet `throws Exception` weiterhin nur A010. Neue B-Regeln aus weiteren Tools beginnen bei B287.
 
+**Nachtrag 15.12.2026:** S189 ist vergeben (GitHub-Issue #55): `Arrays.stream(new T[] {a, b})` und `Arrays.asList(a, b).stream()` statt `Stream.of(a, b)`, im Standard-Set, mit sicherem Fix. Leere Arrays und Listen meldet sie nicht (dafür wäre `Stream.empty()` das Ziel, siehe S150), `List.of(a, b).stream()` auch nicht, weil es null-Elemente ablehnt. Neue S-Regeln aus weiteren Tools beginnen bei S190.
+
 | Kategorie | Neue Regeln | Codes | ★ |
 |---|---:|---|---:|
 | B Fehlerquellen | 252 | B035–B286 | 19 |
@@ -517,6 +519,7 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | S185 | Wertprüfung vor gleichwertigem return oder Zuweisung überflüssig | 1 | ✅ | eclipse-cleanup:REMOVE_REDUNDANT_COMPARISON_STATEMENT | `if (i == 0) return 0; return i;` → `return i;` | nur == mit Literal oder Konstante |
 | S186 | compareTo auf Wrapper statt statischem compare | 1 | ✅ | eclipse-cleanup:PRIMITIVE_COMPARISON | `Integer.valueOf(a).compareTo(b)` → `Integer.compare(a, b)` |  |
 | S187 | getClass() == X.class statt instanceof bei finaler Klasse | 2 | ⚠️ | eclipse-cleanup:INSTANCEOF | `o.getClass() == String.class` → `o instanceof String` | nur für final-Klassen der Datei oder des JDK; bei o == null wirft getClass(), instanceof nicht |
+| S189 | Stream.of statt Arrays.stream/Arrays.asList für aufgezählte Elemente ✅ umgesetzt | 1 | ✅ | github:#55 | `Arrays.stream(new String[] {"a", "b"})` → `Stream.of("a", "b")` | int/long/double-Arrays → IntStream/LongStream/DoubleStream.of; Typargument `Stream.<T>of`, wo die Elemente einen anderen Typ haben können |
 
 ### M: Modernisierung
 

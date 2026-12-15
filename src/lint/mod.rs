@@ -265,6 +265,7 @@ rules! {
     PublicConstructorInAbstractClass "A020" [] [],
     CommentedOutCode "A101" [] [],
     ConcatenatedLogMessage "L008" [] [],
+    StreamOf "S189" [] [],
 }
 
 impl Rule {
@@ -301,7 +302,8 @@ impl Rule {
             "M043", "N015", "S028", "S036", "S047", "S056", "S057", "S059", "S070", "S102", "S113", "S129", "S137",
             "T001", "T004", "T005", "T009", "T025", "T032", "T033", "T035", "T037", "T040", "T049", "T060", "T062",
             "V008", "V014", // Rules that SonarQube's default profile also reports.
-            "A020", "A101", "B148", "B174", "L008", "S030", "S155",
+            "A020", "A101", "B148", "B174", "L008", "S030", "S155", // From GitHub issues.
+            "S189",
         ];
         DEFAULT.contains(&self.code()) || self.code().starts_with('N') && self.code() <= "N012"
     }
