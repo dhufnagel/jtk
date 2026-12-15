@@ -74,7 +74,7 @@ pub struct RuleOptions {
     #[serde(rename = "B286")]
     pub raw_exception_thrown: RawExceptionThrown,
     #[serde(rename = "X005")]
-    pub forbidden_method_name: ForbiddenMethodName,
+    pub forbidden_name: ForbiddenName,
     #[serde(rename = "A065")]
     pub same_return_value: SameReturnValue,
     #[serde(rename = "T007")]
@@ -119,7 +119,7 @@ impl Default for RuleOptions {
             default_time_zone: DefaultTimeZone::default(),
             unused_method: UnusedMethod::default(),
             raw_exception_thrown: RawExceptionThrown::default(),
-            forbidden_method_name: ForbiddenMethodName::default(),
+            forbidden_name: ForbiddenName::default(),
             same_return_value: SameReturnValue::default(),
             test_method_prefix: TestMethodPrefix::default(),
             path_segment_name: PathSegmentName::default(),
@@ -536,6 +536,35 @@ impl<'de> Deserialize<'de> for NamePattern {
     }
 }
 
+/// A regular expression searched for in a name, as `Manager$` is found in `UserManager` and `^get[A-Z]` in `getName`:
+/// unlike [`NamePattern`], it matches the whole name only if anchored with `^…$`.
+#[derive(Debug, Clone)]
+pub struct SearchPattern(Regex);
+
+impl SearchPattern {
+    pub fn is_found_in(&self, name: &str) -> bool {
+        self.0.is_match(name)
+    }
+
+    pub fn as_str(&self) -> &str {
+        self.0.as_str()
+    }
+}
+
+impl PartialEq for SearchPattern {
+    fn eq(&self, other: &Self) -> bool {
+        self.as_str() == other.as_str()
+    }
+}
+
+impl<'de> Deserialize<'de> for SearchPattern {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let pattern = String::deserialize(deserializer)?;
+        let regex = Regex::new(&pattern).map_err(|e| de::Error::custom(format!("invalid pattern `{pattern}`: {e}")))?;
+        Ok(SearchPattern(regex))
+    }
+}
+
 /// Checkstyle JavaNCSS's `methodMaximum`, `classMaximum`, `recordMaximum` and `fileMaximum`.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
@@ -678,22 +707,47 @@ pub enum Visibility {
     PackagePrivate,
 }
 
-/// The method names X005 forbids, and the annotations of methods it skips.
+/// The names X005 forbids, and the annotations of declarations it skips.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
-pub struct ForbiddenMethodName {
-    pub forbidden: Vec<ForbiddenName>,
-    /// Annotations (qualified) of methods whose names are not checked.
+pub struct ForbiddenName {
+    pub forbidden: Vec<ForbiddenPattern>,
+    /// Annotations (qualified) of declarations whose names are not checked.
     pub ignore_annotated: Vec<String>,
 }
 
-/// A forbidden name, and why it is forbidden.
+/// A forbidden name of one kind of declaration and access, and why it is forbidden.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct ForbiddenName {
-    pub pattern: NamePattern,
-    /// The reason, or what to name the method instead, shown after the name.
-    pub message: String,
+pub struct ForbiddenPattern {
+    #[serde(default)]
+    pub kind: DeclarationKind,
+    pub pattern: SearchPattern,
+    /// The access levels of the declarations checked, all if empty.
+    #[serde(default)]
+    pub visibility: Vec<AccessModifier>,
+    /// The reason, or what to name the declaration instead, shown after the name.
+    pub message: Option<String>,
+}
+
+impl ForbiddenPattern {
+    /// Whether the entry forbids the name of a declaration of the kind and access.
+    pub fn forbids(&self, kind: DeclarationKind, access: AccessModifier, name: &str) -> bool {
+        self.kind == kind
+            && (self.visibility.is_empty() || self.visibility.contains(&access))
+            && self.pattern.is_found_in(name)
+    }
+}
+
+/// The kinds of declarations whose names X005 checks.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum DeclarationKind {
+    #[default]
+    Method,
+    /// Classes, interfaces, enums, records and annotation types.
+    Type,
+    Field,
 }
 
 /// The pattern R003 matches the literal segments of `@Path` values against, and the annotations of types it skips.

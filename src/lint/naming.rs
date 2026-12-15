@@ -111,7 +111,7 @@ fn report_variable(rule: Rule, variable: &VarDecl, format: Format, diagnostics: 
 }
 
 /// Whether a variable declaration (`K::Vars`) declares fields: its parent is a class body.
-fn is_field(context: &Context) -> bool {
+pub(in crate::lint) fn is_field(context: &Context) -> bool {
     matches!(context.parent().map(|p| &p.kind), Some(K::Class(_) | K::NewClass { .. }))
 }
 

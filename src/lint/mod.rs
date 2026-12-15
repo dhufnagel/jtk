@@ -271,7 +271,7 @@ rules! {
     RedundantRecordAccessor "S188" [] [],
     UnnecessaryOptionalGet "S165" [] [],
     StreamOf "S189" [] [],
-    ForbiddenMethodName "X005" [] [],
+    ForbiddenName "X005" [] [],
     RedundantPathParamConstraint "R001" [] [],
     SameReturnValue "A065" [] [],
     TestMethodPrefix "T007" [] [],
