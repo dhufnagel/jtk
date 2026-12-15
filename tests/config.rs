@@ -347,6 +347,25 @@ fn default_time_zone_replacements() {
 }
 
 #[test]
+fn illegal_throws_class_names_in_throw_statements() {
+    let source = r#"class A {
+    void a() { throw new Exception("not found"); }
+    void b() { throw new java.lang.Exception(); }
+    void c() { throw new RuntimeException(); }
+    void d() throws Exception {}
+}
+"#;
+    let d = Dir::new("illegal-throws-new", &[("jtk.toml", "[lint]\nselect = [\"B021\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["4"], "{out}");
+
+    let config = "[lint]\nselect = [\"B021\"]\n\n[lint.options]\nB021 = { illegal-class-names = [\"Exception\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["2", "3", "5"], "{out}");
+}
+
+#[test]
 fn illegal_throws_ignore_parameter_types() {
     let source = r#"import org.mockito.invocation.InvocationOnMock;
 import com.example.Task;

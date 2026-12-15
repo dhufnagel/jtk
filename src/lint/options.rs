@@ -210,7 +210,8 @@ impl IllegalCatch {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct IllegalThrows {
-    /// The exception types reported, also when qualified with `java.lang`.
+    /// The exception types reported in `throws` clauses and `throw new` statements, also when qualified with
+    /// `java.lang`.
     pub illegal_class_names: Vec<String>,
     /// The types, by qualified name, of parameters that make a method's `throws` forced by an API, such as Mockito's
     /// `InvocationOnMock`, whose `callRealMethod()` declares `throws Throwable`. Empty by default, unlike A010's.

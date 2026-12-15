@@ -1,4 +1,4 @@
-//! The bug rules B005 to B021 that are Checkstyle checks with their default properties.
+//! The bug rules B005 to B021 that are Checkstyle checks with their default properties (B021 also with PMD's `throw new`).
 
 mod common;
 use common::{lines_of, messages, violations};
@@ -177,6 +177,42 @@ fn illegal_throws() {
 ";
     assert_eq!(violations("B021", source), ["2:21 B021", "2:48 B021", "3:16 B021", "6:35 B021"]);
     assert_eq!(messages("B021", source)[0], "Throwing 'RuntimeException' is not allowed");
+}
+
+#[test]
+fn illegal_throws_new() {
+    let source = "class A {
+    void f(int k) {
+        if (k == 0) throw new RuntimeException(\"zero\");
+        if (k == 1) throw new java.lang.Error();
+        if (k == 2) throw (new Throwable());
+        if (k == 3) throw new RuntimeException() {};
+        if (k == 4) throw new Exception();
+        if (k == 5) throw new IllegalStateException();
+        if (k == 6) throw new com.example.Error();
+        if (k == 7) throw this.new Error();
+        RuntimeException e = new RuntimeException();
+        throw e;
+    }
+}
+";
+    assert_eq!(violations("B021", source), ["3:31 B021", "4:31 B021", "5:32 B021", "6:31 B021"]);
+    assert_eq!(messages("B021", source)[0], "Throwing raw exception type 'RuntimeException'");
+    assert_eq!(messages("B021", source)[1], "Throwing raw exception type 'java.lang.Error'");
+}
+
+#[test]
+fn illegal_throws_new_checked_where_throws_clause_is_not() {
+    let source = "import org.mockito.invocation.InvocationOnMock;
+class A {
+    @Override public String toString() { throw new RuntimeException(); }
+    protected void finalize() throws Throwable { throw new Error(); }
+    Object answer(InvocationOnMock invocation) throws Throwable { throw new Throwable(); }
+    Runnable r = () -> { throw new RuntimeException(); };
+    static { if (true) throw new Error(); }
+}
+";
+    assert_eq!(lines_of("B021", source), [3, 4, 5, 5, 6, 7]);
 }
 
 #[test]

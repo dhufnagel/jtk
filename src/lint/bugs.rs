@@ -93,7 +93,7 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::SuspiciousOctalEscape, &[Tag::Literal], suspicious_octal_escape::check),
     (Rule::DoubleCheckedLocking, &[Tag::If], double_checked_locking::check),
     (Rule::IllegalCatch, &[Tag::Try], illegal_catch::check),
-    (Rule::IllegalThrows, &[Tag::Method], illegal_throws::check),
+    (Rule::IllegalThrows, &[Tag::Method, Tag::Throw], illegal_throws::check),
     (Rule::PrintStackTrace, &[Tag::MethodInvocation], print_stack_trace::check),
     (Rule::LostCause, &[Tag::Throw], lost_cause::check),
     (Rule::MissingSuperCall, &[Tag::Method], missing_super_call::check),

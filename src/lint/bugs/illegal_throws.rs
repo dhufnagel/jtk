@@ -1,22 +1,37 @@
 //! B021: declaring `throws RuntimeException`, `Error` or `Throwable` (Checkstyle IllegalThrows with its default
-//! properties, PMD AvoidThrowingRawExceptionTypes): it tells callers nothing about what can fail.
+//! properties), or throwing one with `throw new RuntimeException(...)` (PMD AvoidThrowingRawExceptionTypes): it tells
+//! callers nothing about what can fail.
 //!
-//! As in Checkstyle, `finalize` and methods annotated with `@Override` (whose signature the overridden method
-//! dictates) are not checked.
+//! Both use the option `illegal-class-names` and match a type the same way, by its name as written, also when
+//! qualified with `java.lang`, as Checkstyle does: a same-named class imported or declared elsewhere is reported too.
+//! The default follows Checkstyle, which allows `Exception` unlike PMD, so `throw new Exception(...)` is reported only
+//! if `Exception` is configured. As in PMD, `throw e` of a variable is not reported; neither is `outer.new Error()`,
+//! which creates an inner class.
 //!
-//! Unlike Checkstyle, methods with a parameter of one of the types of the option `ignore-parameter-types` are not
-//! checked either, since an API forces their `throws`: a helper that is passed Mockito's `InvocationOnMock` and calls
-//! its `callRealMethod()` must declare `throws Throwable`. The option is named like A010's and matches parameter types
-//! the same way: by qualified name, or by simple name unless a single-type import names another type so; array and
-//! varargs parameters do not match. Unlike A010's, its default is empty, as B021 follows Checkstyle's defaults.
+//! As in Checkstyle, the `throws` of `finalize` and of methods annotated with `@Override` (whose signature the
+//! overridden method dictates) are not checked.
+//!
+//! Unlike Checkstyle, the `throws` of methods with a parameter of one of the types of the option
+//! `ignore-parameter-types` are not checked either, since an API forces their `throws`: a helper that is passed
+//! Mockito's `InvocationOnMock` and calls its `callRealMethod()` must declare `throws Throwable`. The option is named
+//! like A010's and matches parameter types the same way: by qualified name, or by simple name unless a single-type
+//! import names another type so; array and varargs parameters do not match. Unlike A010's, its default is empty, as
+//! B021 follows Checkstyle's defaults.
+//!
+//! None of these exceptions applies to `throw` statements: an overridden method or an API dictates which exceptions a
+//! method may declare, not which type it creates.
 
 use super::illegal_catch::illegal_name;
 use crate::lint::design::has_parameter_type;
-use crate::lint::tree::Context;
+use crate::lint::tree::{Context, strip_parens};
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{K, Tree};
 
 pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
+    if let K::Throw(expression) = &tree.kind {
+        check_throw(expression, context, diagnostics);
+        return;
+    }
     let K::Method(method) = &tree.kind else { return };
     let text = context.text;
     let has_override = || {
@@ -44,5 +59,15 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
             let offset = dot.map_or(ty.start, |d| d.start);
             diagnostics.push(Diagnostic::new(Rule::IllegalThrows, offset, format!("Throwing '{name}' is not allowed")));
         }
+    }
+}
+
+/// Reports `throw new X(...)` of an illegal type, wherever the statement is.
+fn check_throw(expression: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
+    // Not `outer.new Error()`, which creates an inner class of `outer`.
+    let K::NewClass { outer: None, ident, .. } = &strip_parens(expression).kind else { return };
+    if let Some(name) = illegal_name(ident, context.text, &context.options.illegal_throws.illegal_class_names) {
+        let message = format!("Throwing raw exception type '{name}'");
+        diagnostics.push(Diagnostic::new(Rule::IllegalThrows, ident.start, message));
     }
 }
