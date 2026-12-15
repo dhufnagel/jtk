@@ -33,8 +33,10 @@
 //! Limits: `Arrays` must be `java.util.Arrays` by its qualified name or through the imports; statically imported
 //! `stream` and `asList` are not reported.
 
+use crate::lint::class_reference::class_name;
+use crate::lint::declarations::{Declared, declaration};
 use crate::lint::design::simple_name;
-use crate::lint::logging::shared::{Declared, class_name, declaration, names_type};
+use crate::lint::names::names_type;
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, LitKind, Tree, VarDecl};

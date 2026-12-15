@@ -9,8 +9,9 @@
 //! literal (`KEY.getBytes()`). Unlike PMD, variables that are not `final` are left out, as they may be assigned
 //! another key.
 
-use crate::lint::logging::shared::{Declared, constant_string, declaration, names_type};
-use crate::lint::tree::{Context, strip_parens};
+use crate::lint::declarations::{Declared, declaration};
+use crate::lint::names::names_type;
+use crate::lint::tree::{Context, constant_string, strip_parens};
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{K, Modifier, Tree};
 

@@ -12,8 +12,8 @@
 //! must have a placeholder. A single argument may also be an `Object[]` holding the values, so a call with one
 //! argument is only checked if that argument's type is locally known and no array.
 
-use crate::lint::logging::shared::{Api, Kind, constant_string, count_placeholders, kind, log_call};
-use crate::lint::tree::Context;
+use crate::lint::logging::shared::{Api, Kind, count_placeholders, kind, log_call};
+use crate::lint::tree::{Context, constant_string};
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::Tree;
 

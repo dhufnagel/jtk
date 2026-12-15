@@ -11,7 +11,8 @@
 //!
 //! Unsafe fix: changes the guard to the calls' level. The guard may have been the intended level, the call's wrong.
 
-use crate::lint::logging::shared::{Api, log_call, logger_api, names_type};
+use crate::lint::logging::shared::{Api, log_call, logger_api};
+use crate::lint::names::names_type;
 use crate::lint::tree::{Context, strip_parens};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, Tree};

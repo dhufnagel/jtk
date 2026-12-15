@@ -18,7 +18,8 @@
 //! declares no method of that name). `Collectors.toSet()` is not reported, as `Stream` has no `toSet()`.
 
 use super::shared_batch3::without_whitespace;
-use crate::lint::logging::shared::{Declared, declaration, imports, names_type, qualified_name};
+use crate::lint::declarations::{Declared, declaration};
+use crate::lint::names::{imports, names_type, qualified_name};
 use crate::lint::tree::{Context, for_each_descendant};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, Tree, VarDecl};

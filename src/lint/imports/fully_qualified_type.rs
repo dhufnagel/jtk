@@ -26,7 +26,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::{import_name, imported_name};
-use crate::lint::logging::shared::import_edit;
+use crate::lint::class_reference::import_edit;
 use crate::lint::tree::{Context, for_each_descendant, is_type_child};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, Tree};

@@ -18,10 +18,10 @@
 //! `String.format` argument is not known to be an array (it would be the varargs array), and the message has no
 //! comments.
 
-use crate::lint::logging::shared::{
-    Api, Declared, Kind, constant_string, declaration, is_java_lang_string, kind, log_call, names_type,
-};
-use crate::lint::tree::{Context, strip_parens};
+use crate::lint::declarations::{Declared, declaration};
+use crate::lint::logging::shared::{Api, Kind, kind, log_call};
+use crate::lint::names::{is_java_lang_string, names_type};
+use crate::lint::tree::{Context, constant_string, strip_parens};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, LitKind, Tree};
 

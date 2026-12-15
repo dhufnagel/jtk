@@ -8,8 +8,8 @@
 //! took the place of a value), the arguments after the exception are known not to be throwables, and moving does not
 //! reorder side effects (all moved arguments are names or literals) or comments.
 
-use crate::lint::logging::shared::{Api, Kind, constant_string, count_placeholders, kind, log_call};
-use crate::lint::tree::{Context, strip_parens};
+use crate::lint::logging::shared::{Api, Kind, count_placeholders, kind, log_call};
+use crate::lint::tree::{Context, constant_string, strip_parens};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, Tree};
 

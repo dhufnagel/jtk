@@ -5,9 +5,8 @@
 //! import names another type so.
 
 use crate::lint::design::has_annotation;
-use crate::lint::logging::shared::constant_string;
 use crate::lint::options::NamePattern;
-use crate::lint::tree::{Context, strip_parens};
+use crate::lint::tree::{Context, constant_string, strip_parens};
 use jtk_parser::ast::{K, LitKind, Tree, VarDecl};
 
 const REST_PATH: &str = "org.jboss.resteasy.reactive.RestPath";

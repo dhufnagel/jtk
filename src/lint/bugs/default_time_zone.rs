@@ -25,7 +25,8 @@
 //! `java.time.chrono`) and not declared in the file (nor, if imported on demand, in a file of the same name next to
 //! it); statically imported `now()` is not reported. `Instant.now()` and `Clock` are fine (no zone).
 
-use crate::lint::logging::shared::{Reference, class_name, declares_type, imports, names_type, reference, type_import};
+use crate::lint::class_reference::{Reference, class_name, reference};
+use crate::lint::names::{declares_type, imports, names_type, type_import};
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, Tree};

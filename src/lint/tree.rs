@@ -457,3 +457,34 @@ pub(super) fn span_removal_range(span: Range<usize>, text: &str) -> Range<usize>
         span.start..span.end + trailing
     }
 }
+
+/// The value of a string literal, or of a concatenation of string literals, if it has no escape sequences that
+/// could stand for `{`, `}` or `\` (Unicode and octal escapes): other escapes become a space. Made for the
+/// placeholders of log messages, it also serves the rules that only compare values without escapes.
+pub(in crate::lint) fn constant_string(tree: &Tree, text: &str) -> Option<String> {
+    match &strip_parens(tree).kind {
+        K::Literal(LitKind::String) => {
+            let literal = strip_parens(tree);
+            let content = text[literal.start..literal.end].strip_prefix('"')?.strip_suffix('"')?;
+            if content.starts_with("\"\"") {
+                return None;
+            }
+            let mut value = String::new();
+            let mut chars = content.chars();
+            while let Some(c) = chars.next() {
+                if c != '\\' {
+                    value.push(c);
+                    continue;
+                }
+                match chars.next()? {
+                    '\\' => value.push('\\'),
+                    'b' | 't' | 'n' | 'f' | 'r' | 's' | '"' | '\'' => value.push(' '),
+                    _ => return None,
+                }
+            }
+            Some(value)
+        }
+        K::Binary { op, lhs, rhs } if op == "+" => Some(constant_string(lhs, text)? + &constant_string(rhs, text)?),
+        _ => None,
+    }
+}

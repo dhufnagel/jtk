@@ -3,14 +3,17 @@
 //! Rules cover what the formatter does not: layout is left to `jtk` formatting (see `docs/regel-analyse.md`).
 
 mod bugs;
+mod class_reference;
 mod complexity;
 mod concurrency;
 mod custom;
+mod declarations;
 mod design;
 mod fix;
 mod imports;
 mod logging;
 mod modernization;
+mod names;
 mod naming;
 mod options;
 mod project;

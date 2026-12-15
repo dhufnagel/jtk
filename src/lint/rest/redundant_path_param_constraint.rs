@@ -38,7 +38,7 @@ use super::shared::{
     annotation_value, in_annotated_type, is_annotation, path_annotation, path_param_annotation, path_param_name,
     string_value, templates,
 };
-use crate::lint::logging::shared::{imports, qualified_name};
+use crate::lint::names::{imports, qualified_name};
 use crate::lint::tree::{Context, span_removal_range};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{ClassDecl, K, MethodDecl, Tree, VarDecl};

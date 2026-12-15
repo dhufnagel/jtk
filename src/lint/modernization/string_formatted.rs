@@ -13,7 +13,7 @@
 //! the literal. There is no fix if a comment is in `String.format(`, in those parentheses or between the format and
 //! the next argument (or the closing parenthesis).
 
-use crate::lint::logging::shared::is_java_lang_string;
+use crate::lint::names::is_java_lang_string;
 use crate::lint::tree::{Context, strip_parens};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, LitKind, Tree};

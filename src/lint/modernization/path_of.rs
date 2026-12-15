@@ -8,7 +8,7 @@
 //! `Paths` once nothing else (a method reference, a comment such as a Javadoc link) uses it. Calls with comments in
 //! `Paths.get` keep it.
 
-use crate::lint::logging::shared::{declares_type, imports, imports_type, qualified_name, type_import};
+use crate::lint::names::{declares_type, imports, imports_type, qualified_name, type_import};
 use crate::lint::tree::{Context, for_each_descendant, span_removal_range};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, Tree};
