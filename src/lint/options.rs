@@ -200,12 +200,14 @@ impl Default for DeclarationUsageDistance {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct MagicNumber {
+    /// The numbers that are never magic.
     pub ignore_numbers: Vec<f64>,
     /// Whether numbers in annotations are allowed.
     pub ignore_annotation: bool,
     /// Whether numbers in `hashCode()` methods are allowed.
     pub ignore_hash_code_method: bool,
-    /// Whether numbers in the declarations of non-final fields of classes, records and anonymous classes are allowed.
+    /// Whether numbers in the declarations of fields of classes, records, anonymous classes and compact source files
+    /// are allowed.
     pub ignore_field_declaration: bool,
 }
 

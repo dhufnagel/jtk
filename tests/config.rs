@@ -261,10 +261,17 @@ fn magic_number_ignore_field_declaration() {
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(line_numbers(&out), ["2", "3", "3", "4", "5", "6", "6", "7", "8", "9", "10", "11"], "{out}");
 
+    let compact = "int m = 17;\n\nvoid main() {\n    System.out.println(m * 18);\n}\n";
+    std::fs::write(d.path("B.java"), compact).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("B.java")]);
+    assert_eq!(line_numbers(&out), ["1", "4"], "{out}");
+
     let config = "[lint]\nselect = [\"A015\"]\n\n[lint.options]\nA015 = { ignore-field-declaration = true }\n";
     std::fs::write(d.path("jtk.toml"), config).unwrap();
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
-    assert_eq!(line_numbers(&out), ["4", "6", "7", "8", "10"], "{out}");
+    assert_eq!(line_numbers(&out), ["6", "7", "8", "10"], "{out}");
+    let (_, out, _) = jtk(&d, &["lint", &d.path("B.java")]);
+    assert_eq!(line_numbers(&out), ["4"], "{out}");
 }
 
 #[test]

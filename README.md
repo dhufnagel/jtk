@@ -185,7 +185,7 @@ Rules with parameters, with their defaults:
 | `A003` | `ignore-annotations = ["org.junit.Rule", "org.junit.ClassRule", "com.google.common.annotations.VisibleForTesting"]`, the annotations by qualified name that allow a non-private field (a configured list replaces the default); `package-allowed = false`; `protected-allowed = false` |
 | `N013` | `allowed-abbreviation-length = 3` |
 | `A014` | `allowed-distance = 3` |
-| `A015` | `ignore-numbers = [-1, 0, 1, 2]`; `ignore-annotation = false`, numbers in annotations; `ignore-hash-code-method = false`, numbers in `hashCode()`; `ignore-field-declaration = false`, numbers in the declarations of non-final fields of classes, records and anonymous classes |
+| `A015` | `ignore-numbers = [-1, 0, 1, 2]`; `ignore-annotation = false`, numbers in annotations; `ignore-hash-code-method = false`, numbers in `hashCode()`; `ignore-field-declaration = false`, numbers in the declarations of fields (also `final` ones) of classes, records, anonymous classes and compact source files, not of enums |
 | `C004` | `method-maximum = 50`, `class-maximum = 1500`, `record-maximum = 150`, `file-maximum = 2000` |
 | `C022` | `report-level = 15` |
 | `B285` | `visibilities = ["public", "protected", "package-private"]`; `entry-point-annotations`, the annotations of a class or parameter that make methods entry points (by default those of Jakarta EE and Quarkus); `entry-point-patterns = []`, methods as `Class.method` with `*`, such as `"*Dto.get*"`; `used-in = ["**/src/main/resources/**", "**/src/main/webapp/**"]`, the templates and resources whose words count as uses of methods and, as `{item.price}`, of getters |
