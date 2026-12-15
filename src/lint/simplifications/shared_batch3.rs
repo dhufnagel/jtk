@@ -1,5 +1,7 @@
 //! Helpers of the simplification rules that need what little the file tells about types: the declared types of local
-//! names, what a type name written in the file refers to, and whether a variable is assigned.
+//! names (stricter than [`crate::lint::declarations`]: unknown with `var` or where a pattern variable of the name may
+//! be in scope), what a type name written in the file refers to (with `java.lang` implicit and the classes and type
+//! parameters visible at the use hiding the imports), and whether a variable is assigned.
 
 use crate::lint::tree::{Context, for_each_descendant};
 use jtk_parser::ast::{ClassDecl, ClassKind, K, Tree, VarDecl};
