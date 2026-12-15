@@ -39,6 +39,7 @@ use std::ops::Range;
 // Batch 7.
 mod collector_to_list;
 mod unnecessary_constructor;
+mod unnecessary_optional_get;
 
 use super::{Edit, Rule};
 
@@ -122,6 +123,7 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     // Batch 7.
     (Rule::UnnecessaryConstructor, &[Tag::Class], unnecessary_constructor::check),
     (Rule::CollectorToList, &[Tag::MethodInvocation], collector_to_list::check),
+    (Rule::UnnecessaryOptionalGet, &[Tag::MethodInvocation], unnecessary_optional_get::check),
 ];
 
 /// The range that removes a token or annotation together with the whitespace after it on the same line.

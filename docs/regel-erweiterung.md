@@ -494,7 +494,7 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | S162 | Vereinfachbare Optional-Aufrufkette | 2* | ✅ | intellij:SimplifyOptionalCallChains | `opt.map(x -> true).orElse(false)` → `opt.isPresent()` |  |
 | S163 | Umständliche Optional-Erzeugung | 1 | ✅ | picnic:OptionalRules.OptionalEmpty+OptionalOfNullable | `x == null ? Optional.empty() : Optional.of(x)` → `Optional.ofNullable(x)` |  |
 | S164 | flatMap mit Optional.ofNullable statt map | 2* | ✅ | baseline:OptionalFlatMapOfNullable | `opt.flatMap(x -> Optional.ofNullable(f(x)))` → `opt.map(x -> f(x))` |  |
-| S165 | opt.get() im Lambda statt Parameter | 2* | ✅ | errorprone:UnnecessaryOptionalGet | `opt.map(x -> opt.get().f())` → `opt.map(x -> x.f())` |  |
+| S165 | opt.get() im Lambda statt Parameter ✅ umgesetzt | 2* | ✅ | errorprone:UnnecessaryOptionalGet | `opt.map(x -> opt.get().f())` → `opt.map(x -> x.f())` |  |
 | S166 | isPresent()/get() statt ifPresent/map/orElse | 2* | ⚠️ | intellij:OptionalIsPresent | `if (o.isPresent()) use(o.get());` → `o.ifPresent(this::use);` |  |
 | S167 | Optional.of(...) mit überflüssiger Prüfung | 2 | ⚠️ | errorprone:OptionalOfRedundantMethod | `Optional.of(x).isPresent()` → `true` |  |
 | S168 | if/throw statt Preconditions.checkArgument/checkState | 1 | ⚠️ | errorprone:PreferPreconditions, picnic:PreconditionsRules.CheckArgumentNot+CheckArgumentNotWithString+CheckStateNot+CheckStateNotWithString+CheckElementIndex+CheckPositionIndex+CheckPositionIndexWithString | `if (x < 0) throw new IllegalArgumentException();` → `checkArgument(x >= 0)` | nur wenn Guava importiert |
