@@ -610,3 +610,41 @@ record Point(int x, int y, int z, int w) {
     assert_eq!(lines_of("S188", source), [3, 7, 12, 17]);
     assert_eq!(fixed("S188", source), source);
 }
+
+#[test]
+fn redundant_record_accessor_with_trailing_comments() {
+    let source = "\
+record Point(int x, int y) {
+    static final int ORIGIN = 0; // The origin.
+
+    public int x() {
+        return x;
+    }
+
+    public int y() { return y; } // The vertical coordinate.
+}
+";
+    let expected = "\
+record Point(int x, int y) {
+    static final int ORIGIN = 0; // The origin.
+
+    public int y() { return y; } // The vertical coordinate.
+}
+";
+    assert_eq!(lines_of("S188", source), [4, 8]);
+    assert_eq!(fixed("S188", source), expected);
+}
+
+#[test]
+fn redundant_record_accessor_fix_after_opening_brace() {
+    let source = "\
+record Point(int x) {
+    public int x() {
+        return x;
+    }
+
+    void f() {}
+}
+";
+    assert_eq!(fixed("S188", source), "record Point(int x) {\n    void f() {}\n}\n");
+}

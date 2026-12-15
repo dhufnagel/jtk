@@ -207,6 +207,17 @@ fn unused_private_member_fix() {
 }
 
 #[test]
+fn unused_private_member_fix_removes_blank_line_after_first_member() {
+    let source = "class A {
+    private int unused;
+
+    int used;
+}
+";
+    assert_eq!(unsafe_fixed("B027", source), "class A {\n    int used;\n}\n");
+}
+
+#[test]
 fn unused_private_member_fix_skips_overloads() {
     // JUnit's `@MethodSource` without a name refers to the method with the test's name.
     let source = "class A {

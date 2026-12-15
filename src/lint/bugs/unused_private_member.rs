@@ -124,8 +124,9 @@ fn is_removable_value(value: &Tree, text: &str) -> bool {
 }
 
 /// The edit that removes a member declaration with the comments directly above it (its Javadoc), and the blank line
-/// after it if there is one before it too, or the blank line before it if it is the last member.
-fn member_removal(member: &Tree, context: &Context) -> Edit {
+/// after it if there is one before it too or it is the first member, or the blank line before it if it is the last
+/// member.
+pub(in crate::lint) fn member_removal(member: &Tree, context: &Context) -> Edit {
     let text = context.text;
     let tokens = context.tokens();
     let previous_token_end = tokens.previous(member.start).map_or(0, |t| t.end);
@@ -152,16 +153,16 @@ fn member_removal(member: &Tree, context: &Context) -> Edit {
         let previous_line_start = before.rfind('\n').map_or(0, |i| i + 1);
         before[previous_line_start..].trim().is_empty()
     });
+    let first_member = text[..line_start].trim_end().ends_with('{');
+    let next_line_end = text[line_end..].find('\n').map_or(text.len(), |i| line_end + i + 1);
+    let next_line = &text[line_end..next_line_end];
+    let blank_line_after = next_line.trim().is_empty() && next_line_end > line_end;
     let mut range = line_start..line_end;
-    if blank_line_before {
-        let next_line_end = text[line_end..].find('\n').map_or(text.len(), |i| line_end + i + 1);
-        let next_line = &text[line_end..next_line_end];
-        if next_line.trim().is_empty() && next_line_end > line_end {
-            range.end = next_line_end;
-        } else if next_line.trim_start().starts_with('}') {
-            let before = &text[..line_start - 1];
-            range.start = before.rfind('\n').map_or(0, |i| i + 1);
-        }
+    if blank_line_before && next_line.trim_start().starts_with('}') {
+        let before = &text[..line_start - 1];
+        range.start = before.rfind('\n').map_or(0, |i| i + 1);
+    } else if (blank_line_before || first_member) && blank_line_after {
+        range.end = next_line_end;
     }
     Edit::new(range, "")
 }
