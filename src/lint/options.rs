@@ -462,7 +462,11 @@ pub enum AccessModifier {
 /// A regular expression that a name matches as a whole, as `.*Request` matches `OrderRequest` but not
 /// `OrderRequestRow`.
 #[derive(Debug, Clone)]
-pub struct NamePattern(Regex, String);
+pub struct NamePattern {
+    whole: Regex,
+    /// The pattern as configured, without the anchors and suffix added to match whole names.
+    configured: String,
+}
 
 impl NamePattern {
     fn new(pattern: &str) -> Result<Self, String> {
@@ -474,24 +478,24 @@ impl NamePattern {
     fn followed_by(pattern: &str, suffix: &str) -> Result<Self, String> {
         Regex::new(pattern).map_err(|e| format!("invalid pattern `{pattern}`: {e}"))?;
         match Regex::new(&format!("^(?:{pattern}){suffix}$")) {
-            Ok(whole) => Ok(NamePattern(whole, pattern.to_string())),
+            Ok(whole) => Ok(NamePattern { whole, configured: pattern.to_string() }),
             Err(e) => Err(format!("invalid pattern `{pattern}` as a whole name: {e}")),
         }
     }
 
     pub fn matches(&self, name: &str) -> bool {
-        self.0.is_match(name)
+        self.whole.is_match(name)
     }
 
-    /// The pattern as configured, for messages.
+    /// The pattern as configured (without the suffix of [`NamePattern::followed_by`]), for messages.
     pub fn as_configured(&self) -> &str {
-        &self.1
+        &self.configured
     }
 }
 
 impl PartialEq for NamePattern {
     fn eq(&self, other: &Self) -> bool {
-        self.0.as_str() == other.0.as_str()
+        self.whole.as_str() == other.whole.as_str()
     }
 }
 

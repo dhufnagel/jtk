@@ -7,15 +7,18 @@
 //!
 //! Reported at the name: the explicit name, the value of Quarkus REST's `@RestQuery` or Jakarta REST's `@QueryParam`
 //! (`jakarta.ws.rs` or `javax.ws.rs`), if it is a constant string (literals and their concatenation, not constants)
-//! that the option `pattern` does not match as a whole. Checked are the parameters of methods and constructors, and,
-//! for bean parameters (`@BeanParam`, or a type that Quarkus REST binds without annotation), fields and record
-//! components. The message shows the name and the pattern.
+//! that the option `pattern` does not match as a whole. Checked are the parameters of methods and constructors, and
+//! the fields and record components of all types, which covers bean parameters (`@BeanParam`, or a type that Quarkus
+//! REST binds without annotation): which types are bean parameters is not known within a file. The message shows the
+//! name and the pattern. No fix: renaming a query parameter changes the API.
 //!
 //! Not reported: `@RestQuery` without value or with an empty one, which takes the Java name. Java names are the N
 //! rules' concern (lower camel case for parameters, fields and record components), so only explicit names are
-//! checked. Setter methods annotated with `@QueryParam` are not checked either. Types annotated with one of the option `ignore-annotated` (by
-//! qualified name), and the types nested in them, are skipped: by default MicroProfile's `@RegisterRestClient`, since
-//! the API that a REST client calls dictates its names. No fix: renaming a query parameter changes the API.
+//! checked. Not checked either: setter methods annotated with `@QueryParam`, and the members of anonymous classes and
+//! enum constant bodies. Types annotated with one of the option `ignore-annotated` (by qualified name), and the types
+//! nested in them, are skipped: by default MicroProfile's `@RegisterRestClient`, since the API that a REST client
+//! calls dictates its names. A bean parameter type that a REST client uses is still checked unless it is annotated
+//! itself, and so are clients built with `RestClientBuilder` from an interface without the annotation.
 //!
 //! Options: `pattern` (default `[a-z][a-zA-Z0-9]*`, lower camel case), a regular expression that must match the whole
 //! name, so the anchors of `^[a-z][a-zA-Z0-9]*$` are allowed but not needed; `ignore-annotated` (default
@@ -33,11 +36,11 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     let K::Class(class) = &tree.kind else { return };
     let options = &context.options.query_param_name;
     let unit = context.ancestors[0];
-    let mut enclosing = context.ancestors.iter().copied().chain([tree]).filter_map(|t| match &t.kind {
-        K::Class(class) => Some(class),
+    let mut class_and_enclosing = context.ancestors.iter().copied().chain([tree]).filter_map(|t| match &t.kind {
+        K::Class(c) => Some(c),
         _ => None,
     });
-    if enclosing.any(|c| has_annotation(&c.mods.annotations, &options.ignore_annotated, unit)) {
+    if class_and_enclosing.any(|c| has_annotation(&c.mods.annotations, &options.ignore_annotated, unit)) {
         return;
     }
     let members = class.members.iter().flat_map(|member| match &member.kind {
