@@ -405,7 +405,7 @@ fn string_formatted_variants() {
         g(String.format("""
             x %s
             """, a));
-        g(String.format(("%s"), a).trim());
+        g(String.format((("%s")), a).trim());
         g(String.format("%s", String.format("%d", 1)));
         g(String.format(
             "%s, %s",
@@ -422,7 +422,7 @@ fn string_formatted_variants() {
         g("""
             x %s
             """.formatted(a));
-        g(("%s").formatted(a).trim());
+        g("%s".formatted(a).trim());
         g("%s".formatted("%d".formatted(1)));
         g("%s, %s".formatted(a,
             b));
@@ -465,11 +465,13 @@ fn string_formatted_keeps_comments() {
     Object c = String.format("%s" /* after */, 1);
     Object d = String./* name */format("%s", 1);
     Object e = String.format("%n" /* none */);
+    Object f = String.format((/* parentheses */ "%s"), 1);
 }
 "#;
-    assert_eq!(lines_of("M038", source), [2, 3, 4, 5, 6]);
+    assert_eq!(lines_of("M038", source), [2, 3, 4, 5, 6, 7]);
     let expected = source.replace(r#"String.format("%s", /* first */ 1)"#, r#""%s".formatted(/* first */ 1)"#);
     assert_eq!(fixed("M038", source), expected);
+    assert_eq!(fixed("M038", &expected), expected);
 }
 
 #[test]

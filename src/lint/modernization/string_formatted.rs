@@ -8,8 +8,9 @@
 //! need parentheses. Calls with a `Locale` first are not reported, as `formatted` has no such overload, and neither
 //! are calls of a statically imported `format(...)`, whose fix would also have to drop the import.
 //!
-//! Safe fix: `"...".formatted(args)`, with the format and the arguments as written. There is no fix if a comment
-//! is in `String.format(` or between the format and the next argument (or the closing parenthesis).
+//! Safe fix: `"...".formatted(args)`, with the literal and the arguments as written but without parentheses around
+//! the literal. There is no fix if a comment is in `String.format(`, in those parentheses or between the format and
+//! the next argument (or the closing parenthesis).
 
 use crate::lint::logging::shared::is_java_lang_string;
 use crate::lint::tree::{Context, strip_parens};
@@ -28,6 +29,7 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     {
         return;
     }
+    let literal = strip_parens(format);
     let tokens = context.tokens();
     // The comma after the format with the white space after it, or nothing before the closing parenthesis.
     let Some(next) = tokens.next(format.end) else { return };
@@ -38,9 +40,10 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
         next.start
     };
     let diagnostic = Diagnostic::new(Rule::StringFormatted, tree.start, "String.format instead of formatted");
-    diagnostics.push(if tokens.has_comment(select.start..format.start) || tokens.has_comment(format.end..rest) {
+    diagnostics.push(if tokens.has_comment(select.start..literal.start) || tokens.has_comment(literal.end..rest) {
         diagnostic
     } else {
-        diagnostic.with_fix(vec![Edit::new(select.start..format.start, ""), Edit::new(format.end..rest, ".formatted(")])
+        diagnostic
+            .with_fix(vec![Edit::new(select.start..literal.start, ""), Edit::new(literal.end..rest, ".formatted(")])
     });
 }
