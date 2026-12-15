@@ -10,9 +10,10 @@
 //! Interfaces cannot declare `protected` methods, so implemented interfaces do not matter. Only classes with the
 //! `final` keyword count (not records or enums), as in Error Prone.
 
+use crate::lint::design::has_override;
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};
-use jtk_parser::ast::{ClassKind, K, Modifier, Mods, Tree};
+use jtk_parser::ast::{ClassKind, K, Modifier, Tree};
 
 pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
     let K::Class(class) = &tree.kind else { return };
@@ -37,14 +38,4 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
         let spaces = text.len() - text.trim_start_matches([' ', '\t']).len();
         diagnostics.push(diagnostic.with_fix(vec![Edit::new(keyword.start..keyword.end + spaces, "")]));
     }
-}
-
-fn has_override(mods: &Mods) -> bool {
-    mods.annotations.iter().any(|a| match &a.kind {
-        K::Annotation { ty, .. } => match &ty.kind {
-            K::Ident(name) | K::MemberSelect { name, .. } => name == "Override",
-            _ => false,
-        },
-        _ => false,
-    })
 }

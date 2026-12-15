@@ -68,6 +68,29 @@ class A {
 }
 
 #[test]
+fn skips_names_of_variables() {
+    let source = r#"
+class A {
+    static int MODE;
+    int FOO;
+    class Inner {
+        private int outer() { return MODE; }
+        private int outerThis() { return A.this.FOO; }
+    }
+    private int local() { int N = read(); return N; }
+    private int blank() { final int LIMIT; LIMIT = read(); return LIMIT; }
+}
+"#;
+    assert_eq!(violations("A065", source), Vec::<String>::new());
+}
+
+#[test]
+fn names_a_text_block_without_its_lines() {
+    let source = "class A {\n    private String f() {\n        return \"\"\"\n            hello\n            \"\"\";\n    }\n}\n";
+    assert_eq!(messages("A065", source), ["method always returns the same text block"]);
+}
+
+#[test]
 fn skips_idioms_that_need_a_method() {
     let source = r#"
 class A implements java.io.Serializable {

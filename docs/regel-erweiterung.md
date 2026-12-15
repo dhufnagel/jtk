@@ -44,6 +44,8 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 
 **Nachtrag 15.12.2026:** B286 ist vergeben: `throw new` von `Exception`, `RuntimeException`, `Error` oder `Throwable` (PMD AvoidThrowingRawExceptionTypes), im Standard-Set. B021 bleibt bei Checkstyles IllegalThrows für `throws`-Klauseln, so meldet `throws Exception` weiterhin nur A010. Neue B-Regeln aus weiteren Tools beginnen bei B287.
 
+**Nachtrag 15.12.2026:** A065 (Methode gibt stets dieselbe Konstante zurück, IntelliJ SameReturnValue) ist umgesetzt und laut GitHub-Issue #51 im Standard-Set. Abweichend vom Katalog prüft sie nur private und package-private Methoden, die nicht überschrieben werden können, und meldet benannte Konstanten nur in private Methoden: Auf den JDK-Quellen waren public/protected Methoden und package-private `getInstance()` fast immer bewusste API (Singleton-Fabriken). Auf rund 8600 Dateien (JDK-Module java.base, java.desktop, java.xml, jdk.compiler, Checkstyle, SmallRye) meldet sie danach 33 Methoden, meist `return true` nach Seiteneffekten und plattformabhängige Konstanten.
+
 | Kategorie | Neue Regeln | Codes | ★ |
 |---|---:|---|---:|
 | B Fehlerquellen | 252 | B035–B286 | 19 |

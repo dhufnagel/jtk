@@ -195,9 +195,9 @@ Rules with parameters, with their defaults:
 | `C022` | `report-level = 15` |
 | `B148` | `replacements = {}`, the expression that the fix puts in place of the `now()` call, per class by qualified name, such as `{ "java.time.LocalDate" = "TimeSource.currentDate()" }`; `import`, the class by qualified name that the fix imports with it, such as `"com.example.TimeSource"` (if it cannot be imported, there is no fix); the fix is safe; classes without an entry keep the fix `now(ZoneId.systemDefault())` |
 | `B286` | `illegal-class-names = ["Error", "Exception", "RuntimeException", "Throwable"]`, the types reported in `throw new` statements, as in PMD |
-| `A065` | `ignore-annotated = []`, the annotations by qualified name of methods to skip, as in `A002` |
 | `B285` | `visibilities = ["public", "protected", "package-private"]`; `entry-point-annotations`, the annotations of a class or parameter that make methods entry points (by default those of Jakarta EE and Quarkus); `entry-point-patterns = []`, methods as `Class.method` with `*`, such as `"*Dto.get*"`; `used-in = ["**/src/main/resources/**", "**/src/main/webapp/**"]`, the templates and resources whose words count as uses of methods and, as `{item.price}`, of getters |
 | other `C` rules | `max`: C001 10, C003 3, C005 30, C006 150, C007 2000, C008 10, C009 20, C013 1, C014–C016 1, C021 4 |
+| `A065` | `ignore-annotated = []`, the annotations by qualified name of methods to skip, as in `A002` |
 
 Violations are suppressed by `// jtk:ignore` or `// jtk:ignore[S001]` on their line, and by
 `@SuppressWarnings("jtk:S001")` on an enclosing declaration. Existing Checkstyle and PMD suppressions apply to the

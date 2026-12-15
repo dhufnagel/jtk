@@ -19,7 +19,7 @@ mod throws_exception;
 mod mutable_public_array;
 mod protected_in_final_class;
 
-use jtk_parser::ast::{ClassDecl, K, Tag, Tree, VarDecl};
+use jtk_parser::ast::{ClassDecl, K, Mods, Tag, Tree, VarDecl};
 
 // Batch 7.
 mod commented_out_code;
@@ -151,6 +151,17 @@ pub(in crate::lint) fn has_parameter_type(params: &[VarDecl], names: &[String], 
     params.iter().filter_map(|param| param.ty.as_deref()).any(|ty| match &ty.kind {
         K::ArrayType { .. } => false,
         _ => refers_to_one_of(ty, names, unit),
+    })
+}
+
+/// Whether the modifiers have `@Override`, matched by simple name.
+fn has_override(mods: &Mods) -> bool {
+    mods.annotations.iter().any(|a| match &a.kind {
+        K::Annotation { ty, .. } => match &ty.kind {
+            K::Ident(name) | K::MemberSelect { name, .. } => name == "Override",
+            _ => false,
+        },
+        _ => false,
     })
 }
 
