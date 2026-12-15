@@ -91,6 +91,7 @@ runs, chosen for few false alarms:
 | `S188` | record accessors that only return their component (`public int x() { return x; }`) |
 | `S165` | `opt.get()` in a lambda of `opt.map(...)`, `filter`, `ifPresent`, ...: the lambda's parameter |
 | `S189` | from GitHub issues: `Stream.of(a, b)` instead of `Arrays.stream(new T[] {a, b})` or `Arrays.asList(a, b).stream()` |
+| `R001` | REST (Jakarta REST, Quarkus REST): `@NotNull` and `@NotEmpty` on path parameters, which are never null or empty |
 
 The other rules are the remaining Checkstyle checks, with Checkstyle's default properties and limits, and PMD rules
 (B016–B019, B022, B028, S004, S005, S010, S019, A010, A011, C022) with PMD's defaults:

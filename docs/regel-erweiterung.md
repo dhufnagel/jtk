@@ -47,6 +47,7 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 **Nachtrag 15.12.2026:** S188 ist vergeben: Record-Accessor, der nur seine Komponente zurückgibt (Sonar S6207, IntelliJ RedundantRecordAccessor), im Standard-Set. Der sichere Fix entfernt die Methode; mit Kommentar (etwa Javadoc) oder anderen Annotationen als `@Override` wird sie nur gemeldet, weil Kommentar oder Annotation sonst verloren gingen (eine Annotation auf die Komponente zu verschieben ist wegen der Annotation-Targets nicht immer gleichwertig). S189 wird parallel vergeben; neue S-Regeln aus weiteren Tools beginnen bei S190.
 **Nachtrag 15.12.2026:** S189 ist vergeben (GitHub-Issue #55): `Arrays.stream(new T[] {a, b})` und `Arrays.asList(a, b).stream()` statt `Stream.of(a, b)`, im Standard-Set, mit sicherem Fix. Leere Arrays und Listen meldet sie nicht (dafür wäre `Stream.empty()` das Ziel, siehe S150), `List.of(a, b).stream()` auch nicht, weil es null-Elemente ablehnt. Neue S-Regeln aus weiteren Tools beginnen bei S190.
 **Nachtrag 15.12.2026:** X005 ist umgesetzt (GitHub-Issue #23), nicht im Standard-Set: Methodennamen, die auf eines der konfigurierten Muster passen, etwa `find…ById`, wenn Zugriffe über die ID `get…` heißen. Solche Konventionen lassen sich mit den N-Regeln nicht ausdrücken, die je Elementart nur ein Muster erlauben. Die Muster passen auf den ganzen Namen, jede Regel nennt ihre Meldung; ohne Einträge meldet die Regel nichts. Geprüft werden nur Methoden, nicht Felder und Typen (im Issue optional); Konstruktoren und `@Override`-Methoden sind ausgenommen, weil der Name nicht frei gewählt ist, weitere über `ignore-annotated`. X001–X004 bleiben geplant.
+**Nachtrag 15.12.2026:** Neue Kategorie **R** REST (Jakarta REST, Quarkus REST), Modul `src/lint/rest.rs`. Vergeben sind R001 (redundante `@NotNull`/`@NotEmpty` auf Pfadparametern, GitHub-Issue #20, umgesetzt, im Standard-Set), R002 (Namen von Query-Parametern, #19) und R003 (Muster der Pfadsegmente, #61). Neue R-Regeln beginnen bei R004.
 
 | Kategorie | Neue Regeln | Codes | ★ |
 |---|---:|---|---:|
@@ -65,13 +66,14 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 | L Logging (neu) | 11 | L001–L011 | 4 |
 | K Nebenläufigkeit (neu) | 64 | K001–K064 | 13 |
 | V Sicherheit (neu) | 14 | V001–V014 | 2 |
+| R REST (neu) | 3 | R001–R003 | 1 |
 | **Summe** | **838** | | **69** |
 
 Regeln je Quelle (eine Regel zählt bei jedem Tool, aus dem sie stammt): IntelliJ IDEA Community 491, Error Prone 323, PMD 7 144, Apache NetBeans java.hints 92, Picnic Error Prone Support 79, Palantir baseline-error-prone 52, Modernizer Maven Plugin 19, forbidden-apis 4, javac `-Xlint` 20, Eclipse JDT Compiler 21, Eclipse JDT Clean-Ups 11.
 
 Legende: **Stufe** 1 = rein syntaktisch, 2 = Symboltabelle der Datei bzw. Import-Auflösung, 3 = Namen aller Dateien des Projekts (nur `jtk lint`, `jtk check` und `jtk`, nicht der Language Server), 2* = nur für Ausdrücke mit lokal bekanntem Typ (Literal, `new X()`, lokal deklarierte Variable, Feld, Parameter), also mit geringerer Trefferquote als im Original, aber ohne Fehlalarme. **Fix** ✅ sicher, ⚠️ unsicher (nur mit `--unsafe-fixes`), – keiner. **★** Kandidat für das Standard-Regelset. **Herkunft** nennt alle Tools und Regelnamen, aus denen die Regel zusammengeführt ist.
 
-Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T** Tests (JUnit 4/5, TestNG, AssertJ, Hamcrest, Mockito), **L** Logging (SLF4J, Log4j 2, java.util.logging), **K** Nebenläufigkeit, **V** Sicherheit.
+Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T** Tests (JUnit 4/5, TestNG, AssertJ, Hamcrest, Mockito), **L** Logging (SLF4J, Log4j 2, java.util.logging), **K** Nebenläufigkeit, **V** Sicherheit, **R** REST (Jakarta REST, Quarkus REST).
 
 ## 3. Regeln
 
@@ -991,6 +993,12 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | V012 | Hartkodierte IP-Adresse | 1 | – | pmd:AvoidUsingHardCodedIP | `String host = "192.168.0.1";` |  |
 | V013 | Klonbare Klasse in sicherem Kontext | 2* | – | intellij:CloneableClassInSecureContext | `class Secret implements Cloneable {…}` | vgl. B034 |
 | V014 | Unicode-Richtungssteuerzeichen im Quelltext ★ | 1 | – | errorprone:UnicodeDirectionalityCharacters | `"\u202E" als Rohzeichen` | Trojan Source |
+
+### R: REST (neu)
+
+| Code | Regel | Stufe | Fix | Herkunft | Beispiel | Hinweis |
+|---|---|---|---|---|---|---|
+| R001 | Redundante Not-null-Bedingung auf Pfadparameter ★ ✅ umgesetzt | 2 | ✅ | GitHub-Issue #20 | `Item get(@RestPath @NotNull UUID id)` | `@NotEmpty` nur bei Template ohne Regex, `@NotBlank` nie (`%20`); nicht in REST-Clients |
 
 ## 4. Durch bestehende jtk-Regeln abgedeckt
 
