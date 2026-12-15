@@ -126,7 +126,7 @@ fn single_type_imports(unit: &Tree) -> impl Iterator<Item = String> + '_ {
 /// This is looser than the PMD-style matching of A010's test annotations, which needs the qualified name or a
 /// single-type import, and stricter than the rules that match well-known annotations by simple name alone (such as
 /// `@Override`): it serves the options that list annotations by qualified name, whose simple names may clash.
-pub(in crate::lint) fn has_annotation(annotations: &[Tree], names: &[String], unit: &Tree) -> bool {
+pub(in crate::lint) fn has_annotation<S: AsRef<str>>(annotations: &[Tree], names: &[S], unit: &Tree) -> bool {
     annotations.iter().any(|annotation| match &annotation.kind {
         K::Annotation { ty, .. } => refers_to_one_of(ty, names, unit),
         _ => false,
@@ -135,14 +135,19 @@ pub(in crate::lint) fn has_annotation(annotations: &[Tree], names: &[String], un
 
 /// Whether the type, as written, refers to one of the names (qualified): by its qualified name, or by its simple name
 /// unless a single-type import of the compilation unit names another type so.
-fn refers_to_one_of(ty: &Tree, names: &[String], unit: &Tree) -> bool {
+fn refers_to_one_of<S: AsRef<str>>(ty: &Tree, names: &[S], unit: &Tree) -> bool {
     let name = qualified_name(ty);
-    names.contains(&name) || (names.iter().any(|n| simple_name(n) == name) && !imports_other_type(&name, names, unit))
+    is_one_of(&name, names)
+        || (names.iter().any(|n| simple_name(n.as_ref()) == name) && !imports_other_type(&name, names, unit))
 }
 
 /// Whether the compilation unit imports a type with the simple name other than the names.
-fn imports_other_type(simple: &str, names: &[String], unit: &Tree) -> bool {
-    single_type_imports(unit).any(|name| simple_name(&name) == simple && !names.contains(&name))
+fn imports_other_type<S: AsRef<str>>(simple: &str, names: &[S], unit: &Tree) -> bool {
+    single_type_imports(unit).any(|name| simple_name(&name) == simple && !is_one_of(&name, names))
+}
+
+fn is_one_of<S: AsRef<str>>(name: &str, names: &[S]) -> bool {
+    names.iter().any(|n| n.as_ref() == name)
 }
 
 /// Whether one of the parameters has one of the types, qualified (`jakarta.interceptor.InvocationContext`), matched

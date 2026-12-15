@@ -101,7 +101,7 @@ class ItemResource {
     Item get(@PathParam("id") @NotNull Long id) { return null; }
 }
 "#;
-    assert!(fixed("R001", used_in_javadoc).starts_with("import javax.validation.constraints.NotNull;"));
+    assert_eq!(fixed("R001", used_in_javadoc), used_in_javadoc.replace("@NotNull Long", "Long"));
 }
 
 #[test]
@@ -164,7 +164,7 @@ class ItemResource {
 }
 "#;
     assert_eq!(lines_of("R001", source), [10, 10, 13, 24]);
-    assert_eq!(messages("R001", source)[0], "Path parameter is never empty: @NotEmpty is redundant");
+    assert_eq!(messages("R001", source), ["Path parameter is never empty: @NotEmpty is redundant"; 4]);
 }
 
 #[test]
@@ -197,8 +197,8 @@ class ItemResource {
     assert_eq!(
         messages("R003", source),
         [
-            "Path segment 'serviceItems' does not match pattern '[a-z0-9]+(-[a-z0-9]+)*'",
-            "Path segment 'sub_items' does not match pattern '[a-z0-9]+(-[a-z0-9]+)*'"
+            "Path segment 'serviceItems' does not match the pattern '[a-z0-9]+(-[a-z0-9]+)*'",
+            "Path segment 'sub_items' does not match the pattern '[a-z0-9]+(-[a-z0-9]+)*'"
         ]
     );
 }
@@ -235,10 +235,24 @@ interface ItemResource {
 
     @Path("/a}/BadName")
     Item stray();
+
+    @Path("""
+            /Text""")
+    Item textBlock();
 }
 "#;
-    assert_eq!(violations("R003", source), ["11:11 R003", "20:27 R003", "26:11 R003", "29:16 R003"]);
-    assert_eq!(messages("R003", source)[2], "Path segment 'Big' does not match pattern '[a-z0-9]+(-[a-z0-9]+)*'");
+    let pattern = "does not match the pattern '[a-z0-9]+(-[a-z0-9]+)*'";
+    assert_eq!(
+        violations_with_options("R003", "", source),
+        [
+            format!("11:11 R003 Path segment 'byName' {pattern}"),
+            format!("20:27 R003 Path segment 'Items' {pattern}"),
+            format!("26:11 R003 Path segment 'Big' {pattern}"),
+            format!("29:13 R003 Path segment 'a}}' {pattern}"),
+            format!("29:16 R003 Path segment 'BadName' {pattern}"),
+            format!("32:11 R003 Path segment 'Text' {pattern}"),
+        ]
+    );
 }
 
 #[test]
@@ -263,9 +277,9 @@ interface ItemClient {
     assert_eq!(
         violations_with_options("R003", options, source),
         [
-            "5:9 R003 Path segment 'serviceItems' does not match pattern '[a-z0-9]+(-[a-z0-9]+)*'",
-            "7:13 R003 Path segment 'byName' does not match pattern '[a-z0-9]+(-[a-z0-9]+)*'",
-            "11:17 R003 Path segment 'byName' does not match pattern '[a-z0-9]+(-[a-z0-9]+)*'",
+            "5:9 R003 Path segment 'serviceItems' does not match the pattern '[a-z0-9]+(-[a-z0-9]+)*'",
+            "7:13 R003 Path segment 'byName' does not match the pattern '[a-z0-9]+(-[a-z0-9]+)*'",
+            "11:17 R003 Path segment 'byName' does not match the pattern '[a-z0-9]+(-[a-z0-9]+)*'",
         ]
     );
     let source = r#"import jakarta.ws.rs.Path;
@@ -333,7 +347,11 @@ interface ItemClient {
 }
 "#;
     assert!(lines_of("R002", source).is_empty());
-    assert_eq!(violations_with_options("R002", "R002 = { ignore-annotated = [] }", source).len(), 2);
+    let message = "R002 Query parameter name 'page_size' does not match the pattern '[a-z][a-zA-Z0-9]*'";
+    assert_eq!(
+        violations_with_options("R002", "R002 = { ignore-annotated = [] }", source),
+        [format!("6:32 {message}"), format!("9:36 {message}")]
+    );
 }
 
 #[test]
@@ -375,4 +393,96 @@ class Paging {
 record Filter(@RestQuery("min_price") int minPrice, @RestQuery("maxPrice") int maxPrice) {}
 "#;
     assert_eq!(lines_of("R002", source), [5, 11, 14]);
+}
+
+#[test]
+fn query_param_name_setters_and_text_blocks() {
+    let source = r#"import jakarta.ws.rs.QueryParam;
+import org.jboss.resteasy.reactive.RestQuery;
+
+class ItemResource {
+    @QueryParam("page_size")
+    void setPageSize(int pageSize) {}
+
+    List<Item> list(@RestQuery("""
+            text_block""") int a, @RestQuery("page\nSize") int b, @RestQuery("""
+            pageSize""") int c,
+            @RestQuery("""
+            page_size
+            """) int d) { return null; }
+}
+"#;
+    let pattern = "does not match the pattern '[a-z][a-zA-Z0-9]*'";
+    assert_eq!(
+        violations_with_options("R002", "", source),
+        [
+            format!("5:17 R002 Query parameter name 'page_size' {pattern}"),
+            format!("8:32 R002 Query parameter name 'text_block' {pattern}"),
+            format!("11:24 R002 Query parameter name 'page_size\\n' {pattern}"),
+        ]
+    );
+}
+
+#[test]
+fn redundant_path_param_constraint_nested_resource() {
+    let source = r#"import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+
+@Path("/a/{id}")
+class Outer {
+    @Path("/b")
+    static class Inner {
+        @GET
+        Item get(@PathParam("id") @NotEmpty @NotNull String id) { return null; }
+    }
+
+    static class SubResource {
+        @GET
+        Item get(@PathParam("id") @NotEmpty @NotNull String id) { return null; }
+    }
+}
+"#;
+    assert_eq!(violations("R001", source), ["17:45 R001"]);
+}
+
+#[test]
+fn redundant_path_param_constraint_undeclared_template() {
+    let source = r#"import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+
+@Path("/items/{id}")
+class ItemResource {
+    @Path("{version}")
+    Item get(@PathParam("id") @NotNull String id, @PathParam("version") @NotNull String v) { return null; }
+
+    Item undeclared(@PathParam("name") @NotNull String name) { return null; }
+
+    @Path(Paths.BY_NAME)
+    Item constant(@PathParam("name") @NotNull String name) { return null; }
+
+    Item unknownName(@PathParam(Names.NAME) @NotNull String name) { return null; }
+}
+"#;
+    assert_eq!(lines_of("R001", source), [8, 8, 13, 15]);
+}
+
+#[test]
+fn redundant_path_param_constraint_inherited_path() {
+    let source = r#"import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.Path;
+import org.jboss.resteasy.reactive.RestPath;
+
+@Path("/items")
+class ItemResource implements ItemApi {
+    public Item get(@RestPath @NotNull String id) { return null; }
+
+    @Path("/all")
+    public Item all(@RestPath @NotNull String id) { return null; }
+}
+"#;
+    assert_eq!(lines_of("R001", source), [7]);
 }
