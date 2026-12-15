@@ -1,6 +1,6 @@
 mod common;
 
-use common::{file_violations, fixed, messages, unsafe_fixed, violations};
+use common::{file_violations, fixed, fixed_with_options, messages, unsafe_fixed, violations};
 
 // B148
 
@@ -98,6 +98,70 @@ fn default_time_zone_skips_a_class_of_the_same_package_imported_on_demand() {
     let source = "import java.time.Year;\nclass A { Object a = Year.now(); }";
     assert_eq!(file_violations("B148", path, source).len(), 1);
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+const TIME_SOURCE: &str = r#"B148 = { replacements = { "java.time.OffsetDateTime" = "TimeSource.currentOffsetDateTime()", "java.time.LocalDate" = "TimeSource.currentDate()" }, import = "com.example.TimeSource" }"#;
+
+#[test]
+fn default_time_zone_replaces_configured_types_with_the_time_source() {
+    let source = "import com.example.TimeSource;\nimport java.time.LocalDate;\nimport java.time.LocalTime;\nclass A {\n  \
+                  Object a = LocalDate.now();\n  Object b = java.time.OffsetDateTime.now().minusMinutes(15);\n  \
+                  Object c = LocalTime.now();\n}\n";
+    assert_eq!(
+        fixed_with_options("B148", TIME_SOURCE, source),
+        "import com.example.TimeSource;\nimport java.time.LocalDate;\nimport java.time.LocalTime;\n\
+         import java.time.ZoneId;\nclass A {\n  Object a = TimeSource.currentDate();\n  \
+         Object b = TimeSource.currentOffsetDateTime().minusMinutes(15);\n  \
+         Object c = LocalTime.now(ZoneId.systemDefault());\n}\n"
+    );
+}
+
+#[test]
+fn default_time_zone_imports_the_time_source_once() {
+    let source = "import java.time.LocalDate;\nimport java.time.OffsetDateTime;\nclass A {\n  \
+                  Object a = LocalDate.now();\n  Object b = OffsetDateTime.now();\n}\n";
+    assert_eq!(
+        fixed_with_options("B148", TIME_SOURCE, source),
+        "import com.example.TimeSource;\nimport java.time.LocalDate;\nimport java.time.OffsetDateTime;\nclass A {\n  \
+         Object a = TimeSource.currentDate();\n  Object b = TimeSource.currentOffsetDateTime();\n}\n"
+    );
+    // Imported on demand while the file uses the simple name, in the same package, or without the option `import`:
+    // no import added.
+    let source = "import com.example.*;\nimport java.time.LocalDate;\nclass A {\n  Object a = LocalDate.now();\n  \
+                  TimeSource t;\n}\n";
+    assert_eq!(
+        fixed_with_options("B148", TIME_SOURCE, source),
+        "import com.example.*;\nimport java.time.LocalDate;\nclass A {\n  Object a = TimeSource.currentDate();\n  \
+         TimeSource t;\n}\n"
+    );
+    let source = "package com.example;\n\nimport java.time.LocalDate;\nclass A {\n  Object a = LocalDate.now();\n}\n";
+    assert_eq!(
+        fixed_with_options("B148", TIME_SOURCE, source),
+        "package com.example;\n\nimport java.time.LocalDate;\nclass A {\n  Object a = TimeSource.currentDate();\n}\n"
+    );
+    let options = r#"B148 = { replacements = { "java.time.LocalDate" = "clock.today()" } }"#;
+    let source = "import java.time.LocalDate;\nclass A {\n  Object a = LocalDate.now();\n}\n";
+    assert_eq!(
+        fixed_with_options("B148", options, source),
+        "import java.time.LocalDate;\nclass A {\n  Object a = clock.today();\n}\n"
+    );
+}
+
+#[test]
+fn default_time_zone_reports_without_fix_where_it_cannot_import_the_time_source() {
+    // Another TimeSource imported, declared, or used without import; no imports at all; comments in the call.
+    for (header, body, call) in [
+        ("import java.time.LocalDate;\nimport other.TimeSource;\n", "", "LocalDate.now()"),
+        ("import java.time.LocalDate;\n", "  class TimeSource {}\n", "LocalDate.now()"),
+        ("import java.time.LocalDate;\n", "  TimeSource t;\n", "LocalDate.now()"),
+        ("", "", "java.time.LocalDate.now()"),
+        ("import com.example.TimeSource;\nimport java.time.LocalDate;\n", "", "LocalDate.now(/* today */)"),
+        ("import com.example.TimeSource;\nimport java.time.LocalDate;\n", "", "LocalDate /* today */ .now()"),
+    ] {
+        let source = format!("{header}class A {{\n  Object a = {call};\n{body}}}\n");
+        assert_eq!(violations("B148", &source).len(), 1, "{source}");
+        assert_eq!(fixed_with_options("B148", TIME_SOURCE, &source), source);
+    }
 }
 
 // S155

@@ -61,7 +61,7 @@ mod suspicious_date_pattern;
 mod throw_null;
 
 // Batch 7.
-mod default_time_zone;
+pub(super) mod default_time_zone;
 mod return_null_collection;
 
 use super::Rule;

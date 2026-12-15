@@ -92,7 +92,7 @@ fn simple_name(name: &str) -> &str {
 }
 
 /// The package a compilation unit declares, or `""`.
-fn package_name(unit: &Tree) -> String {
+pub(in crate::lint) fn package_name(unit: &Tree) -> String {
     match &unit.kind {
         K::CompilationUnit { package: Some((_, name)), .. } => qualified_name(name),
         _ => String::new(),

@@ -309,6 +309,34 @@ class B {
 }
 
 #[test]
+fn default_time_zone_replacements() {
+    let source = "import java.time.LocalDate;\nimport java.time.LocalTime;\n\nclass A {\n    Object a = LocalDate.now();\n    Object b = LocalTime.now();\n}\n";
+    let config = "[lint]\nselect = [\"B148\"]\n\n[lint.options]\nB148 = { replacements = { \"java.time.LocalDate\" = \"TimeSource.currentDate()\" }, import = \"com.example.TimeSource\" }\n";
+    let d = Dir::new("default-time-zone", &[("jtk.toml", config), ("A.java", source)]);
+    let (code, _, err) = jtk(&d, &["lint", "--fix", &d.path("A.java")]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(
+        std::fs::read_to_string(d.path("A.java")).unwrap(),
+        "import com.example.TimeSource;\nimport java.time.LocalDate;\nimport java.time.LocalTime;\nimport java.time.ZoneId;\n\nclass A {\n    Object a = TimeSource.currentDate();\n    Object b = LocalTime.now(ZoneId.systemDefault());\n}\n"
+    );
+
+    for (options, error) in [
+        (
+            "replacements = { \"java.time.Instant\" = \"TimeSource.now()\" }",
+            "unknown type `java.time.Instant`, expected one of `java.time.LocalDate`",
+        ),
+        ("replacements = { \"LocalDate\" = \"TimeSource.currentDate()\" }", "unknown type `LocalDate`"),
+        ("import = \"TimeSource\"", "`import` must be a qualified class name, not `TimeSource`"),
+    ] {
+        let config = format!("[lint]\nselect = [\"B148\"]\n\n[lint.options]\nB148 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{err}");
+    }
+}
+
+#[test]
 fn illegal_throws_ignore_parameter_types() {
     let source = r#"import org.mockito.invocation.InvocationOnMock;
 import com.example.Task;

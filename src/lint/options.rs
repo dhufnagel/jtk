@@ -2,7 +2,11 @@
 //! check or PMD rule the rule follows, under the same names in kebab case (`max`, `allowed-distance`, …) where it
 //! has the parameter.
 
-use serde::Deserialize;
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Deserializer, de};
+
+use super::bugs::default_time_zone;
 
 /// The parameters of all rules that have some.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -60,6 +64,8 @@ pub struct RuleOptions {
     pub throws_count: Max,
     #[serde(rename = "C022")]
     pub cognitive_complexity: CognitiveComplexity,
+    #[serde(rename = "B148")]
+    pub default_time_zone: DefaultTimeZone,
     #[serde(rename = "B285")]
     pub unused_method: UnusedMethod,
 }
@@ -94,6 +100,7 @@ impl Default for RuleOptions {
             nested_try_depth: Max { max: 1 },
             throws_count: Max { max: 4 },
             cognitive_complexity: CognitiveComplexity::default(),
+            default_time_zone: DefaultTimeZone::default(),
             unused_method: UnusedMethod::default(),
         }
     }
@@ -293,6 +300,39 @@ impl Default for CognitiveComplexity {
     fn default() -> Self {
         CognitiveComplexity { report_level: 15 }
     }
+}
+
+/// The time source B148's fix calls instead of adding `ZoneId.systemDefault()`, which has no counterpart in the tools
+/// B148 follows.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct DefaultTimeZone {
+    /// The expressions, such as `TimeSource.currentDate()`, that replace the `now()` call of a class, by its
+    /// qualified name (`java.time.LocalDate`), one of those B148 reports.
+    #[serde(deserialize_with = "time_classes")]
+    pub replacements: BTreeMap<String, String>,
+    /// The class, by qualified name, that the fix imports with a replacement, such as `com.example.TimeSource`.
+    #[serde(deserialize_with = "qualified_class")]
+    pub import: Option<String>,
+}
+
+fn time_classes<'de, D: Deserializer<'de>>(deserializer: D) -> Result<BTreeMap<String, String>, D::Error> {
+    let replacements = BTreeMap::<String, String>::deserialize(deserializer)?;
+    match replacements.keys().find(|class| !default_time_zone::CLASSES.contains(&class.as_str())) {
+        Some(class) => Err(de::Error::custom(format!(
+            "unknown type `{class}`, expected one of `{}`",
+            default_time_zone::CLASSES.join("`, `")
+        ))),
+        None => Ok(replacements),
+    }
+}
+
+fn qualified_class<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    let class = String::deserialize(deserializer)?;
+    if !class.contains('.') {
+        return Err(de::Error::custom(format!("`import` must be a qualified class name, not `{class}`")));
+    }
+    Ok(Some(class))
 }
 
 /// Which methods B285 reports, and where else than in Java code the project uses methods.
