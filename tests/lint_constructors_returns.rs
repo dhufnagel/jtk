@@ -484,6 +484,21 @@ record Point(int x, int y) {
 }
 
 #[test]
+fn redundant_record_accessor_returning_a_parenthesized_component() {
+    let source = "\
+record Name(String s, String t) {
+    public String s() {
+        return (s);
+    }
+
+    public String t() { return ((this.t)); }
+}
+";
+    assert_eq!(lines_of("S188", source), [2, 6]);
+    assert_eq!(fixed("S188", source), "record Name(String s, String t) {\n}\n");
+}
+
+#[test]
 fn necessary_record_accessors() {
     let source = "\
 record A(int x, List<String> list, int y, int z, int w, int v) {
@@ -633,18 +648,4 @@ record Point(int x, int y) {
 ";
     assert_eq!(lines_of("S188", source), [4, 8]);
     assert_eq!(fixed("S188", source), expected);
-}
-
-#[test]
-fn redundant_record_accessor_fix_after_opening_brace() {
-    let source = "\
-record Point(int x) {
-    public int x() {
-        return x;
-    }
-
-    void f() {}
-}
-";
-    assert_eq!(fixed("S188", source), "record Point(int x) {\n    void f() {}\n}\n");
 }

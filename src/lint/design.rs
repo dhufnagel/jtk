@@ -156,13 +156,18 @@ pub(in crate::lint) fn has_parameter_type(params: &[VarDecl], names: &[String], 
 
 /// Whether the modifiers have `@Override`, matched by simple name.
 fn has_override(mods: &Mods) -> bool {
-    mods.annotations.iter().any(|a| match &a.kind {
+    mods.annotations.iter().any(is_override)
+}
+
+/// Whether the annotation is `@Override`, matched by simple name.
+pub(in crate::lint) fn is_override(annotation: &Tree) -> bool {
+    match &annotation.kind {
         K::Annotation { ty, .. } => match &ty.kind {
             K::Ident(name) | K::MemberSelect { name, .. } => name == "Override",
             _ => false,
         },
         _ => false,
-    })
+    }
 }
 
 /// The top-level type declarations of a compilation unit.
