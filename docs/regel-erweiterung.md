@@ -56,6 +56,8 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 
 **Nachtrag 15.12.2026:** T007 (test-Präfix bei Testmethoden, GitHub-Issue #71) ist umgesetzt, nicht im Standard-Set (kein ★). Abweichend vom Katalog ist der Fix unsicher: Andere Dateien, `@MethodSource` in anderen Klassen, Testfilter (`-Dtest=…#testFoo`) und Testberichte kennen den alten Namen. Die Option `prefixes` (Standard `["test"]`) meldet auch Präfixe wie `should`, `when` oder `given`.
 
+**Nachtrag 15.12.2026:** M038 (`String.format` statt `formatted`, GitHub-Issue #39) ist umgesetzt und laut Issue im Standard-Set, obwohl der Katalog sie nicht mit ★ markiert. Wie im Katalog gilt sie ab Java 15 und meldet nur Aufrufe mit einem String-Literal oder Textblock als Format: `s.formatted(a)` liest sich, als würde `s` formatiert, und Verkettungen oder Casts bräuchten Klammern. Aufrufe mit `Locale` und statisch importiertes `format(...)` bleiben ungemeldet; der Fix ist sicher.
+
 | Kategorie | Neue Regeln | Codes | ★ |
 |---|---:|---|---:|
 | B Fehlerquellen | 252 | B035–B286 | 19 |

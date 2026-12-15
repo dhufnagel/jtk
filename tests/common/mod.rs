@@ -24,6 +24,18 @@ pub fn violations(code: &str, source: &str) -> Vec<String> {
         .collect()
 }
 
+/// The violations of the rules whose code starts with `code` in code of the Java version, as `line:column CODE`.
+pub fn violations_in_java(code: &str, java_version: u32, source: &str) -> Vec<String> {
+    let diagnostics = lint(source, &selection(code).with_java_version(java_version)).unwrap();
+    diagnostics
+        .iter()
+        .map(|d| {
+            let (line, column) = line_column(source, d.offset);
+            format!("{line}:{column} {}", d.rule.code())
+        })
+        .collect()
+}
+
 /// The violations of the rules whose code starts with `code` in a file at `path`, as `line:column CODE`.
 pub fn file_violations(code: &str, path: &str, source: &str) -> Vec<String> {
     let diagnostics = lint_file(source, Some(Path::new(path)), &selection(code).into()).unwrap();

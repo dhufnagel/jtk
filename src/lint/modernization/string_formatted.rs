@@ -1,5 +1,6 @@
 //! M038: `String.format("...", args)` instead of `"...".formatted(args)` (Modernizer, Picnic StringRules Formatted):
-//! since Java 15, `formatted` formats with the string itself as the format, and `String.format` only calls it.
+//! since Java 15, `formatted` formats with the string itself as the format, and `String.format` only calls it. In the
+//! default set, as GitHub issue #39 asks.
 //!
 //! Reports calls of `String.format` (also written `java.lang.String.format`; not if `String` is another type of the
 //! file or imported) whose first argument is a string literal or text block, possibly in parentheses. Unlike
@@ -22,28 +23,31 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     let K::MemberSelect { expr: qualifier, name } = &select.kind else { return };
     let Some(unit) = context.ancestors.first() else { return };
     let Some(format) = args.first() else { return };
-    if name != "format"
-        || !type_args.is_empty()
-        || !matches!(strip_parens(format).kind, K::Literal(LitKind::String))
-        || !is_java_lang_string(qualifier, unit)
-    {
+    let literal = strip_parens(format);
+    let is_format_call = name == "format" && type_args.is_empty();
+    let has_literal_format = matches!(literal.kind, K::Literal(LitKind::String));
+    if !is_format_call || !has_literal_format || !is_java_lang_string(qualifier, unit) {
         return;
     }
-    let literal = strip_parens(format);
+    let Some(rest) = arguments_start(format, context) else { return };
     let tokens = context.tokens();
-    // The comma after the format with the white space after it, or nothing before the closing parenthesis.
-    let Some(next) = tokens.next(format.end) else { return };
-    let rest = if &context.text[next.clone()] == "," {
-        let after = &context.text[next.end..];
-        next.end + after.len() - after.trim_start().len()
-    } else {
-        next.start
-    };
+    let has_comment = tokens.has_comment(select.start..literal.start) || tokens.has_comment(literal.end..rest);
     let diagnostic = Diagnostic::new(Rule::StringFormatted, tree.start, "String.format instead of formatted");
-    diagnostics.push(if tokens.has_comment(select.start..literal.start) || tokens.has_comment(literal.end..rest) {
+    diagnostics.push(if has_comment {
         diagnostic
     } else {
         diagnostic
             .with_fix(vec![Edit::new(select.start..literal.start, ""), Edit::new(literal.end..rest, ".formatted(")])
     });
+}
+
+/// Where the arguments after the format start: after the comma and the white space following it, or at the closing
+/// parenthesis if there are none.
+fn arguments_start(format: &Tree, context: &Context) -> Option<usize> {
+    let next = context.tokens().next(format.end)?;
+    if &context.text[next.clone()] != "," {
+        return Some(next.start);
+    }
+    let after = &context.text[next.end..];
+    Some(next.end + after.len() - after.trim_start().len())
 }
