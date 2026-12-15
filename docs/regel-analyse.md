@@ -111,7 +111,7 @@ EC = Eclipse-Save-Action.
 | B018 | Verdächtiges Oktal-Escape | PMD SuspiciousOctalEscape | – | 1 |
 | B019 ★ | Double-Checked Locking | PMD DoubleCheckedLocking | – | 1 |
 | B020 | `catch (Throwable/Exception/NPE)` | CS IllegalCatch, PMD AvoidCatchingThrowable/AvoidCatchingNPE | – | 1 |
-| B021 | `throws`/`throw new RuntimeException/Error/Throwable` | CS IllegalThrows, PMD AvoidThrowingRawExceptionTypes | – | 1 |
+| B021 | `throws RuntimeException/Error/Throwable` (`throw new`: B286) | CS IllegalThrows | – | 1 |
 | B022 | `printStackTrace()`, `System.out/err` | PMD AvoidPrintStackTrace, SystemPrintln, EP CatchAndPrintStackTrace | – | 1 |
 | B023 | `new X(e.getMessage())` statt `new X(…, e)` | CS NoCauseGetMessageInExceptionConstructor, PMD PreserveStackTrace | – | 2 |
 | B024 | `clone()`/`finalize()` ohne `super`-Aufruf | CS SuperClone, SuperFinalize | – | 1 |

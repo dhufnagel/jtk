@@ -17,12 +17,12 @@
 //! `@AroundInvoke`, `@AroundConstruct` or `@AroundTimeout` of `jakarta.interceptor` or `javax.interceptor`), and
 //! methods with a parameter of one of the types of the option `ignore-parameter-types`, by default `InvocationContext`
 //! of both packages, whose `proceed()` declares `throws Exception`; this covers the helpers an interceptor passes the
-//! context to. The interceptor annotations are recognized like the test annotations. Parameter types match like the
-//! annotations of A003's `ignore-annotated`, as Checkstyle matches types: by qualified name, or by simple name
-//! unless a single-type import names another type so. Array and varargs parameters do not match.
+//! context to. The interceptor annotations and the parameter types match like the annotations of A003's
+//! `ignore-annotated`, as Checkstyle matches types: by qualified name, or by simple name unless a single-type import
+//! names another type so (also with `import jakarta.interceptor.*;`). Array and varargs parameters do not match.
 //! Constructors are always checked.
 
-use super::{has_parameter_type, qualified_name, simple_name, single_type_imports};
+use super::{has_annotation, has_parameter_type, qualified_name, simple_name, single_type_imports};
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{ClassDecl, ClassKind, K, MethodDecl, Modifier, Tree};
@@ -71,6 +71,11 @@ const INTERCEPTOR_ANNOTATIONS: &[&str] = &[
     "javax.interceptor.AroundTimeout",
 ];
 
+/// The interceptor annotations as `has_annotation` takes them.
+fn interceptor_annotations() -> Vec<String> {
+    INTERCEPTOR_ANNOTATIONS.iter().map(|name| name.to_string()).collect()
+}
+
 /// The methods of `Object` that can be overridden, by name and arity.
 const OBJECT_METHODS: &[(&str, usize)] =
     &[("clone", 0), ("finalize", 0), ("equals", 1), ("hashCode", 0), ("toString", 0)];
@@ -110,7 +115,7 @@ fn is_ignored(method: &MethodDecl, context: &Context) -> bool {
     let is_annotated = |names: &[&str]| annotations.iter().any(|a| names.contains(&resolve(a, unit).as_str()));
     if is_annotated(TEST_ANNOTATIONS)
         || is_annotated(CONFIGURATION_ANNOTATIONS)
-        || is_annotated(INTERCEPTOR_ANNOTATIONS)
+        || has_annotation(&method.mods.annotations, &interceptor_annotations(), unit)
         || has_parameter_type(&method.params, &context.options.throws_exception.ignore_parameter_types, unit)
     {
         return true;

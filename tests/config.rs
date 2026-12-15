@@ -337,6 +337,7 @@ fn default_time_zone_replacements() {
         ),
         ("replacements = { \"LocalDate\" = \"TimeSource.currentDate()\" }", "unknown type `LocalDate`"),
         ("import = \"TimeSource\"", "`import` must be a qualified class name, not `TimeSource`"),
+        ("import = \"com.example.TimeSource\"", "`import = \"com.example.TimeSource\"` needs `replacements`"),
     ] {
         let config = format!("[lint]\nselect = [\"B148\"]\n\n[lint.options]\nB148 = {{ {options} }}\n");
         std::fs::write(d.path("jtk.toml"), config).unwrap();
@@ -347,22 +348,28 @@ fn default_time_zone_replacements() {
 }
 
 #[test]
-fn illegal_throws_class_names_in_throw_statements() {
+fn raw_exception_thrown_illegal_class_names() {
     let source = r#"class A {
     void a() { throw new Exception("not found"); }
     void b() { throw new java.lang.Exception(); }
     void c() { throw new RuntimeException(); }
-    void d() throws Exception {}
+    void d() throws Exception, RuntimeException {}
 }
 "#;
-    let d = Dir::new("illegal-throws-new", &[("jtk.toml", "[lint]\nselect = [\"B021\"]\n"), ("A.java", source)]);
+    let d = Dir::new("raw-exception-thrown", &[("jtk.toml", "[lint]\nselect = [\"B286\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["2", "3", "4"], "{out}");
+
+    let config =
+        "[lint]\nselect = [\"B286\"]\n\n[lint.options]\nB286 = { illegal-class-names = [\"RuntimeException\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(line_numbers(&out), ["4"], "{out}");
 
     let config = "[lint]\nselect = [\"B021\"]\n\n[lint.options]\nB021 = { illegal-class-names = [\"Exception\"] }\n";
     std::fs::write(d.path("jtk.toml"), config).unwrap();
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
-    assert_eq!(line_numbers(&out), ["2", "3", "5"], "{out}");
+    assert_eq!(line_numbers(&out), ["5"], "{out}");
 }
 
 #[test]
@@ -395,6 +402,11 @@ class B {
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(line_numbers(&out), ["12"], "{out}");
 
+    let config = "[lint]\nselect = [\"B020\"]\n\n[lint.options]\nB020 = {}\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_ne!(code, 2, "{err}");
+
     let config =
         "[lint]\nselect = [\"B020\"]\n\n[lint.options]\nB020 = { ignore-parameter-types = [\"com.example.Task\"] }\n";
     std::fs::write(d.path("jtk.toml"), config).unwrap();
@@ -405,7 +417,7 @@ class B {
 
 #[test]
 fn avoid_static_import_excludes() {
-    let config = "[lint]\nselect = [\"I003\"]\n\n[lint.options]\nI003 = { excludes = [\"java.lang.Math.max\", \" org.hamcrest.Matchers.*\"] }\n";
+    let config = "[lint]\nselect = [\"I003\"]\n\n[lint.options]\nI003 = { excludes = [\"java.lang.Math.max\", \"org.hamcrest.Matchers.*\", \" java.lang.Math.min\"] }\n";
     let source = r#"import static java.lang.Math.max;
 import static java.lang.Math.min;
 import static java.lang.Math.*;

@@ -71,15 +71,17 @@ pub struct RuleOptions {
     pub default_time_zone: DefaultTimeZone,
     #[serde(rename = "B285")]
     pub unused_method: UnusedMethod,
+    #[serde(rename = "B286")]
+    pub raw_exception_thrown: RawExceptionThrown,
 }
 
 impl Default for RuleOptions {
-    /// Checkstyle's defaults, and PMD's for C022. IllegalThrows allows `Exception`, unlike IllegalCatch.
+    /// Checkstyle's defaults, and PMD's for C022 and B286. IllegalThrows allows `Exception`, unlike IllegalCatch.
     fn default() -> Self {
         RuleOptions {
             illegal_import: IllegalImport::default(),
             avoid_static_import: AvoidStaticImport::default(),
-            illegal_catch: IllegalCatch::of(&["Exception", "Error", "RuntimeException", "Throwable"]),
+            illegal_catch: IllegalCatch::default(),
             illegal_throws: IllegalThrows::default(),
             final_class: FinalClass::default(),
             visibility_modifier: VisibilityModifier::default(),
@@ -106,6 +108,7 @@ impl Default for RuleOptions {
             cognitive_complexity: CognitiveComplexity::default(),
             default_time_zone: DefaultTimeZone::default(),
             unused_method: UnusedMethod::default(),
+            raw_exception_thrown: RawExceptionThrown::default(),
         }
     }
 }
@@ -196,25 +199,23 @@ pub struct AvoidStaticImport {
 
 /// The exception types B020 reports, also when qualified with `java.lang`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct IllegalCatch {
     pub illegal_class_names: Vec<String>,
 }
 
-impl IllegalCatch {
-    fn of(names: &[&str]) -> IllegalCatch {
-        IllegalCatch { illegal_class_names: strings(names) }
+impl Default for IllegalCatch {
+    fn default() -> Self {
+        IllegalCatch { illegal_class_names: strings(&["Exception", "Error", "RuntimeException", "Throwable"]) }
     }
 }
 
-/// Checkstyle IllegalThrows's `illegalClassNames`, which B021 also applies to `throw new` as PMD
-/// AvoidThrowingRawExceptionTypes does, and the option `ignore-parameter-types` of B021, named and matched like A010's,
-/// which has no counterpart in Checkstyle.
+/// Checkstyle IllegalThrows's `illegalClassNames` and the option `ignore-parameter-types` of B021, named and matched
+/// like A010's, which has no counterpart in Checkstyle.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct IllegalThrows {
-    /// The exception types reported in `throws` clauses and `throw new` statements, also when qualified with
-    /// `java.lang`.
+    /// The exception types reported in `throws` clauses, also when qualified with `java.lang`.
     pub illegal_class_names: Vec<String>,
     /// The types, by qualified name, of parameters that make a method's `throws` forced by an API, such as Mockito's
     /// `InvocationOnMock`, whose `callRealMethod()` declares `throws Throwable`. Empty by default, unlike A010's.
@@ -227,6 +228,20 @@ impl Default for IllegalThrows {
             illegal_class_names: strings(&["Error", "RuntimeException", "Throwable"]),
             ignore_parameter_types: Vec::new(),
         }
+    }
+}
+
+/// The exception types B286 reports in `throw new` statements, also when qualified with `java.lang`; PMD
+/// AvoidThrowingRawExceptionTypes's fixed list by default.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct RawExceptionThrown {
+    pub illegal_class_names: Vec<String>,
+}
+
+impl Default for RawExceptionThrown {
+    fn default() -> Self {
+        RawExceptionThrown { illegal_class_names: strings(&["Error", "Exception", "RuntimeException", "Throwable"]) }
     }
 }
 
@@ -371,8 +386,7 @@ impl Default for MagicNumber {
 }
 
 /// Checkstyle ParameterNumber's `max`, `ignoreAnnotatedBy` (as `ignore-annotated`, like the options of A002 and C011)
-/// and `ignoreOverriddenMethods`, and the option
-/// `max-constructor` of C010, which has no counterpart in Checkstyle.
+/// and `ignoreOverriddenMethods`, and the option `max-constructor` of C010, which has no counterpart in Checkstyle.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct ParameterNumber {
@@ -398,7 +412,7 @@ impl Default for ParameterNumber {
 }
 
 /// Checkstyle RecordComponentNumber's `max` and `accessModifiers`, and the options `ignore-annotated`, named and
-/// matched like A002's, and `ignore-name-patterns` of C011, which have no counterpart in Checkstyle.
+/// matched like A003's, and `ignore-name-patterns` of C011, which have no counterpart in Checkstyle.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct RecordComponentNumber {
@@ -428,8 +442,8 @@ impl Default for RecordComponentNumber {
     }
 }
 
-/// The access levels of Checkstyle's access modifier options, where `package-private` (Checkstyle's `package`) is the access
-/// without modifier, spelt as in B285's `visibilities`.
+/// The access levels of Checkstyle's access modifier options, where `package-private` (Checkstyle's `package`) is the
+/// access without modifier, spelt as in B285's `visibilities`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum AccessModifier {
@@ -508,15 +522,35 @@ impl Default for CognitiveComplexity {
 /// The time source B148's fix calls instead of adding `ZoneId.systemDefault()`, which has no counterpart in the tools
 /// B148 follows.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
-#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+#[serde(try_from = "DefaultTimeZoneFields")]
 pub struct DefaultTimeZone {
     /// The expressions, such as `TimeSource.currentDate()`, that replace the `now()` call of a class, by its
     /// qualified name (`java.time.LocalDate`), one of those B148 reports.
-    #[serde(deserialize_with = "time_classes")]
     pub replacements: BTreeMap<String, String>,
     /// The class, by qualified name, that the fix imports with a replacement, such as `com.example.TimeSource`.
-    #[serde(deserialize_with = "qualified_import")]
     pub import: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+struct DefaultTimeZoneFields {
+    #[serde(deserialize_with = "time_classes")]
+    replacements: BTreeMap<String, String>,
+    #[serde(deserialize_with = "qualified_import")]
+    import: Option<String>,
+}
+
+impl TryFrom<DefaultTimeZoneFields> for DefaultTimeZone {
+    type Error = String;
+
+    fn try_from(fields: DefaultTimeZoneFields) -> Result<Self, String> {
+        if let Some(class) = &fields.import
+            && fields.replacements.is_empty()
+        {
+            return Err(format!("`import = \"{class}\"` needs `replacements` that use it"));
+        }
+        Ok(DefaultTimeZone { replacements: fields.replacements, import: fields.import })
+    }
 }
 
 fn time_classes<'de, D: Deserializer<'de>>(deserializer: D) -> Result<BTreeMap<String, String>, D::Error> {

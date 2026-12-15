@@ -3,8 +3,9 @@
 //! Allowed are `static final` fields, a public `serialVersionUID`, and fields with one of the annotations of the
 //! option `ignore-annotated`, by default JUnit's `@Rule` and `@ClassRule` and Guava's `@VisibleForTesting`. As in
 //! Checkstyle, an annotation matches by its qualified name, or by its simple name unless a single-type import names
-//! another type so; a configured list replaces the default. The options `package-private-allowed` and `protected-allowed`
-//! allow package-private and protected fields. Interface and annotation constants are not fields in this sense.
+//! another type so; a configured list replaces the default. The options `package-private-allowed` and
+//! `protected-allowed` allow package-private and protected fields. Interface and annotation constants are not fields
+//! in this sense.
 
 use super::has_annotation;
 use crate::lint::tree::Context;

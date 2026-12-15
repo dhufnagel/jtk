@@ -96,11 +96,18 @@ class A {
 }
 ";
     assert_eq!(lines_of("A010", source), [9]);
+    // Matched by simple name like the parameter types, also when imported on demand or not at all.
+    let on_demand = "import jakarta.interceptor.*;
+class A {
+    @AroundInvoke Object a(Object context) throws Exception { return null; }
+}
+";
+    assert!(lines_of("A010", on_demand).is_empty());
     let unimported = "class A {
     @AroundInvoke Object a(Object context) throws Exception { return null; }
 }
 ";
-    assert_eq!(lines_of("A010", unimported), [2]);
+    assert!(lines_of("A010", unimported).is_empty());
 }
 
 #[test]

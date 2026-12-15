@@ -14,7 +14,7 @@ pub fn check(import: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>
     if matches!(import.kind, K::Import { is_static: true, .. }) {
         let name = imported_name(import, context.text);
         let excludes = &context.options.avoid_static_import.excludes;
-        if excludes.iter().any(|exclude| is_excluded(&name, exclude.trim())) {
+        if excludes.iter().any(|exclude| is_excluded(&name, exclude)) {
             return;
         }
         let message = format!("Using a static member import should be avoided - {name}");

@@ -2,11 +2,11 @@
 //!
 //! - C010: parameters of a method or constructor (Checkstyle ParameterNumber), at most `max`, and for constructors
 //!   `max-constructor` if set. Methods and constructors with one of the annotations of the option `ignore-annotated`
-//!   (matched as in A002, by default none) are skipped, and with the option `ignore-overridden-methods` (by default
+//!   (matched as in A003, by default none) are skipped, and with the option `ignore-overridden-methods` (by default
 //!   off) methods annotated with `@Override`,
 //! - C011: components of a record (Checkstyle RecordComponentNumber), of the records with one of the access modifiers
 //!   of the option `access-modifiers` (by default all; members of interfaces and annotation types are public). Records
-//!   with one of the annotations of the option `ignore-annotated` (matched as in A002) or whose simple name matches one
+//!   with one of the annotations of the option `ignore-annotated` (matched as in A003) or whose simple name matches one
 //!   of the regular expressions of the option `ignore-name-patterns` as a whole (both by default none) are skipped,
 //!   such as records that map an external format field by field,
 //! - C013: top-level types of a file (Checkstyle OuterTypeNumber), reported at the first declaration,
