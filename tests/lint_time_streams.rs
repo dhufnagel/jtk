@@ -1,6 +1,6 @@
 mod common;
 
-use common::{file_violations, fixed, messages, unsafe_fixed, violations};
+use common::{file_violations, fixed, fixed_with_options, messages, unsafe_fixed, violations};
 
 // B148
 
@@ -98,6 +98,48 @@ fn default_time_zone_skips_a_class_of_the_same_package_imported_on_demand() {
     let source = "import java.time.Year;\nclass A { Object a = Year.now(); }";
     assert_eq!(file_violations("B148", path, source).len(), 1);
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+const TIME_SOURCE: &str = r#"B148 = { replacements = { "java.time.OffsetDateTime" = "TimeSource.currentOffsetDateTime()", "java.time.LocalDate" = "TimeSource.currentDate()" }, import = "com.example.TimeSource" }"#;
+
+#[test]
+fn default_time_zone_replaces_configured_types_with_the_time_source() {
+    let source = "import com.example.TimeSource;\nimport java.time.LocalDate;\nimport java.time.LocalTime;\nclass A {\n  \
+                  Object a = LocalDate.now();\n  Object b = java.time.OffsetDateTime.now().minusMinutes(15);\n  \
+                  Object c = LocalTime.now();\n}\n";
+    assert_eq!(
+        fixed_with_options("B148", TIME_SOURCE, source),
+        "import com.example.TimeSource;\nimport java.time.LocalDate;\nimport java.time.LocalTime;\n\
+         import java.time.ZoneId;\nclass A {\n  Object a = TimeSource.currentDate();\n  \
+         Object b = TimeSource.currentOffsetDateTime().minusMinutes(15);\n  \
+         Object c = LocalTime.now(ZoneId.systemDefault());\n}\n"
+    );
+}
+
+#[test]
+fn default_time_zone_imports_the_time_source_once() {
+    let source = "import java.time.LocalDate;\nimport java.time.OffsetDateTime;\nclass A {\n  \
+                  Object a = LocalDate.now();\n  Object b = OffsetDateTime.now();\n}\n";
+    assert_eq!(
+        fixed_with_options("B148", TIME_SOURCE, source),
+        "import com.example.TimeSource;\nimport java.time.LocalDate;\nimport java.time.OffsetDateTime;\nclass A {\n  \
+         Object a = TimeSource.currentDate();\n  Object b = TimeSource.currentOffsetDateTime();\n}\n"
+    );
+}
+
+#[test]
+fn default_time_zone_does_not_import_the_time_source_where_the_simple_name_refers_to_it() {
+    // Imported on demand while the file uses the simple name, in the same package, or without the option `import`.
+    let without_import = r#"B148 = { replacements = { "java.time.LocalDate" = "TimeSource.currentDate()" } }"#;
+    for (options, header, body) in [
+        (TIME_SOURCE, "import com.example.*;\nimport java.time.LocalDate;\n", "  TimeSource t;\n"),
+        (TIME_SOURCE, "package com.example;\n\nimport java.time.LocalDate;\n", ""),
+        (without_import, "import java.time.LocalDate;\n", ""),
+    ] {
+        let source = format!("{header}class A {{\n  Object a = LocalDate.now();\n{body}}}\n");
+        let expected = format!("{header}class A {{\n  Object a = TimeSource.currentDate();\n{body}}}\n");
+        assert_eq!(fixed_with_options("B148", options, &source), expected);
+    }
 }
 
 // S155
@@ -215,4 +257,164 @@ fn collector_to_list_near_misses() {
     ] {
         assert!(violations("S155", source).is_empty(), "{source}");
     }
+}
+
+// S189
+
+/// The source importing `Arrays` and `Stream`, with the class body `body`.
+fn stream_class(body: &str) -> String {
+    format!("import java.util.Arrays;\nimport java.util.stream.Stream;\nclass A {{\n{body}}}\n")
+}
+
+#[test]
+fn stream_of_is_reported_and_fixed() {
+    let source = stream_class(
+        "  Object a = Arrays.stream(new String[] {\"a\", \"b\"});\n  \
+         Object b = Arrays.asList(\"a\", \"b\").stream().count();\n",
+    );
+    assert_eq!(violations("S189", &source), ["4:14 S189", "5:14 S189"]);
+    assert_eq!(
+        messages("S189", &source),
+        [
+            "Arrays.stream(new T[] {...}) instead of Stream.of(...)",
+            "Arrays.asList(...).stream() instead of Stream.of(...)"
+        ]
+    );
+    assert_eq!(
+        fixed("S189", &source),
+        stream_class("  Object a = Stream.of(\"a\", \"b\");\n  Object b = Stream.of(\"a\", \"b\").count();\n")
+    );
+}
+
+#[test]
+fn stream_of_keeps_the_element_type() {
+    for (code, expected) in [
+        // Elements known to have the array's type.
+        ("Arrays.stream(new Integer[] {1, 2})", "Stream.of(1, 2)"),
+        ("Arrays.stream(new java.lang.String[] {\"a\"})", "Stream.of(\"a\")"),
+        ("Arrays.stream(new B[] {new B(), b})", "Stream.of(new B(), b)"),
+        ("Arrays.stream(new Character[] {'a'})", "Stream.of('a')"),
+        ("Arrays.stream(new Object[] {p})", "Stream.of(p)"),
+        // A single element that is certainly no array, which `Stream.<Object>of` streams as it is.
+        ("Arrays.stream(new Object[] {\"a\"})", "Stream.<Object>of(\"a\")"),
+        ("Arrays.stream(new Object[] {new B()})", "Stream.<Object>of(new B())"),
+        ("Arrays.stream(new java.io.Serializable[] {b})", "Stream.<java.io.Serializable>of(b)"),
+        // Elements that may have another type.
+        ("Arrays.stream(new Number[] {1, 2L})", "Stream.<Number>of(1, 2L)"),
+        ("Arrays.stream(new Object[] {\"a\", b})", "Stream.<Object>of(\"a\", b)"),
+        ("Arrays.stream(new List<?>[] {x, y})", "Stream.<List<?>>of(x, y)"),
+        ("Arrays.stream(new B[] {c})", "Stream.<B>of(c)"),
+        ("Arrays.stream(new int[][] {x, y})", "Stream.<int[]>of(x, y)"),
+        // `Arrays.asList` infers its type like `Stream.of`; a single argument that is no array is streamed alike.
+        ("Arrays.asList(b, c).stream()", "Stream.of(b, c)"),
+        ("Arrays.<Object>asList(b, c).stream()", "Stream.<Object>of(b, c)"),
+        ("Arrays.asList(b).stream()", "Stream.of(b)"),
+        ("Arrays.asList(\"a\").stream()", "Stream.of(\"a\")"),
+        ("Arrays.asList(new B()).stream()", "Stream.of(new B())"),
+    ] {
+        let body = |code: &str| format!("  void f(B b, C c, Object p) {{\n    Object o = {code};\n  }}\n");
+        let result = fixed("S189", &stream_class(&body(code)));
+        assert_eq!(result, stream_class(&body(expected)));
+        assert_eq!(fixed("S189", &result), result);
+    }
+    for (code, expected, class) in [
+        ("Arrays.stream(new int[] {1, 'a'})", "IntStream.of(1, 'a')", "IntStream"),
+        ("Arrays.stream(new long[] {1})", "LongStream.of(1)", "LongStream"),
+        ("Arrays.stream(new double[] {1, 2.5})", "DoubleStream.of(1, 2.5)", "DoubleStream"),
+    ] {
+        let source = format!("import java.util.Arrays;\nclass A {{\n  Object o = {code};\n}}\n");
+        assert_eq!(
+            fixed("S189", &source),
+            format!(
+                "import java.util.Arrays;\nimport java.util.stream.{class};\nclass A {{\n  Object o = {expected};\n}}\n"
+            )
+        );
+    }
+}
+
+#[test]
+fn stream_of_is_not_fixed_where_the_stream_could_differ() {
+    for code in [
+        // A single element that `Stream.<T>of` might stream the elements of.
+        "Arrays.stream(new Object[] {x})",
+        "Arrays.stream(new java.io.Serializable[] {x})",
+        "Arrays.stream(new String[][] {x})",
+        "Arrays.stream(new String[][] {s})",
+        // Constants narrowed in the initializer only.
+        "Arrays.stream(new Short[] {1, 2})",
+        "Arrays.stream(new java.lang.Character[] {65})",
+        // Null, nested initializers, annotated dimensions.
+        "Arrays.stream(new String[] {null})",
+        "Arrays.stream(new int[][] {{1}, {2}})",
+        "Arrays.stream(new String @A [] {\"a\"})",
+        // Comments outside the elements.
+        "Arrays.stream(/* c */ new String[] {\"a\"})",
+        "Arrays.asList(\"a\").stream(/* c */)",
+    ] {
+        let source = stream_class(&format!("  String[] s;\n  Object o = {code};\n"));
+        assert_eq!(violations("S189", &source), ["5:14 S189"], "{source}");
+        assert_eq!(fixed("S189", &source), source);
+    }
+    // Comments between the elements are kept.
+    let source = stream_class("  Object o = Arrays.stream(new String[] {\"a\", /* c */ \"b\",});\n");
+    assert_eq!(fixed("S189", &source), stream_class("  Object o = Stream.of(\"a\", /* c */ \"b\");\n"));
+}
+
+#[test]
+fn stream_of_imports_the_stream_class() {
+    // In sorted position; for a primitive stream; only once for two calls.
+    let source = "import java.util.Arrays;\nimport java.util.List;\nclass A {\n  \
+                  Object a = Arrays.stream(new int[] {1});\n  Object b = Arrays.asList(\"a\", \"b\").stream();\n  \
+                  Object c = Arrays.asList(\"c\", \"d\").stream();\n}\n";
+    assert_eq!(
+        fixed("S189", source),
+        "import java.util.Arrays;\nimport java.util.List;\nimport java.util.stream.IntStream;\n\
+         import java.util.stream.Stream;\nclass A {\n  Object a = IntStream.of(1);\n  Object b = Stream.of(\"a\", \"b\");\n  \
+         Object c = Stream.of(\"c\", \"d\");\n}\n"
+    );
+    // Imported on demand and used.
+    let source = "import java.util.*;\nimport java.util.stream.*;\nclass A {\n  Stream<String> a = \
+                  Arrays.asList(\"a\").stream();\n}\n";
+    assert_eq!(
+        fixed("S189", source),
+        "import java.util.*;\nimport java.util.stream.*;\nclass A {\n  Stream<String> a = Stream.of(\"a\");\n}\n"
+    );
+    // Without imports, or with another `Stream`.
+    for (header, body) in [("", ""), ("import a.Stream;\n", ""), ("", "  class Stream {}\n")] {
+        let source =
+            format!("{header}class A {{\n  Object a = java.util.Arrays.stream(new String[] {{\"a\"}});\n{body}}}\n");
+        assert_eq!(
+            fixed("S189", &source),
+            format!("{header}class A {{\n  Object a = java.util.stream.Stream.of(\"a\");\n{body}}}\n")
+        );
+    }
+}
+
+#[test]
+fn stream_of_near_misses() {
+    for code in [
+        "Arrays.stream(new String[] {})",
+        "Arrays.stream(new String[2])",
+        "Arrays.stream(array)",
+        "Arrays.stream(new String[] {\"a\"}, 0, 1)",
+        "Arrays.stream(new char[] {'a'})",
+        "Arrays.asList().stream()",
+        // A single argument that may be an array, whose elements `asList` lists.
+        "Arrays.asList(x).stream()",
+        "Arrays.asList(s).stream()",
+        "Arrays.asList(v).stream()",
+        "Arrays.asList(null).stream()",
+        "Arrays.asList(new String[] {\"a\"}).stream()",
+        "Arrays.asList(f()).stream()",
+        "Arrays.asList(\"a\").parallelStream()",
+        "List.of(\"a\", \"b\").stream()",
+        "Other.stream(new String[] {\"a\"})",
+        "Other.asList(\"a\").stream()",
+    ] {
+        let source =
+            stream_class(&format!("  String[] s;\n  void g() {{\n    var v = s;\n    Object o = {code};\n  }}\n"));
+        assert!(violations("S189", &source).is_empty(), "{source}");
+    }
+    let source = "import a.Arrays;\nclass A {\n  Object o = Arrays.stream(new String[] {\"a\"});\n}\n";
+    assert!(violations("S189", source).is_empty());
 }

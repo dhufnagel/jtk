@@ -83,6 +83,56 @@ class A implements Callable<String> {
 }
 
 #[test]
+fn throws_exception_interceptors() {
+    let source = "import jakarta.interceptor.AroundInvoke;
+import javax.interceptor.AroundTimeout;
+import other.AroundConstruct;
+class A {
+    @AroundInvoke Object a(Object context) throws Exception { return null; }
+    @AroundTimeout Object b(Object context) throws Exception { return null; }
+    @jakarta.interceptor.AroundConstruct void c(Object context) throws Exception {}
+    @javax.interceptor.AroundInvoke Object d(Object context) throws Exception { return null; }
+    @AroundConstruct void e(Object context) throws Exception {}
+}
+";
+    assert_eq!(lines_of("A010", source), [9]);
+    // Matched by simple name like the parameter types, also when imported on demand or not at all.
+    let on_demand = "import jakarta.interceptor.*;
+class A {
+    @AroundInvoke Object a(Object context) throws Exception { return null; }
+}
+";
+    assert!(lines_of("A010", on_demand).is_empty());
+    let unimported = "class A {
+    @AroundInvoke Object a(Object context) throws Exception { return null; }
+}
+";
+    assert!(lines_of("A010", unimported).is_empty());
+}
+
+#[test]
+fn throws_exception_invocation_context_parameters() {
+    let source = "import jakarta.interceptor.InvocationContext;
+class A {
+    private Object a(InvocationContext context) throws Exception { return context.proceed(); }
+    static Object b(String name, javax.interceptor.InvocationContext context) throws Exception { return null; }
+    Object c(InvocationContext[] contexts) throws Exception { return null; }
+    Object d(InvocationContext... contexts) throws Exception { return null; }
+    Object e(Object context) throws Exception { return null; }
+}
+class B {
+    Object f(other.InvocationContext context) throws Exception { return null; }
+}
+";
+    assert_eq!(lines_of("A010", source), [5, 6, 7, 10]);
+    let unimported = "class A {
+    Object a(InvocationContext context) throws Exception { return null; }
+}
+";
+    assert_eq!(lines_of("A010", unimported), Vec::<usize>::new());
+}
+
+#[test]
 fn abstract_without_abstract() {
     let source = "abstract class A {
     void f() {}

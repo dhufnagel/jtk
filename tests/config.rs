@@ -29,6 +29,11 @@ impl Drop for Dir {
     }
 }
 
+/// The line numbers of the diagnostics in the output of `jtk lint`.
+fn line_numbers(out: &str) -> Vec<&str> {
+    out.lines().map(|l| l.split(':').nth(1).unwrap()).collect()
+}
+
 /// Runs the tool, returning (exit code, stdout with the directory's path removed and `/` as separator, stderr).
 fn jtk(dir: &Dir, args: &[&str]) -> (i32, String, String) {
     let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
@@ -105,10 +110,20 @@ fn configuration_errors() {
     let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!((code, err), (2, format!("{}: no rule matches 'X1'\n", d.path("jtk.toml"))));
 
-    std::fs::write(d.path("jtk.toml"), "[lint.options.C010]\nmaximum = 8\n").unwrap();
+    std::fs::write(d.path("jtk.toml"), "[lint.options.C013]\nmaximum = 8\n").unwrap();
     let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(code, 2);
     assert!(err.contains("unknown field `maximum`, expected `max`"), "{err}");
+
+    std::fs::write(d.path("jtk.toml"), "[lint.options.C010]\nmax-constructors = 8\n").unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown field `max-constructors`"), "{err}");
+
+    std::fs::write(d.path("jtk.toml"), "[lint.options.N004]\napply-to-privat = false\n").unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown field `apply-to-privat`"), "{err}");
 }
 
 #[test]
@@ -119,6 +134,307 @@ fn rule_parameters_have_checkstyle_names() {
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     let codes: Vec<&str> = out.lines().map(|l| l.split(' ').nth(1).unwrap()).collect();
     assert_eq!(codes, ["I002", "N013", "A015"]);
+}
+
+#[test]
+fn visibility_modifier_options() {
+    let config = "[lint]\nselect = [\"A003\"]\n\n[lint.options.A003]\nignore-annotated = [\"jakarta.inject.Inject\", \"org.mockito.Mock\"]\n";
+    let source = r#"import jakarta.inject.Inject;
+import org.junit.Rule;
+import other.Mock;
+
+class A {
+    @Inject Object injected;
+    @jakarta.inject.Inject Object qualified;
+    @Mock Object otherMock;
+    @org.mockito.Mock Object mock;
+    @Rule public Object rule;
+    protected int b;
+    int c;
+}
+"#;
+    let d = Dir::new("visibility-modifier", &[("jtk.toml", config), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["8", "10", "11", "12"], "{out}");
+
+    std::fs::write(d.path("jtk.toml"), format!("{config}protected-allowed = true\n")).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["8", "10", "12"], "{out}");
+
+    let allowed = format!("{config}package-private-allowed = true\nprotected-allowed = true\n");
+    std::fs::write(d.path("jtk.toml"), allowed).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["10"], "{out}");
+}
+
+#[test]
+fn final_class_ignore_annotated() {
+    let source = r#"import jakarta.persistence.Entity;
+import other.Embeddable;
+
+@Entity
+class A {
+    private A() {}
+}
+
+@jakarta.persistence.MappedSuperclass
+class B {
+    private B() {}
+}
+
+@Embeddable
+class C {
+    private C() {}
+}
+
+@Deprecated
+class D {
+    private D() {}
+}
+"#;
+    let d = Dir::new("final-class", &[("jtk.toml", "[lint]\nselect = [\"A002\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["4", "9", "14", "19"], "{out}");
+
+    let config = "[lint]\nselect = [\"A002\"]\n\n[lint.options]\nA002 = { ignore-annotated = [\"jakarta.persistence.Entity\", \"jakarta.persistence.Embeddable\", \"jakarta.persistence.MappedSuperclass\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["14", "19"], "{out}");
+}
+
+#[test]
+fn magic_number_ignore_annotation() {
+    let source = r#"@Cache(maxAge = 600)
+class A {
+    @Size(max = 366) String name;
+    @Throttled(maxCallsPerSecond = 100)
+    void f(@Min(18) int age) {
+        @Max(65) int b = 3;
+        java.util.List<@Size(max = 4) String> c = null;
+    }
+}
+"#;
+    let d = Dir::new("magic-number-annotation", &[("jtk.toml", "[lint]\nselect = [\"A015\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["1", "3", "4", "5", "6", "6", "7"], "{out}");
+
+    let config = "[lint]\nselect = [\"A015\"]\n\n[lint.options]\nA015 = { ignore-annotation = true }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["6"], "{out}");
+}
+
+#[test]
+fn magic_number_ignore_hash_code_method() {
+    let source = r#"class A {
+    int a;
+    @Override
+    public int hashCode() {
+        java.util.function.IntSupplier s = () -> 37 * a;
+        return 31 * a + 17 + new Object() { int f() { return 5; } }.f();
+    }
+    int hashCode(int seed) {
+        return 31 * seed;
+    }
+    int other() {
+        return 31 * a;
+    }
+}
+"#;
+    let d = Dir::new("magic-number-hash-code", &[("jtk.toml", "[lint]\nselect = [\"A015\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["5", "6", "6", "6", "9", "12"], "{out}");
+
+    let config = "[lint]\nselect = [\"A015\"]\n\n[lint.options]\nA015 = { ignore-hash-code-method = true }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["6", "9", "12"], "{out}");
+}
+
+#[test]
+fn magic_number_ignore_field_declaration() {
+    let source = r#"class A {
+    int a = 5;
+    int[] b = {6, 7};
+    final int[] c = new int[8];
+    @Size(max = 9) String d;
+    Object e = new Object() { int f = 10; int g() { return 11; } };
+    void m() { int h = 12; }
+    enum E { X; int i = 13; }
+    record R(int x) { static int j = 14; }
+    Runnable r = () -> { int k = 15; };
+    int l = foo(16);
+    static int foo(int x) { return x; }
+}
+"#;
+    let d = Dir::new("magic-number-field", &[("jtk.toml", "[lint]\nselect = [\"A015\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["2", "3", "3", "4", "5", "6", "6", "7", "8", "9", "10", "11"], "{out}");
+
+    let compact = "int m = 17;\n\nvoid main() {\n    System.out.println(m * 18);\n}\n";
+    std::fs::write(d.path("B.java"), compact).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("B.java")]);
+    assert_eq!(line_numbers(&out), ["1", "4"], "{out}");
+
+    let config = "[lint]\nselect = [\"A015\"]\n\n[lint.options]\nA015 = { ignore-field-declaration = true }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["6", "7", "8", "10"], "{out}");
+    let (_, out, _) = jtk(&d, &["lint", &d.path("B.java")]);
+    assert_eq!(line_numbers(&out), ["4"], "{out}");
+}
+
+#[test]
+fn throws_exception_ignore_parameter_types() {
+    let source = r#"import jakarta.interceptor.InvocationContext;
+import com.example.Task;
+
+class A {
+    Object a(InvocationContext context) throws Exception { return null; }
+    void b(Task task) throws Exception {}
+    void c(java.util.concurrent.Callable<String> task) throws Exception {}
+    void d(String name) throws Exception {}
+}
+
+class B {
+    Object e(InvocationContext context) throws Exception { return null; }
+}
+"#;
+    let d = Dir::new("throws-exception", &[("jtk.toml", "[lint]\nselect = [\"A010\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["6", "7", "8"], "{out}");
+
+    let config = "[lint]\nselect = [\"A010\"]\n\n[lint.options]\nA010 = { ignore-parameter-types = [\"com.example.Task\", \"java.util.concurrent.Callable\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["5", "8", "12"], "{out}");
+
+    std::fs::write(
+        d.path("jtk.toml"),
+        "[lint]\nselect = [\"A010\"]\n\n[lint.options]\nA010 = { ignore-parameter-types = [] }\n",
+    )
+    .unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["5", "6", "7", "8", "12"], "{out}");
+}
+
+#[test]
+fn default_time_zone_replacements() {
+    let source = "import java.time.LocalDate;\nimport java.time.LocalTime;\n\nclass A {\n    Object a = LocalDate.now();\n    Object b = LocalTime.now();\n}\n";
+    let config = "[lint]\nselect = [\"B148\"]\n\n[lint.options]\nB148 = { replacements = { \"java.time.LocalDate\" = \"TimeSource.currentDate()\" }, import = \"com.example.TimeSource\" }\n";
+    let d = Dir::new("default-time-zone", &[("jtk.toml", config), ("A.java", source)]);
+    let (code, _, err) = jtk(&d, &["lint", "--fix", &d.path("A.java")]);
+    assert_eq!(code, 0, "{err}");
+    assert_eq!(
+        std::fs::read_to_string(d.path("A.java")).unwrap(),
+        "import com.example.TimeSource;\nimport java.time.LocalDate;\nimport java.time.LocalTime;\nimport java.time.ZoneId;\n\nclass A {\n    Object a = TimeSource.currentDate();\n    Object b = LocalTime.now(ZoneId.systemDefault());\n}\n"
+    );
+
+    for (options, error) in [
+        (
+            "replacements = { \"java.time.Instant\" = \"TimeSource.now()\" }",
+            "unknown type `java.time.Instant`, expected one of `java.time.LocalDate`",
+        ),
+        ("replacements = { \"LocalDate\" = \"TimeSource.currentDate()\" }", "unknown type `LocalDate`"),
+        ("import = \"TimeSource\"", "`import` must be a qualified class name, not `TimeSource`"),
+        ("import = \"com.example.TimeSource\"", "`import = \"com.example.TimeSource\"` needs `replacements`"),
+    ] {
+        let config = format!("[lint]\nselect = [\"B148\"]\n\n[lint.options]\nB148 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{err}");
+    }
+}
+
+#[test]
+fn raw_exception_thrown_illegal_class_names() {
+    let source = r#"class A {
+    void a() { throw new Exception("not found"); }
+    void b() { throw new java.lang.Exception(); }
+    void c() { throw new RuntimeException(); }
+    void d() throws Exception, RuntimeException {}
+}
+"#;
+    let d = Dir::new("raw-exception-thrown", &[("jtk.toml", "[lint]\nselect = [\"B286\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["2", "3", "4"], "{out}");
+
+    let config =
+        "[lint]\nselect = [\"B286\"]\n\n[lint.options]\nB286 = { illegal-class-names = [\"RuntimeException\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["4"], "{out}");
+
+    let config = "[lint]\nselect = [\"B021\"]\n\n[lint.options]\nB021 = { illegal-class-names = [\"Exception\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["5"], "{out}");
+}
+
+#[test]
+fn illegal_throws_ignore_parameter_types() {
+    let source = r#"import org.mockito.invocation.InvocationOnMock;
+import com.example.Task;
+
+class A {
+    Object a(InvocationOnMock invocation) throws Throwable { return invocation.callRealMethod(); }
+    void b(String name, Task task) throws Throwable {}
+    void c(jakarta.interceptor.InvocationContext context) throws RuntimeException {}
+    void d(InvocationOnMock[] invocations) throws Throwable {}
+}
+
+class B {
+    void e(other.InvocationOnMock invocation) throws Error {}
+}
+"#;
+    let d = Dir::new("illegal-throws", &[("jtk.toml", "[lint]\nselect = [\"B021\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["5", "6", "7", "8", "12"], "{out}");
+
+    let config = "[lint]\nselect = [\"B021\"]\n\n[lint.options]\nB021 = { ignore-parameter-types = [\"org.mockito.invocation.InvocationOnMock\", \"com.example.Task\", \"jakarta.interceptor.InvocationContext\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["8", "12"], "{out}");
+
+    let config = "[lint]\nselect = [\"B021\"]\n\n[lint.options]\nB021 = { illegal-class-names = [\"Error\"], ignore-parameter-types = [\"com.example.Task\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["12"], "{out}");
+
+    let config = "[lint]\nselect = [\"B020\"]\n\n[lint.options]\nB020 = {}\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_ne!(code, 2, "{err}");
+
+    let config =
+        "[lint]\nselect = [\"B020\"]\n\n[lint.options]\nB020 = { ignore-parameter-types = [\"com.example.Task\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown field `ignore-parameter-types`"), "{err}");
+}
+
+#[test]
+fn avoid_static_import_excludes() {
+    let config = "[lint]\nselect = [\"I003\"]\n\n[lint.options]\nI003 = { excludes = [\"java.lang.Math.max\", \"org.hamcrest.Matchers.*\", \" java.lang.Math.min\"] }\n";
+    let source = r#"import static java.lang.Math.max;
+import static java.lang.Math.min;
+import static java.lang.Math.*;
+import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.*;
+import static org.hamcrest.Matchers.Inner.value;
+import static org.hamcrest.MatchersX.is;
+import static org.hamcrest.MatchersX.*;
+import static org.hamcrest.Matchers.Inner.*;
+import static org.hamcrest . Matchers . is;
+
+class A {}
+"#;
+    let d = Dir::new("avoid-static-import", &[("jtk.toml", config), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    let lines: Vec<&str> = out.lines().map(|l| l.split(':').nth(1).unwrap()).collect();
+    assert_eq!(lines, ["2", "3", "6", "7", "8", "9"], "{out}");
 }
 
 const NULL_CHECK: &str =
@@ -313,4 +629,490 @@ src/main/java/OrderResource.java:3:17: B285 Unused public method 'deleteAll'
 src/main/java/OrderResource.java:5:39: B285 Unused public method 'listOrders'
 "
     );
+}
+
+/// Records with more than the 8 components C011 allows.
+const RECORDS: &str = r#"import io.quarkus.qute.TemplateData;
+import other.RegisterForReflection;
+
+@TemplateData
+record A(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+
+@io.quarkus.runtime.annotations.RegisterForReflection
+record B(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+
+@RegisterForReflection
+record C(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+
+record D(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+"#;
+
+#[test]
+fn record_component_number_ignore_annotated() {
+    let d = Dir::new("record-annotated", &[("jtk.toml", "[lint]\nselect = [\"C011\"]\n"), ("A.java", RECORDS)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["4", "7", "10", "13"], "{out}");
+
+    let config = "[lint]\nselect = [\"C011\"]\n\n[lint.options]\nC011 = { ignore-annotated = [\"io.quarkus.qute.TemplateData\", \"io.quarkus.runtime.annotations.RegisterForReflection\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["10", "13"], "{out}");
+}
+
+#[test]
+fn record_component_number_ignore_name_patterns() {
+    let source = "record OrderRequest(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+record OrderRequestRow(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+record ExportRow(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+record Order(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+";
+    let config = "[lint]\nselect = [\"C011\"]\n\n[lint.options]\nC011 = { ignore-name-patterns = [\".*Request\", \"Export(Row)?\"] }\n";
+    let d = Dir::new("record-name-patterns", &[("jtk.toml", config), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["2", "4"], "{out}");
+
+    let config = "[lint]\nselect = [\"C011\"]\n\n[lint.options]\nC011 = { ignore-name-patterns = [\"Order(\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(code, 2);
+    assert!(err.contains("invalid pattern `Order(`"), "{err}");
+}
+
+#[test]
+fn record_component_number_access_modifiers() {
+    let source = "public record A(int a, int b, int c, int d, int e, int f, int g, int h, int i) {
+    protected record B(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+    private record C(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+    record D(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+}
+
+interface E {
+    record F(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+}
+
+enum G {
+    ;
+    record H(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+}
+";
+    let d = Dir::new("record-access-modifiers", &[("jtk.toml", "[lint]\nselect = [\"C011\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["1", "2", "3", "4", "8", "13"], "{out}");
+
+    let config = "[lint]\nselect = [\"C011\"]\n\n[lint.options]\nC011 = { access-modifiers = [\"protected\", \"package-private\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["2", "4", "13"], "{out}");
+
+    let config =
+        "[lint]\nselect = [\"C011\"]\n\n[lint.options]\nC011 = { access-modifiers = [\"public\", \"private\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["1", "3", "8"], "{out}");
+}
+
+/// A method and constructors of 9 parameters each, more than the 7 C010 allows. The compact constructor has none.
+const LONG_METHOD_AND_CONSTRUCTORS: &str = "class A {
+    void f(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+    A(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+}
+
+record R(int a, int b, int c, int d, int e, int f, int g, int h, int i) {
+    R(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+}
+
+record S(int a, int b, int c, int d, int e, int f, int g, int h, int i) {
+    S {}
+}
+
+enum E {
+    X;
+
+    E(int a, int b, int c, int d, int e, int f, int g, int h, int i) {}
+}
+";
+
+#[test]
+fn parameter_number_max_constructor() {
+    let d = Dir::new(
+        "max-constructor",
+        &[("jtk.toml", "[lint]\nselect = [\"C010\"]\n"), ("A.java", LONG_METHOD_AND_CONSTRUCTORS)],
+    );
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["2", "3", "7", "17"], "{out}");
+
+    let config = "[lint]\nselect = [\"C010\"]\n\n[lint.options]\nC010 = { max-constructor = 9 }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(out, "A.java:2:10: C010 More than 7 parameters (found 9).\n");
+
+    let config = "[lint]\nselect = [\"C010\"]\n\n[lint.options]\nC010 = { max = 9, max-constructor = 8 }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["3", "7", "17"], "{out}");
+    assert!(out.starts_with("A.java:3:5: C010 More than 8 parameters (found 9).\n"), "{out}");
+}
+
+#[test]
+fn parameter_number_ignore_overridden_methods() {
+    let source = "class A extends B {
+    @Override public void f(int a, int b, int c, int d, int e, int f, int g, int h) {}
+    @java.lang.Override public void g(int a, int b, int c, int d, int e, int f, int g, int h) {}
+    @Deprecated public void h(int a, int b, int c, int d, int e, int f, int g, int h) {}
+}
+";
+    let d = Dir::new("ignore-overridden", &[("jtk.toml", "[lint]\nselect = [\"C010\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["2", "3", "4"], "{out}");
+
+    let config = "[lint]\nselect = [\"C010\"]\n\n[lint.options]\nC010 = { ignore-overridden-methods = true }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["4"], "{out}");
+}
+
+#[test]
+fn parameter_number_ignore_annotated() {
+    let source = "import jakarta.inject.Inject;
+import other.Generated;
+
+class A {
+    @Inject A(int a, int b, int c, int d, int e, int f, int g, int h) {}
+    @javax.annotation.processing.Generated void f(int a, int b, int c, int d, int e, int f, int g, int h) {}
+    @Generated void g(int a, int b, int c, int d, int e, int f, int g, int h) {}
+    void h(int a, int b, int c, int d, int e, int f, int g, int h) {}
+}
+";
+    let d = Dir::new("ignore-annotated", &[("jtk.toml", "[lint]\nselect = [\"C010\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["5", "6", "7", "8"], "{out}");
+
+    let config = "[lint]\nselect = [\"C010\"]\n\n[lint.options]\nC010 = { ignore-annotated = [\"jakarta.inject.Inject\", \"javax.annotation.processing.Generated\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["7", "8"], "{out}");
+}
+
+/// Imports of `java.util.logging.Logger`, its package, its members and nested classes.
+const LOGGER_IMPORTS: &str = "import java.util.logging.Logger;
+import java.util.logging.Level;
+import static java.util.logging.Logger.getLogger;
+import java.util.logging.Logger.Inner;
+import java.util.logging.Logger.*;
+import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.StringUtilsTest;
+import sun.misc.Unsafe;
+
+class A {}
+";
+
+#[test]
+fn illegal_import_illegal_classes() {
+    let config = "[lint]\nselect = [\"I002\"]\n\n[lint.options]\nI002 = { illegal-classes = [\"java.util.logging.Logger\", \"org.apache.commons.lang3.StringUtils\"] }\n";
+    let d = Dir::new("illegal-classes", &[("jtk.toml", config), ("A.java", LOGGER_IMPORTS)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    // The class with its static members, nested classes and members on demand, but not `StringUtilsTest`.
+    assert_eq!(line_numbers(&out), ["1", "3", "4", "5", "6", "8"], "{out}");
+}
+
+#[test]
+fn illegal_import_regexp() {
+    let config = r#"[lint]
+select = ["I002"]
+
+[lint.options]
+I002 = { regexp = true, illegal-pkgs = ["sun", 'org\.apache\.commons\.lang3?'], illegal-classes = ['java\.util\.logging\.Logg(er)'] }
+"#;
+    let d = Dir::new("illegal-import-regexp", &[("jtk.toml", config), ("A.java", LOGGER_IMPORTS)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["1", "3", "4", "5", "6", "7", "8"], "{out}");
+
+    let config =
+        "[lint]\nselect = [\"I002\"]\n\n[lint.options]\nI002 = { regexp = true, illegal-classes = [\"Logger(\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(code, 2);
+    assert!(err.contains("invalid pattern `Logger(`"), "{err}");
+
+    let config =
+        "[lint]\nselect = [\"I002\"]\n\n[lint.options]\nI002 = { regexp = true, illegal-pkgs = [\"java.(util\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(code, 2);
+    assert!(err.contains("invalid pattern `java.(util`:"), "{err}");
+}
+
+#[test]
+fn constant_name_apply_to_private() {
+    let source = "class A {
+    public static final int publicValue = 1;
+    protected static final int protectedValue = 2;
+    static final int packageValue = 3;
+    private static final java.text.DateFormat dateFormat = null;
+    private static int counter;
+    private final int Total = 0;
+}
+";
+    let config = "[lint]\nselect = [\"N\"]\n";
+    let d = Dir::new("constant-apply-to-private", &[("jtk.toml", config), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["2", "3", "4", "5", "7"], "{out}");
+
+    // N003 and N005 do not check the private constant N004 skips.
+    let config = "[lint]\nselect = [\"N\"]\n\n[lint.options]\nN004 = { apply-to-private = false }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["2", "3", "4", "7"], "{out}");
+}
+
+#[test]
+fn constant_name_apply_to_access() {
+    let source = "public class A {
+    public static final int publicValue = 1;
+    protected static final int protectedValue = 2;
+    static final int packageValue = 3;
+    private static final int privateValue = 4;
+}
+
+interface B {
+    int interfaceValue = 5;
+}
+
+@interface C {
+    int annotationValue = 6;
+}
+";
+    let d = Dir::new("constant-apply-to", &[("jtk.toml", "[lint]\nselect = [\"N004\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["2", "3", "4", "5", "9", "13"], "{out}");
+
+    let config = "[lint]\nselect = [\"N004\"]\n\n[lint.options]\nN004 = { apply-to-public = false }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["3", "4", "5"], "{out}");
+
+    let config = "[lint]\nselect = [\"N004\"]\n\n[lint.options]\nN004 = { apply-to-protected = false, apply-to-package-private = false }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["2", "5", "9", "13"], "{out}");
+}
+
+#[test]
+fn constant_name_apply_to_declaration_kinds() {
+    let source = "interface A {
+    class B {
+        static final int nestedValue = 1;
+    }
+    enum C {
+        ;
+        private static final int enumValue = 2, otherEnumValue = 3;
+    }
+}
+
+record D(int a) {
+    static final int recordValue = 4;
+    private static final long serialVersionUID = 1L;
+    Object o = new Object() {
+        static final int anonymousValue = 5;
+    };
+}
+";
+    let d = Dir::new("constant-kinds", &[("jtk.toml", "[lint]\nselect = [\"N004\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["3", "7", "7", "12", "15"], "{out}");
+
+    let config = "[lint]\nselect = [\"N004\"]\n\n[lint.options]\nN004 = { apply-to-package-private = false }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["7", "7"], "{out}");
+
+    let config = "[lint]\nselect = [\"N004\"]\n\n[lint.options]\nN004 = { apply-to-private = false }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["3", "12", "15"], "{out}");
+}
+
+/// The configuration of the owner's comment on GitHub issue #23.
+#[test]
+fn forbidden_name_options() {
+    let source = "class UserManager {
+    private String getName() { return null; }
+    public String getAll() { return null; }
+}
+";
+    let config = r#"[lint]
+select = ["X005"]
+
+[lint.options]
+X005 = { forbidden = [
+  { pattern = "^get[A-Z]", visibility = ["private"], message = "private methods name the result, not the access" },
+  { kind = "type", pattern = "(Impl|Manager|Creator|Dto)$" },
+] }
+"#;
+    let d = Dir::new("forbidden-name", &[("jtk.toml", config), ("A.java", source)]);
+
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+
+    assert!(
+        out.contains(":1:7: X005 Type name 'UserManager' matches the forbidden pattern '(Impl|Manager|Creator|Dto)$'"),
+        "{out}"
+    );
+    assert!(
+        out.contains(":2:20: X005 Method name 'getName' is forbidden: private methods name the result, not the access"),
+        "{out}"
+    );
+    assert!(!out.contains("getAll"), "{out}");
+}
+
+#[test]
+fn forbidden_name_option_errors() {
+    let d = Dir::new("forbidden-name-errors", &[("A.java", "class A {}\n")]);
+    for (options, error) in [
+        ("forbidden = [{ pattern = \"find(\" }]", "invalid pattern `find(`"),
+        ("forbidden = [{ kind = \"variable\", pattern = \"x\" }]", "unknown variant `variable`"),
+        ("forbidden = [{ pattern = \"x\", visibility = [\"package\"] }]", "unknown variant `package`"),
+        ("forbidden = [{ pattern = \"x\", fix = \"get\" }]", "unknown field `fix`"),
+        ("ignore-overrides = false", "unknown field `ignore-overrides`"),
+    ] {
+        let config = format!("[lint]\nselect = [\"X005\"]\n\n[lint.options]\nX005 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{err}");
+    }
+}
+
+#[test]
+fn same_return_value_ignore_annotated() {
+    let source = r#"import com.fasterxml.jackson.annotation.JsonValue;
+import other.Generated;
+
+class A {
+    @JsonValue private String value() { return "a"; }
+    @Generated private String generated() { return "a"; }
+    private String plain() { return "a"; }
+}
+"#;
+    let config = "[lint]\nselect = [\"A065\"]\n\n[lint.options]\nA065 = { ignore-annotated = [\"com.fasterxml.jackson.annotation.JsonValue\", \"javax.annotation.processing.Generated\"] }\n";
+    let d = Dir::new("same-return-value", &[("jtk.toml", config), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["6", "7"], "{out}");
+}
+
+#[test]
+fn unnecessary_test_prefix_prefixes() {
+    let source = r#"import org.junit.jupiter.api.Test;
+
+class CartTest {
+    @Test void testSum() {}
+    @Test void shouldSumItems() {}
+    @Test void should_skip_empty() {}
+    @Test void shoulder() {}
+    @Test void whenEmpty() {}
+}
+"#;
+    let d = Dir::new("test-method-prefix", &[("jtk.toml", "[lint]\nselect = [\"T007\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["4"], "{out}");
+
+    let config = "[lint]\nselect = [\"T007\"]\n\n[lint.options]\nT007 = { prefixes = [\"test\", \"should\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["4", "5", "6"], "{out}");
+    let messages: Vec<&str> = out.lines().map(|line| line.split_once(" T007 ").unwrap().1).collect();
+    assert_eq!(
+        messages,
+        [
+            "Test method name starts with the unnecessary prefix `test`",
+            "Test method name starts with the unnecessary prefix `should`",
+            "Test method name starts with the unnecessary prefix `should`",
+        ]
+    );
+
+    jtk(&d, &["lint", "--fix", "--unsafe-fixes", &d.path("A.java")]);
+    let fixed = std::fs::read_to_string(d.path("A.java")).unwrap();
+    let expected = r#"import org.junit.jupiter.api.Test;
+
+class CartTest {
+    @Test void sum() {}
+    @Test void sumItems() {}
+    @Test void skip_empty() {}
+    @Test void shoulder() {}
+    @Test void whenEmpty() {}
+}
+"#;
+    assert_eq!(fixed, expected);
+
+    std::fs::write(d.path("jtk.toml"), "[lint.options.T007]\nprefix = [\"should\"]\n").unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown field `prefix`, expected `prefixes`"), "{err}");
+}
+
+#[test]
+fn path_segment_name_options() {
+    let source = "@jakarta.ws.rs.Path(\"/service-items/serviceItems\")\nclass A {}\n";
+    let config = "[lint]\nselect = [\"R003\"]\n\n[lint.options]\nR003 = { pattern = \"[a-z][a-zA-Z0-9]*\" }\n";
+    let d = Dir::new("path-segment-name", &[("jtk.toml", config), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert!(
+        out.contains(":1:23: R003 Path segment 'service-items' does not match the pattern '[a-z][a-zA-Z0-9]*'"),
+        "{out}"
+    );
+    assert_eq!(out.matches("R003").count(), 1, "{out}");
+
+    let external = "@com.example.External\n@jakarta.ws.rs.Path(\"/serviceItems\")\nclass B {}\n";
+    std::fs::write(d.path("B.java"), external).unwrap();
+    let config =
+        "[lint]\nselect = [\"R003\"]\n\n[lint.options]\nR003 = { ignore-annotated = [\"com.example.External\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (code, out, err) = jtk(&d, &["lint", &d.path("B.java")]);
+    assert_eq!(code, 0, "{err}");
+    assert!(!out.contains("R003"), "{out}");
+
+    for (options, error) in [
+        ("pattern = \"[a-z\"", "invalid pattern `[a-z`"),
+        ("ignore-annotated-types = []", "unknown field `ignore-annotated-types`"),
+    ] {
+        let config = format!("[lint]\nselect = [\"R003\"]\n\n[lint.options]\nR003 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{err}");
+    }
+}
+
+#[test]
+fn query_param_name_options() {
+    let source = "@com.example.External\nclass A {\n    Object list(@org.jboss.resteasy.reactive.RestQuery(\"page_size\") int size) { return null; }\n}\n";
+    let d = Dir::new("query-param-name", &[("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert!(!out.contains("R002"), "not in the default set: {out}");
+
+    let config = "[lint]\nselect = [\"R002\"]\n\n[lint.options]\nR002 = { ignore-annotated = [] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert!(
+        out.contains(":3:56: R002 Query parameter name 'page_size' does not match the pattern '[a-z][a-zA-Z0-9]*'"),
+        "{out}"
+    );
+    let config =
+        "[lint]\nselect = [\"R002\"]\n\n[lint.options]\nR002 = { ignore-annotated = [\"com.example.External\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (code, out, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(code, 0, "{err}");
+    assert!(!out.contains("R002"), "{out}");
+
+    for (options, error) in [
+        ("pattern = \"[a-z\"", "invalid pattern `[a-z`"),
+        ("ignore-annotated-types = []", "unknown field `ignore-annotated-types`"),
+    ] {
+        let config = format!("[lint]\nselect = [\"R002\"]\n\n[lint.options]\nR002 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{err}");
+    }
 }

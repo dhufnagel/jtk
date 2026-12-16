@@ -15,7 +15,7 @@ use std::cell::OnceCell;
 use std::collections::HashSet;
 
 use super::shared_b::{is_name_reference_in, is_side_effect_free, is_simple_literal};
-use crate::lint::tree::{Context, for_each_descendant, is_type_child};
+use crate::lint::tree::{Context, for_each_descendant, is_type_child, member_removal};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{ClassKind, K, LitKind, Modifier, Mods, Tree, VarDecl};
 
@@ -121,49 +121,6 @@ fn is_removable_value(value: &Tree, text: &str) -> bool {
         }
         _ => is_side_effect_free(value, text),
     }
-}
-
-/// The edit that removes a member declaration with the comments directly above it (its Javadoc), and the blank line
-/// after it if there is one before it too, or the blank line before it if it is the last member.
-fn member_removal(member: &Tree, context: &Context) -> Edit {
-    let text = context.text;
-    let tokens = context.tokens();
-    let previous_token_end = tokens.previous(member.start).map_or(0, |t| t.end);
-    let comments: Vec<_> = tokens.comments_in(previous_token_end..member.start).collect();
-    let mut start = member.start;
-    for comment in comments.iter().rev() {
-        let between = &text[comment.end..start];
-        let line_start = text[..comment.start].rfind('\n').map_or(0, |i| i + 1);
-        let starts_line = text[line_start..comment.start].trim().is_empty();
-        if !starts_line || !between.trim().is_empty() || between.matches('\n').count() > 1 {
-            break;
-        }
-        start = comment.start;
-    }
-    let end = member.end;
-    let line_start = text[..start].rfind('\n').map_or(0, |i| i + 1);
-    let line_end = text[end..].find('\n').map_or(text.len(), |i| end + i + 1);
-    if !text[line_start..start].trim().is_empty() || !text[end..line_end].trim().is_empty() {
-        // Not alone on its lines.
-        let trailing = text[end..].len() - text[end..].trim_start_matches([' ', '\t']).len();
-        return Edit::new(start..end + trailing, "");
-    }
-    let blank_line_before = text[..line_start].strip_suffix('\n').is_some_and(|before| {
-        let previous_line_start = before.rfind('\n').map_or(0, |i| i + 1);
-        before[previous_line_start..].trim().is_empty()
-    });
-    let mut range = line_start..line_end;
-    if blank_line_before {
-        let next_line_end = text[line_end..].find('\n').map_or(text.len(), |i| line_end + i + 1);
-        let next_line = &text[line_end..next_line_end];
-        if next_line.trim().is_empty() && next_line_end > line_end {
-            range.end = next_line_end;
-        } else if next_line.trim_start().starts_with('}') {
-            let before = &text[..line_start - 1];
-            range.start = before.rfind('\n').map_or(0, |i| i + 1);
-        }
-    }
-    Edit::new(range, "")
 }
 
 /// The names used in the file, by name only: a use of any field or method with the name counts.

@@ -61,7 +61,8 @@ mod suspicious_date_pattern;
 mod throw_null;
 
 // Batch 7.
-mod default_time_zone;
+pub(super) mod default_time_zone;
+mod raw_exception_thrown;
 mod return_null_collection;
 
 use super::Rule;
@@ -94,6 +95,7 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::DoubleCheckedLocking, &[Tag::If], double_checked_locking::check),
     (Rule::IllegalCatch, &[Tag::Try], illegal_catch::check),
     (Rule::IllegalThrows, &[Tag::Method], illegal_throws::check),
+    (Rule::RawExceptionThrown, &[Tag::Throw], raw_exception_thrown::check),
     (Rule::PrintStackTrace, &[Tag::MethodInvocation], print_stack_trace::check),
     (Rule::LostCause, &[Tag::Throw], lost_cause::check),
     (Rule::MissingSuperCall, &[Tag::Method], missing_super_call::check),

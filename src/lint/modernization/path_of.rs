@@ -8,7 +8,7 @@
 //! `Paths` once nothing else (a method reference, a comment such as a Javadoc link) uses it. Calls with comments in
 //! `Paths.get` keep it.
 
-use crate::lint::logging::shared::{declares_type, imports, imports_type, qualified_name, type_import};
+use crate::lint::names::{declares_type, imports, imports_type, qualified_name, simple_name, type_import};
 use crate::lint::tree::{Context, for_each_descendant, span_removal_range};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, Tree};
@@ -21,7 +21,8 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     let K::MemberSelect { expr: qualifier, name } = &select.kind else { return };
     let Some(unit) = context.ancestors.first() else { return };
     let simple = matches!(&qualifier.kind, K::Ident(name) if name == "Paths") && imports_type(unit, "Paths", PATHS);
-    let qualified = matches!(qualifier.kind, K::MemberSelect { .. }) && qualified_name(qualifier) == PATHS;
+    let qualified =
+        matches!(qualifier.kind, K::MemberSelect { .. }) && qualified_name(qualifier).as_deref() == Some(PATHS);
     if name != "get" || !type_args.is_empty() || !(simple || qualified) {
         return;
     }
@@ -46,7 +47,7 @@ fn simple_name_edits(unit: &Tree, context: &Context) -> Option<Vec<Edit>> {
     let other_path = imports(unit)
         .iter()
         .filter_map(type_import)
-        .any(|(name, on_demand)| !on_demand && name.rsplit('.').next() == Some("Path") && name != PATH);
+        .any(|(name, on_demand)| !on_demand && simple_name(&name) == "Path" && name != PATH);
     if !path_imported && (other_path || declares_type(unit, "Path")) {
         return None;
     }

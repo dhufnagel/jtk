@@ -3,16 +3,21 @@
 //! Rules cover what the formatter does not: layout is left to `jtk` formatting (see `docs/regel-analyse.md`).
 
 mod bugs;
+mod class_reference;
 mod complexity;
 mod concurrency;
+mod custom;
+mod declarations;
 mod design;
 mod fix;
 mod imports;
 mod logging;
 mod modernization;
+mod names;
 mod naming;
 mod options;
 mod project;
+mod rest;
 mod security;
 mod simplifications;
 mod suppression;
@@ -82,7 +87,7 @@ rules! {
     SuspiciousOctalEscape "B018" [] ["SuspiciousOctalEscape"],
     DoubleCheckedLocking "B019" [] ["DoubleCheckedLocking"],
     IllegalCatch "B020" ["IllegalCatch"] ["AvoidCatchingThrowable", "AvoidCatchingGenericException", "AvoidCatchingNPE"],
-    IllegalThrows "B021" ["IllegalThrows"] ["AvoidThrowingRawExceptionTypes"],
+    IllegalThrows "B021" ["IllegalThrows"] [],
     PrintStackTrace "B022" [] ["AvoidPrintStackTrace", "SystemPrintln"],
     LostCause "B023" ["NoCauseGetMessageInExceptionConstructor"] ["PreserveStackTrace"],
     MissingSuperCall "B024" ["SuperClone", "SuperFinalize"] ["ProperCloneImplementation", "FinalizeDoesNotCallSuperFinalize"],
@@ -167,7 +172,8 @@ rules! {
     ConstantInterface "A005" ["InterfaceIsType"] ["ConstantsInInterface"],
     OneTopLevelClass "A006" ["OneTopLevelClass"] [],
     PackageDirectory "A007" ["PackageDeclaration"] [],
-    OverloadOrder "A008" ["OverloadMethodsDeclarationOrder", "ConstructorsDeclarationGrouping"] [],
+    OverloadOrder "A008" ["OverloadMethodsDeclarationOrder"] [],
+    ConstructorGrouping "A109" ["ConstructorsDeclarationGrouping"] [],
     ThrowsException "A010" [] ["SignatureDeclareThrowsException"],
     AbstractWithoutAbstract "A011" [] ["AbstractClassWithoutAbstractMethod"],
     DeclarationUsageDistance "A014" ["VariableDeclarationUsageDistance"] [],
@@ -211,6 +217,7 @@ rules! {
     SerialVersionUid "B241" [] [],
     ThrowNull "B280" [] [],
     UnusedMethod "B285" [] [],
+    RawExceptionThrown "B286" [] ["AvoidThrowingRawExceptionTypes"],
     ThreadRun "K001" [] ["DontCallThreadRun"],
     ThreadNotStarted "K002" [] [],
     ThreadStop "K006" [] [],
@@ -228,6 +235,7 @@ rules! {
     PlaceholderCount "L004" [] ["InvalidLogMessageFormat"],
     ThrowableNotLast "L006" [] [],
     LogGuardLevel "L009" [] [],
+    StringFormatted "M038" [] [],
     PathOf "M043" [] [],
     MethodNamedLikeClass "N015" [] ["MethodWithSameNameAsEnclosingClass"],
     ExtendsObject "S028" [] ["ExtendsObject"],
@@ -263,6 +271,15 @@ rules! {
     PublicConstructorInAbstractClass "A020" [] [],
     CommentedOutCode "A101" [] [],
     ConcatenatedLogMessage "L008" [] [],
+    RedundantRecordAccessor "S188" [] [],
+    UnnecessaryOptionalGet "S165" [] [],
+    StreamOf "S189" [] [],
+    ForbiddenName "X005" [] [],
+    RedundantPathParamConstraint "R001" [] [],
+    SameReturnValue "A065" [] [],
+    TestMethodPrefix "T007" [] [],
+    PathSegmentName "R003" [] [],
+    QueryParamName "R002" [] [],
 }
 
 impl Rule {
@@ -276,7 +293,7 @@ impl Rule {
             Rule::DiamondOperator => 7,
             Rule::EnhancedSwitch => 14,
             Rule::UseVar => 10,
-            Rule::TextBlock => 15,
+            Rule::TextBlock | Rule::StringFormatted => 15,
             Rule::IdenticalCatch => 7,
             Rule::EnhancedFor => 5,
             Rule::SealedPermits | Rule::UnnecessaryPermits => 17,
@@ -294,12 +311,13 @@ impl Rule {
             "B026", "B027", "B030", "S001", "S002", "S003", "S006", "S007", "S008", "M001", "M002", "M004", "M006",
             "M007", "M009", "M010", // From further tools (docs/regel-erweiterung.md).
             "A044", "A059", "B035", "B054", "B078", "B086", "B087", "B090", "B093", "B096", "B101", "B108", "B140",
-            "B142", "B143", "B150", "B168", "B205", "B219", "B241", "B280", "K001", "K002", "K006", "K010", "K016",
-            "K023", "K024", "K026", "K027", "K042", "K043", "K047", "K058", "L002", "L004", "L006", "L009", "M043",
-            "N015", "S028", "S036", "S047", "S056", "S057", "S059", "S070", "S102", "S113", "S129", "S137", "T001",
-            "T004", "T005", "T009", "T025", "T032", "T033", "T035", "T037", "T040", "T049", "T060", "T062", "V008",
-            "V014", // Rules that SonarQube's default profile also reports.
-            "A020", "A101", "B148", "B174", "L008", "S030", "S155",
+            "B142", "B143", "B150", "B168", "B205", "B219", "B241", "B280", "B286", "K001", "K002", "K006", "K010",
+            "K016", "K023", "K024", "K026", "K027", "K042", "K043", "K047", "K058", "L002", "L004", "L006", "L009",
+            "M043", "N015", "S028", "S036", "S047", "S056", "S057", "S059", "S070", "S102", "S113", "S129", "S137",
+            "T001", "T004", "T005", "T009", "T025", "T032", "T033", "T035", "T037", "T040", "T049", "T060", "T062",
+            "V008", "V014", // Rules that SonarQube's default profile also reports.
+            "A020", "A101", "B148", "B174", "L008", "S030", "S155", // Rules asked for in GitHub issues.
+            "S188", "S165", "S189", "R001", "A065", "M038",
         ];
         DEFAULT.contains(&self.code()) || self.code().starts_with('N') && self.code() <= "N012"
     }

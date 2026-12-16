@@ -5,8 +5,11 @@
 //! anonymous class in the same file extends it. Like Checkstyle, the extended class is found by name: among the
 //! classes whose qualified name ends with it, the one sharing the longest prefix with the type where the name
 //! appears (the class's enclosing type for `extends`).
+//!
+//! Classes with one of the annotations of the option `ignore-annotated` (by default none) are skipped, such as JPA
+//! entities that Hibernate subclasses for lazy loading. An annotation matches as in A003's `ignore-annotated`.
 
-use super::{package_name, qualified_name};
+use crate::lint::names::{has_annotation, package_name, qualified_name};
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{ClassKind, K, Modifier, Tree};
@@ -16,7 +19,10 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     if class.kind != ClassKind::Class {
         return;
     }
-    if class.mods.has(Modifier::Final) || class.mods.has(Modifier::Abstract) {
+    if class.mods.has(Modifier::Final)
+        || class.mods.has(Modifier::Abstract)
+        || has_annotation(&class.mods.annotations, &context.options.final_class.ignore_annotated, context.ancestors[0])
+    {
         return;
     }
     let mut constructors = class.members.iter().filter_map(|m| match &m.kind {
@@ -67,7 +73,7 @@ fn collect<'t>(tree: &'t Tree, hierarchy: &mut Hierarchy<'t>) {
             if let Some(superclass) = &class.extends
                 && class.kind == ClassKind::Class
             {
-                let name = segments(&qualified_name(superclass));
+                let name = segments(&qualified_name(superclass).unwrap_or_default());
                 hierarchy.extensions.push(Extension { name, scope: hierarchy.scope.clone() });
             }
             hierarchy.scope.push(class.name.clone());
@@ -104,7 +110,7 @@ fn created_type(creation: &Tree) -> Vec<String> {
         Some(outer @ Tree { kind: K::NewClass { .. }, .. }) => created_type(outer),
         _ => Vec::new(),
     };
-    name.extend(segments(&qualified_name(ident)));
+    name.extend(segments(&qualified_name(ident).unwrap_or_default()));
     name
 }
 

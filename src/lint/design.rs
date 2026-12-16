@@ -1,6 +1,7 @@
 //! Rules of group A: design and structure of types and files.
 
 mod constant_interface;
+mod constructor_grouping;
 mod declaration_usage_distance;
 mod final_class;
 mod magic_number;
@@ -23,8 +24,10 @@ use jtk_parser::ast::{ClassDecl, K, Tag, Tree};
 // Batch 7.
 mod commented_out_code;
 mod public_constructor_in_abstract_class;
+mod same_return_value;
 
 use super::Rule;
+use super::tree::Context;
 
 /// The checks on the AST, with the kinds of trees each checks.
 pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
@@ -36,6 +39,7 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::OneTopLevelClass, &[Tag::CompilationUnit], one_top_level_class::check),
     (Rule::PackageDirectory, &[Tag::CompilationUnit], package_directory::check),
     (Rule::OverloadOrder, &[Tag::Class, Tag::NewClass], overload_order::check),
+    (Rule::ConstructorGrouping, &[Tag::Class], constructor_grouping::check),
     (Rule::ThrowsException, &[Tag::Method], throws_exception::check),
     (Rule::AbstractWithoutAbstract, &[Tag::Class], abstract_without_abstract::check),
     (Rule::DeclarationUsageDistance, &[Tag::Block, Tag::Switch, Tag::SwitchExpr], declaration_usage_distance::check),
@@ -46,62 +50,17 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     // Batch 7.
     (Rule::PublicConstructorInAbstractClass, &[Tag::Class], public_constructor_in_abstract_class::check),
     (Rule::CommentedOutCode, &[Tag::CompilationUnit], commented_out_code::check),
+    (Rule::SameReturnValue, &[Tag::Method], same_return_value::check),
 ];
 
-/// The qualified name of a type or package (or annotation) without type arguments and annotations: `a.b.C<D>` is
-/// `a.b.C`.
-fn qualified_name(tree: &Tree) -> String {
-    let mut name = String::new();
-    append_name(tree, &mut name);
-    name
+/// Whether a stray semicolon, which counts as a member, is between two members.
+fn has_semicolon(between: std::ops::Range<usize>, context: &Context) -> bool {
+    context.tokens().in_range(between).any(|token| &context.text[token] == ";")
 }
 
-fn append_name(tree: &Tree, name: &mut String) {
-    let segment = match &tree.kind {
-        K::Ident(segment) | K::Primitive(segment) => segment,
-        K::MemberSelect { expr, name: segment } => {
-            append_name(expr, name);
-            segment
-        }
-        K::Parameterized { base, .. } | K::Annotated { base, .. } => return append_name(base, name),
-        K::ArrayType { elem, .. } => return append_name(elem, name),
-        _ => return,
-    };
-    if !name.is_empty() {
-        name.push('.');
-    }
-    name.push_str(segment);
-}
-
-/// The last segment of a qualified name.
-fn simple_name(name: &str) -> &str {
-    name.rsplit('.').next().unwrap_or(name)
-}
-
-/// The package a compilation unit declares, or `""`.
-fn package_name(unit: &Tree) -> String {
-    match &unit.kind {
-        K::CompilationUnit { package: Some((_, name)), .. } => qualified_name(name),
-        _ => String::new(),
-    }
-}
-
-/// The imports of the compilation unit.
-fn imports(unit: &Tree) -> &[Tree] {
-    match &unit.kind {
-        K::CompilationUnit { imports, .. } => imports,
-        _ => &[],
-    }
-}
-
-/// The qualified names of the single-type imports (not `a.*`), static ones included.
-fn single_type_imports(unit: &Tree) -> impl Iterator<Item = String> + '_ {
-    imports(unit).iter().filter_map(|import| match &import.kind {
-        K::Import { name, .. } if !matches!(&name.kind, K::MemberSelect { name, .. } if name == "*") => {
-            Some(qualified_name(name))
-        }
-        _ => None,
-    })
+/// The line (from 1) of an offset.
+fn line(offset: usize, text: &str) -> usize {
+    text.as_bytes()[..offset].iter().filter(|&&b| b == b'\n').count() + 1
 }
 
 /// The top-level type declarations of a compilation unit.

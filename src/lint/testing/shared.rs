@@ -5,8 +5,9 @@
 use std::ops::Range;
 
 use crate::lint::Edit;
+use crate::lint::names::simple_name;
 use crate::lint::tree::{Context, for_each_descendant, strip_parens};
-use jtk_parser::ast::{ClassKind, K, LitKind, Modifier, Mods, Tree, VarDecl};
+use jtk_parser::ast::{ClassDecl, ClassKind, K, LitKind, Modifier, Mods, Tree, VarDecl};
 
 /// The test library a class belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -206,7 +207,7 @@ impl<'t> Names<'t> {
         if self.declares_type(first) {
             return None;
         }
-        let resolved = if let Some(import) = self.types.iter().find(|t| t.rsplit('.').next() == Some(first)) {
+        let resolved = if let Some(import) = self.types.iter().find(|t| simple_name(t) == first) {
             import.clone()
         } else {
             let candidates: Vec<String> = self
@@ -241,6 +242,13 @@ impl<'t> Names<'t> {
     /// Whether one of the modifiers' annotations has one of the fully qualified names.
     pub fn has_annotation(&self, mods: &Mods, names: &[&str]) -> bool {
         self.annotations(mods).iter().any(|a| names.contains(&a.as_str()))
+    }
+
+    /// Whether the class directly extends JUnit 3's `TestCase`.
+    pub fn extends_test_case(&self, class: &ClassDecl) -> bool {
+        class.extends.as_deref().is_some_and(|e| {
+            self.resolve_type(&self.text[e.start..e.end]).as_deref() == Some("junit.framework.TestCase")
+        })
     }
 
     /// The class (fully qualified) declaring the static method that `call` invokes: from its qualifier
@@ -279,9 +287,7 @@ impl<'t> Names<'t> {
             return found;
         }
         let in_test_case = enclosing.iter().any(|tree| match &tree.kind {
-            K::Class(class) => class.extends.as_deref().is_some_and(|e| {
-                self.resolve_type(&self.text[e.start..e.end]).as_deref() == Some("junit.framework.TestCase")
-            }),
+            K::Class(class) => self.extends_test_case(class),
             _ => false,
         });
         (in_test_case && (method.starts_with("assert") || method == "fail"))

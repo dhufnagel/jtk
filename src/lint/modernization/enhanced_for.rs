@@ -14,7 +14,8 @@
 
 use std::ops::Range;
 
-use crate::lint::tree::Context;
+use crate::lint::names::simple_name;
+use crate::lint::tree::{Context, JAVA_KEYWORDS, occurs_as_word};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{CaseKind, ClassKind, K, Tree, VarDecl};
 
@@ -389,7 +390,7 @@ fn element_type(declared: &Declared, kind: Kind, context: &Context) -> Option<Op
             };
             let has_comment = context.tokens().has_comment(base.end..ty.end);
             let base = context.source(base);
-            let simple = base.rsplit('.').next().unwrap_or(base);
+            let simple = simple_name(base);
             let is_list = LIST_TYPES.contains(&simple) && (simple == base || base.starts_with("java.util."));
             if !is_list {
                 return None;
@@ -463,76 +464,6 @@ fn element_name(iterable: &str, text: &str) -> String {
     (1..).map(|n| if n == 1 { "element".to_string() } else { format!("element{n}") }).find(|n| is_free(n)).unwrap()
 }
 
-/// Whether the name occurs in the text as a whole word: then it may be in scope.
-fn occurs_as_word(name: &str, text: &str) -> bool {
-    let is_word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
-    text.match_indices(name).any(|(i, _)| {
-        !text[..i].chars().next_back().is_some_and(is_word)
-            && !text[i + name.len()..].chars().next().is_some_and(is_word)
-    })
-}
-
-const JAVA_KEYWORDS: &[&str] = &[
-    "abstract",
-    "assert",
-    "boolean",
-    "break",
-    "byte",
-    "case",
-    "catch",
-    "char",
-    "class",
-    "const",
-    "continue",
-    "default",
-    "do",
-    "double",
-    "else",
-    "enum",
-    "extends",
-    "final",
-    "finally",
-    "float",
-    "for",
-    "goto",
-    "if",
-    "implements",
-    "import",
-    "instanceof",
-    "int",
-    "interface",
-    "long",
-    "native",
-    "new",
-    "package",
-    "private",
-    "protected",
-    "public",
-    "return",
-    "short",
-    "static",
-    "strictfp",
-    "super",
-    "switch",
-    "synchronized",
-    "this",
-    "throw",
-    "throws",
-    "transient",
-    "try",
-    "void",
-    "volatile",
-    "while",
-    "true",
-    "false",
-    "null",
-    "var",
-    "yield",
-    "record",
-    "sealed",
-    "permits",
-];
-
 /// `for (Iterator<T> it = c.iterator(); it.hasNext();)` that uses `it` only in the condition and one `it.next()`.
 fn is_iterator_loop(for_loop: &Loop, iterator: &str, iterator_type: &Tree, value: &Tree, context: &Context) -> bool {
     let base = match &iterator_type.kind {
@@ -567,7 +498,7 @@ fn is_iterator_loop(for_loop: &Loop, iterator: &str, iterator_type: &Tree, value
             _ => ty,
         };
         let base = context.source(base);
-        COLLECTION_TYPES.contains(&base.rsplit('.').next().unwrap_or(base))
+        COLLECTION_TYPES.contains(&simple_name(base))
             && (is_java_util_type(ty, context.text) || matches!(base, "Iterable" | "java.lang.Iterable"))
     });
     if !is_collection {

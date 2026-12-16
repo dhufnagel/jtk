@@ -2,6 +2,7 @@
 //! file's imports, the receivers of `String` methods and a conservative check of Java regular expressions.
 
 use super::shared_b::declared_type;
+use crate::lint::names::declares_type;
 use crate::lint::tree::Context;
 use jtk_parser::ast::{K, LitKind, Tree};
 
@@ -81,16 +82,6 @@ pub(super) fn names_type(tree: &Tree, qualified: &str, context: &Context) -> boo
         K::MemberSelect { .. } => context.source(tree).split_whitespace().collect::<String>() == qualified,
         _ => false,
     }
-}
-
-/// Whether a type named `simple` is declared anywhere in the tree.
-fn declares_type(tree: &Tree, simple: &str) -> bool {
-    let mut found = matches!(&tree.kind, K::Class(class) if class.name == simple)
-        || matches!(&tree.kind, K::TypeParameter { name, .. } if name == simple);
-    if !found {
-        tree.for_each_child(&mut |child| found = found || declares_type(child, simple));
-    }
-    found
 }
 
 /// Whether the receiver of the checked method call is a `String`: `Some(true)` for a string literal or a variable

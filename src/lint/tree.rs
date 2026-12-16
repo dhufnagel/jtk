@@ -6,7 +6,7 @@ use std::cell::OnceCell;
 use std::ops::Range;
 use std::path::Path;
 
-use crate::lint::{Diagnostic, ProjectIndex, Rule, RuleOptions, Selection};
+use crate::lint::{Diagnostic, Edit, ProjectIndex, Rule, RuleOptions, Selection};
 use jtk_parser::ast::{K, LitKind, Tag, Tree};
 use jtk_parser::lexer::{RawKind, lex};
 
@@ -135,6 +135,8 @@ const CHECKS: &[&[(Rule, &[Tag], TreeCheck)]] = &[
     super::concurrency::TREE_CHECKS,
     super::logging::TREE_CHECKS,
     super::security::TREE_CHECKS,
+    super::custom::TREE_CHECKS,
+    super::rest::TREE_CHECKS,
 ];
 
 /// Runs the selected checks on the compilation unit.
@@ -205,6 +207,78 @@ pub(super) fn strip_parens(mut tree: &Tree) -> &Tree {
     }
     tree
 }
+
+/// Whether the name occurs in the text as a whole word: then it may be in scope.
+pub(super) fn occurs_as_word(name: &str, text: &str) -> bool {
+    let is_word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    text.match_indices(name).any(|(i, _)| {
+        !text[..i].chars().next_back().is_some_and(is_word)
+            && !text[i + name.len()..].chars().next().is_some_and(is_word)
+    })
+}
+
+/// The reserved words, the literals and the contextual keywords `var`, `yield`, `record`, `sealed` and `permits`: no
+/// names for new variables or methods.
+pub(super) const JAVA_KEYWORDS: &[&str] = &[
+    "abstract",
+    "assert",
+    "boolean",
+    "break",
+    "byte",
+    "case",
+    "catch",
+    "char",
+    "class",
+    "const",
+    "continue",
+    "default",
+    "do",
+    "double",
+    "else",
+    "enum",
+    "extends",
+    "final",
+    "finally",
+    "float",
+    "for",
+    "goto",
+    "if",
+    "implements",
+    "import",
+    "instanceof",
+    "int",
+    "interface",
+    "long",
+    "native",
+    "new",
+    "package",
+    "private",
+    "protected",
+    "public",
+    "return",
+    "short",
+    "static",
+    "strictfp",
+    "super",
+    "switch",
+    "synchronized",
+    "this",
+    "throw",
+    "throws",
+    "transient",
+    "try",
+    "void",
+    "volatile",
+    "while",
+    "true",
+    "false",
+    "null",
+    "var",
+    "yield",
+    "record",
+    "sealed",
+    "permits",
+];
 
 pub(super) fn is_boolean_literal(tree: &Tree) -> bool {
     matches!(tree.kind, K::Literal(LitKind::Boolean))
@@ -306,6 +380,59 @@ pub(super) fn in_type(root: &Tree, path: &[&Tree]) -> bool {
     in_type
 }
 
+/// The edit that removes a member declaration with the comments directly above it (its Javadoc), and the blank line
+/// after it if there is one before it too or it is the first member, or the blank line before it if it is the last
+/// member.
+pub(super) fn member_removal(member: &Tree, context: &Context) -> Edit {
+    let text = context.text;
+    let lines_above = member_comment_range(member, context).start..member.start;
+    let comments: Vec<_> = context.tokens().comments_in(lines_above).collect();
+    let mut start = member.start;
+    for comment in comments.iter().rev() {
+        let between = &text[comment.end..start];
+        let line_start = text[..comment.start].rfind('\n').map_or(0, |i| i + 1);
+        let starts_line = text[line_start..comment.start].trim().is_empty();
+        if !starts_line || !between.trim().is_empty() || between.matches('\n').count() > 1 {
+            break;
+        }
+        start = comment.start;
+    }
+    let end = member.end;
+    let line_start = text[..start].rfind('\n').map_or(0, |i| i + 1);
+    let line_end = text[end..].find('\n').map_or(text.len(), |i| end + i + 1);
+    if !text[line_start..start].trim().is_empty() || !text[end..line_end].trim().is_empty() {
+        // Not alone on its lines.
+        let trailing = text[end..].len() - text[end..].trim_start_matches([' ', '\t']).len();
+        return Edit::new(start..end + trailing, "");
+    }
+    let blank_line_before = text[..line_start].strip_suffix('\n').is_some_and(|before| {
+        let previous_line_start = before.rfind('\n').map_or(0, |i| i + 1);
+        before[previous_line_start..].trim().is_empty()
+    });
+    let first_member = text[..line_start].trim_end().ends_with('{');
+    let next_line_end = text[line_end..].find('\n').map_or(text.len(), |i| line_end + i + 1);
+    let next_line = &text[line_end..next_line_end];
+    let blank_line_after = next_line.trim().is_empty() && next_line_end > line_end;
+    let mut range = line_start..line_end;
+    if blank_line_before && next_line.trim_start().starts_with('}') {
+        let before = &text[..line_start - 1];
+        range.start = before.rfind('\n').map_or(0, |i| i + 1);
+    } else if (blank_line_before || first_member) && blank_line_after {
+        range.end = next_line_end;
+    }
+    Edit::new(range, "")
+}
+
+/// The range whose comments belong to a member: from the end of the line of the token before it (a trailing comment
+/// of the previous member does not count) to the end of the member's last line.
+pub(super) fn member_comment_range(member: &Tree, context: &Context) -> Range<usize> {
+    let text = context.text;
+    let previous_end = context.tokens().previous(member.start).map_or(0, |token| token.end);
+    let start = text[previous_end..member.start].find('\n').map_or(previous_end, |i| previous_end + i);
+    let end = text[member.end..].find('\n').map_or(text.len(), |i| member.end + i);
+    start..end
+}
+
 /// The range that removes a span of source, such as a declaration with its leading comments: its whole lines if
 /// nothing else is on them, otherwise the span with the spaces after it.
 pub(super) fn span_removal_range(span: Range<usize>, text: &str) -> Range<usize> {
@@ -317,5 +444,36 @@ pub(super) fn span_removal_range(span: Range<usize>, text: &str) -> Range<usize>
     } else {
         let trailing = text[span.end..].len() - text[span.end..].trim_start_matches([' ', '\t']).len();
         span.start..span.end + trailing
+    }
+}
+
+/// The value of a string literal, or of a concatenation of string literals, if it has no escape sequences that
+/// could stand for `{`, `}` or `\` (Unicode and octal escapes): other escapes become a space. Made for the
+/// placeholders of log messages, it also serves the rules that only compare values without escapes.
+pub(super) fn constant_string(tree: &Tree, text: &str) -> Option<String> {
+    match &strip_parens(tree).kind {
+        K::Literal(LitKind::String) => {
+            let literal = strip_parens(tree);
+            let content = text[literal.start..literal.end].strip_prefix('"')?.strip_suffix('"')?;
+            if content.starts_with("\"\"") {
+                return None;
+            }
+            let mut value = String::new();
+            let mut chars = content.chars();
+            while let Some(c) = chars.next() {
+                if c != '\\' {
+                    value.push(c);
+                    continue;
+                }
+                match chars.next()? {
+                    '\\' => value.push('\\'),
+                    'b' | 't' | 'n' | 'f' | 'r' | 's' | '"' | '\'' => value.push(' '),
+                    _ => return None,
+                }
+            }
+            Some(value)
+        }
+        K::Binary { op, lhs, rhs } if op == "+" => Some(constant_string(lhs, text)? + &constant_string(rhs, text)?),
+        _ => None,
     }
 }

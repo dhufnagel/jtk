@@ -36,7 +36,9 @@ fn for_each_name(tree: &Tree, context: &Context, mut f: impl FnMut(&str, usize))
         }
         K::Method(method) => {
             // Constructors are named after their class.
-            if method.ret.is_some() && (is_annotation_element(context) || !is_override(&method.mods, context)) {
+            if method.ret.is_some()
+                && (is_annotation_element(context) || !is_unqualified_override(&method.mods, context))
+            {
                 f(&method.name, method.name_pos);
             }
             parameters(&method.params, &mut f);
@@ -63,7 +65,7 @@ fn for_each_name(tree: &Tree, context: &Context, mut f: impl FnMut(&str, usize))
 }
 
 /// Checkstyle only recognizes `@Override` by its simple name.
-fn is_override(mods: &Mods, context: &Context) -> bool {
+fn is_unqualified_override(mods: &Mods, context: &Context) -> bool {
     mods.annotations.iter().any(|a| matches!(&a.kind, K::Annotation { ty, .. } if context.source(ty) == "Override"))
 }
 

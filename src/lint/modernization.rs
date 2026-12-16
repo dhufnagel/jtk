@@ -19,6 +19,7 @@ mod use_var;
 mod when_guard;
 
 mod path_of;
+mod string_formatted;
 
 use super::Rule;
 use jtk_parser::ast::Tag;
@@ -43,4 +44,5 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::EnhancedFor, &[Tag::For], enhanced_for::check),
     (Rule::FinalField, &[Tag::CompilationUnit], final_field::check),
     (Rule::PathOf, &[Tag::MethodInvocation], path_of::check),
+    (Rule::StringFormatted, &[Tag::MethodInvocation], string_formatted::check),
 ];

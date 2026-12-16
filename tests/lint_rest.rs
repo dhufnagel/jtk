@@ -1,0 +1,488 @@
+//! The rules of group R: REST resources (Jakarta REST, Quarkus REST).
+
+mod common;
+use common::{fixed, lines_of, messages, violations, violations_with_options};
+
+#[test]
+fn redundant_path_param_constraint() {
+    let source = r#"import jakarta.validation.constraints.NotNull;
+import org.jboss.resteasy.reactive.RestPath;
+
+class ItemResource {
+    Item get(@RestPath @NotNull UUID id) { return null; }
+
+    Item byName(@NotNull String name) { return null; }
+}
+"#;
+    assert_eq!(lines_of("R001", source), [5]);
+    assert_eq!(messages("R001", source), ["Path parameter is never null: @NotNull is redundant"]);
+}
+
+#[test]
+fn redundant_path_param_constraint_fix() {
+    let source = r#"import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.Path;
+import org.jboss.resteasy.reactive.RestPath;
+
+@Path("/items/{id}")
+class ItemResource {
+    Item get(@RestPath @NotNull /* id */ UUID id) { return null; }
+
+    Item put(@RestPath @NotNull(message = "id") @NotEmpty
+            String id, @NotNull Item item) { return null; }
+}
+"#;
+    let expected = r#"import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.Path;
+import org.jboss.resteasy.reactive.RestPath;
+
+@Path("/items/{id}")
+class ItemResource {
+    Item get(@RestPath /* id */ UUID id) { return null; }
+
+    Item put(@RestPath String id, @NotNull Item item) { return null; }
+}
+"#;
+    assert_eq!(fixed("R001", source), expected);
+    assert_eq!(fixed("R001", expected), expected);
+}
+
+#[test]
+fn redundant_path_param_constraint_fix_removes_unused_import() {
+    let source = r#"import javax.validation.constraints.NotNull;
+import javax.validation.constraints.*;
+import javax.ws.rs.PathParam;
+
+class ItemResource {
+    Item put(@PathParam("id") @NotNull Long id, @PathParam("version") @javax.validation.constraints.NotNull int v) {
+        return null;
+    }
+}
+"#;
+    let expected = r#"import javax.validation.constraints.*;
+import javax.ws.rs.PathParam;
+
+class ItemResource {
+    Item put(@PathParam("id") Long id, @PathParam("version") int v) {
+        return null;
+    }
+}
+"#;
+    assert_eq!(fixed("R001", source), expected);
+}
+
+#[test]
+fn redundant_path_param_constraint_fix_keeps_import_used_elsewhere() {
+    let used_twice = r#"import javax.validation.constraints.NotNull;
+import javax.ws.rs.PathParam;
+
+class ItemResource {
+    Item get(@PathParam("id") @NotNull Long id) { return null; }
+
+    Item put(@PathParam("id") @NotNull Long id) { return null; } // jtk:ignore[R001]
+}
+"#;
+    let expected = r#"import javax.validation.constraints.NotNull;
+import javax.ws.rs.PathParam;
+
+class ItemResource {
+    Item get(@PathParam("id") Long id) { return null; }
+
+    Item put(@PathParam("id") @NotNull Long id) { return null; } // jtk:ignore[R001]
+}
+"#;
+    assert_eq!(fixed("R001", used_twice), expected);
+    let used_in_javadoc = r#"import javax.validation.constraints.NotNull;
+import javax.ws.rs.PathParam;
+
+/** Validates with {@link NotNull}. */
+class ItemResource {
+    Item get(@PathParam("id") @NotNull Long id) { return null; }
+}
+"#;
+    assert_eq!(fixed("R001", used_in_javadoc), used_in_javadoc.replace("@NotNull Long", "Long"));
+}
+
+#[test]
+fn redundant_path_param_constraint_annotations() {
+    let source = r#"import javax.validation.constraints.NotNull;
+import javax.ws.rs.PathParam;
+
+class ItemResource {
+    Item get(@PathParam("id") @NotNull(message = "id", groups = Strict.class) Long id) { return null; }
+
+    Item qualified(@jakarta.ws.rs.PathParam("id") final @jakarta.validation.constraints.NotNull Long id) {
+        return null;
+    }
+
+    Item query(@QueryParam("id") @NotNull Long id) { return null; }
+}
+"#;
+    assert_eq!(lines_of("R001", source), [5, 7]);
+}
+
+#[test]
+fn redundant_path_param_constraint_other_not_null() {
+    let source = r#"import lombok.NonNull;
+import org.jboss.resteasy.reactive.RestPath;
+import com.example.NotNull;
+
+class ItemResource {
+    Item get(@RestPath @NotNull @NonNull Long id) { return null; }
+}
+"#;
+    assert!(lines_of("R001", source).is_empty());
+}
+
+#[test]
+fn redundant_path_param_constraint_not_empty() {
+    let source = r#"import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import org.jboss.resteasy.reactive.RestPath;
+
+@Path("/shops/{shop}/items")
+class ItemResource {
+    @Path("{id}")
+    Item get(@RestPath @NotEmpty String id, @PathParam("shop") @NotEmpty String shop) { return null; }
+
+    @Path(value = "{ id : [0-9]{3} }/{name}")
+    Item regex(@RestPath @NotEmpty String id, @RestPath("name") @NotEmpty String other) { return null; }
+
+    @Path(Paths.BY_ID)
+    Item constant(@RestPath @NotEmpty String id) { return null; }
+
+    Item subResource(@PathParam("id") @NotEmpty String id) { return null; }
+
+    @Path("{id}")
+    Item blank(@RestPath @NotBlank String id) { return null; }
+
+    @Path("{" + "id}")
+    Item concatenated(@RestPath("") @NotEmpty String id, @PathParam("") @NotEmpty String other) { return null; }
+}
+"#;
+    assert_eq!(lines_of("R001", source), [10, 10, 13, 24]);
+    assert_eq!(messages("R001", source), ["Path parameter is never empty: @NotEmpty is redundant"; 4]);
+}
+
+#[test]
+fn redundant_path_param_constraint_rest_client() {
+    let source = r#"import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.PathParam;
+import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
+
+@RegisterRestClient(configKey = "items")
+interface ItemClient {
+    Item get(@PathParam("id") @NotNull Long id);
+}
+"#;
+    assert!(lines_of("R001", source).is_empty());
+}
+
+#[test]
+fn path_segment_name() {
+    let source = r#"import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+
+@Path("/serviceItems/{itemId}")
+class ItemResource {
+    @GET
+    @Path("/service-items/{itemId}/sub_items")
+    Item get() { return null; }
+}
+"#;
+    assert_eq!(violations("R003", source), ["4:9 R003", "7:36 R003"]);
+    assert_eq!(
+        messages("R003", source),
+        [
+            "Path segment 'serviceItems' does not match the pattern '[a-z0-9]+(-[a-z0-9]+)*'",
+            "Path segment 'sub_items' does not match the pattern '[a-z0-9]+(-[a-z0-9]+)*'"
+        ]
+    );
+}
+
+#[test]
+fn path_segment_name_templates_and_values() {
+    let source = r#"import javax.ws.rs.Path;
+
+@Path("//items//v2/")
+interface ItemResource {
+    @Path("{id: [A-Z]{3}/[a-z]+}/v{version}/items.{format}/{Name}")
+    Item get();
+
+    @Path(Paths.ITEMS_BY_ID)
+    Item constant();
+
+    @Path("/items/" + "byName")
+    Item concatenated();
+
+    @Path(value = "/items\t/Big")
+    Item escaped();
+
+    @Path("")
+    Item empty();
+
+    @jakarta.ws.rs.Path("/Items")
+    Item qualified();
+
+    @com.example.Path("/Items")
+    Item other();
+
+    @Path("{id: \\d+}/Big")
+    Item regex();
+
+    @Path("/a}/BadName")
+    Item stray();
+
+    @Path("""
+            /Text""")
+    Item textBlock();
+}
+"#;
+    let pattern = "does not match the pattern '[a-z0-9]+(-[a-z0-9]+)*'";
+    assert_eq!(
+        violations_with_options("R003", "", source),
+        [
+            format!("11:11 R003 Path segment 'byName' {pattern}"),
+            format!("20:27 R003 Path segment 'Items' {pattern}"),
+            format!("26:11 R003 Path segment 'Big' {pattern}"),
+            format!("29:13 R003 Path segment 'a}}' {pattern}"),
+            format!("29:16 R003 Path segment 'BadName' {pattern}"),
+            format!("32:11 R003 Path segment 'Text' {pattern}"),
+        ]
+    );
+}
+
+#[test]
+fn path_segment_name_ignored_types() {
+    let source = r#"import jakarta.ws.rs.Path;
+import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
+
+@RegisterRestClient
+@Path("/serviceItems")
+interface ItemClient {
+    @Path("/byName")
+    Item get();
+
+    interface Nested {
+        @Path("/byName")
+        Item get();
+    }
+}
+"#;
+    assert!(lines_of("R003", source).is_empty());
+    let options = "[R003]\nignore-annotated = [\"com.example.External\"]\n";
+    assert_eq!(
+        violations_with_options("R003", options, source),
+        [
+            "5:9 R003 Path segment 'serviceItems' does not match the pattern '[a-z0-9]+(-[a-z0-9]+)*'",
+            "7:13 R003 Path segment 'byName' does not match the pattern '[a-z0-9]+(-[a-z0-9]+)*'",
+            "11:17 R003 Path segment 'byName' does not match the pattern '[a-z0-9]+(-[a-z0-9]+)*'",
+        ]
+    );
+    let source = r#"import jakarta.ws.rs.Path;
+
+@com.example.External
+@Path("/serviceItems")
+class ItemResource {
+    @Path("/byName")
+    Item get() { return null; }
+}
+"#;
+    assert!(violations_with_options("R003", options, source).is_empty());
+}
+
+#[test]
+fn query_param_name() {
+    let source = r#"import org.jboss.resteasy.reactive.RestQuery;
+
+class ItemResource {
+    List<Item> list(@RestQuery("page_size") int pageSize, @RestQuery("pageSize") int size) { return null; }
+}
+"#;
+    assert_eq!(
+        violations_with_options("R002", "", source),
+        ["4:32 R002 Query parameter name 'page_size' does not match the pattern '[a-z][a-zA-Z0-9]*'"]
+    );
+}
+
+#[test]
+fn query_param_name_annotations() {
+    let source = r#"import javax.ws.rs.QueryParam;
+import org.jboss.resteasy.reactive.RestQuery;
+
+class ItemResource {
+    ItemResource(@QueryParam("Sort") String sort) {}
+
+    List<Item> list(
+            @QueryParam(value = "page-size") int a,
+            @jakarta.ws.rs.QueryParam("page_" + "number") final int b,
+            @QueryParam(Names.PAGE) int c,
+            @RestQuery int page_size,
+            @RestQuery("") int other_name,
+            @RestQuery("pageSize") int d,
+            @PathParam("item_id") String id,
+            @com.example.QueryParam("x_y") int e) {
+        return null;
+    }
+}
+"#;
+    assert_eq!(lines_of("R002", source), [5, 8, 9]);
+}
+
+#[test]
+fn query_param_name_rest_client() {
+    let source = r#"import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
+import org.jboss.resteasy.reactive.RestQuery;
+
+@RegisterRestClient(configKey = "items")
+interface ItemClient {
+    List<Item> list(@RestQuery("page_size") int pageSize);
+
+    interface Nested {
+        List<Item> list(@RestQuery("page_size") int pageSize);
+    }
+}
+"#;
+    assert!(lines_of("R002", source).is_empty());
+    let message = "R002 Query parameter name 'page_size' does not match the pattern '[a-z][a-zA-Z0-9]*'";
+    assert_eq!(
+        violations_with_options("R002", "R002 = { ignore-annotated = [] }", source),
+        [format!("6:32 {message}"), format!("9:36 {message}")]
+    );
+}
+
+#[test]
+fn query_param_name_options() {
+    let source = r#"import org.jboss.resteasy.reactive.RestQuery;
+import com.example.External;
+
+class ItemResource {
+    List<Item> list(@RestQuery("page_size") int a, @RestQuery("pageSize") int b) { return null; }
+}
+
+@External
+class ExternalResource {
+    List<Item> list(@RestQuery("pageSize") int b) { return null; }
+}
+"#;
+    let options = r#"R002 = { pattern = "[a-z]+(_[a-z]+)*", ignore-annotated = ["com.example.External"] }"#;
+    assert_eq!(
+        violations_with_options("R002", options, source),
+        ["5:63 R002 Query parameter name 'pageSize' does not match the pattern '[a-z]+(_[a-z]+)*'"]
+    );
+}
+
+#[test]
+fn query_param_name_bean_params() {
+    let source = r#"import jakarta.ws.rs.QueryParam;
+import org.jboss.resteasy.reactive.RestQuery;
+
+class Paging {
+    @QueryParam("page_size")
+    int pageSize;
+
+    @RestQuery
+    int page_number;
+
+    @RestQuery("sort_by") String sortBy, order;
+}
+
+record Filter(@RestQuery("min_price") int minPrice, @RestQuery("maxPrice") int maxPrice) {}
+"#;
+    assert_eq!(lines_of("R002", source), [5, 11, 14]);
+}
+
+#[test]
+fn query_param_name_setters_and_text_blocks() {
+    let source = r#"import jakarta.ws.rs.QueryParam;
+import org.jboss.resteasy.reactive.RestQuery;
+
+class ItemResource {
+    @QueryParam("page_size")
+    void setPageSize(int pageSize) {}
+
+    List<Item> list(@RestQuery("""
+            text_block""") int a, @RestQuery("page\nSize") int b, @RestQuery("""
+            pageSize""") int c,
+            @RestQuery("""
+            page_size
+            """) int d) { return null; }
+}
+"#;
+    let pattern = "does not match the pattern '[a-z][a-zA-Z0-9]*'";
+    assert_eq!(
+        violations_with_options("R002", "", source),
+        [
+            format!("5:17 R002 Query parameter name 'page_size' {pattern}"),
+            format!("8:32 R002 Query parameter name 'text_block' {pattern}"),
+            format!("11:24 R002 Query parameter name 'page_size\\n' {pattern}"),
+        ]
+    );
+}
+
+#[test]
+fn redundant_path_param_constraint_nested_resource() {
+    let source = r#"import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+
+@Path("/a/{id}")
+class Outer {
+    @Path("/b")
+    static class Inner {
+        @GET
+        Item get(@PathParam("id") @NotEmpty @NotNull String id) { return null; }
+    }
+
+    static class SubResource {
+        @GET
+        Item get(@PathParam("id") @NotEmpty @NotNull String id) { return null; }
+    }
+}
+"#;
+    assert_eq!(violations("R001", source), ["17:45 R001"]);
+}
+
+#[test]
+fn redundant_path_param_constraint_undeclared_template() {
+    let source = r#"import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+
+@Path("/items/{id}")
+class ItemResource {
+    @Path("{version}")
+    Item get(@PathParam("id") @NotNull String id, @PathParam("version") @NotNull String v) { return null; }
+
+    Item undeclared(@PathParam("name") @NotNull String name) { return null; }
+
+    @Path(Paths.BY_NAME)
+    Item constant(@PathParam("name") @NotNull String name) { return null; }
+
+    Item unknownName(@PathParam(Names.NAME) @NotNull String name) { return null; }
+}
+"#;
+    assert_eq!(lines_of("R001", source), [8, 8, 13, 15]);
+}
+
+#[test]
+fn redundant_path_param_constraint_inherited_path() {
+    let source = r#"import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.Path;
+import org.jboss.resteasy.reactive.RestPath;
+
+@Path("/items")
+class ItemResource implements ItemApi {
+    public Item get(@RestPath @NotNull String id) { return null; }
+
+    @Path("/all")
+    public Item all(@RestPath @NotNull String id) { return null; }
+}
+"#;
+    assert_eq!(lines_of("R001", source), [7]);
+}

@@ -18,10 +18,10 @@
 //! `String.format` argument is not known to be an array (it would be the varargs array), and the message has no
 //! comments.
 
-use crate::lint::logging::shared::{
-    Api, Declared, Kind, constant_string, declaration, declares_type, imports, kind, log_call, names_type, type_import,
-};
-use crate::lint::tree::{Context, strip_parens};
+use crate::lint::declarations::{Declared, declaration};
+use crate::lint::logging::shared::{Api, Kind, kind, log_call};
+use crate::lint::names::{is_java_lang_string, names_type};
+use crate::lint::tree::{Context, constant_string, strip_parens};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, LitKind, Tree};
 
@@ -140,22 +140,6 @@ fn format_call<'t>(expression: &'t Tree, ancestors: &[&Tree]) -> Option<(&'t Tre
         }
         "formatted" if is_string_literal(expr) && !args.is_empty() => Some((expr, args)),
         _ => None,
-    }
-}
-
-/// Whether the qualifier is `String` or `java.lang.String`, and `String` is not declared or imported in the file.
-fn is_java_lang_string(tree: &Tree, unit: &Tree) -> bool {
-    match &tree.kind {
-        K::Ident(name) => {
-            name == "String"
-                && !declares_type(unit, name)
-                && !imports(unit)
-                    .iter()
-                    .filter_map(type_import)
-                    .any(|(import, on_demand)| !on_demand && import.rsplit('.').next() == Some(name))
-        }
-        K::MemberSelect { .. } => names_type(tree, "java.lang.String", unit),
-        _ => false,
     }
 }
 

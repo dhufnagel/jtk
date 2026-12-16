@@ -40,11 +40,31 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 
 **Nachtrag 29.11.2026:** B285 (unbenutzte public-, protected- und package-private-Methode, IntelliJ `unused`) ist umgesetzt, nicht im Standard-Set. Die Regel braucht als erste die Namen des ganzen Projekts (Stufe 3): Die CLI liest dafür alle Java-Dateien unter dem Verzeichnis der `jtk.toml` und die Templates und Ressourcen der Option `used-in`. Einstiegspunkte von Jakarta EE und Quarkus (`@Observes`, `@Provider`, `@RegisterForReflection`, JSON-Binding von REST-DTOs, Implementierungen von `@Path`-Interfaces, …) sind ausgenommen, siehe `src/lint/bugs/unused_method.rs`. Auf dem Backend von digitale-praxis meldet sie mit konfiguriertem Template-Verzeichnis 81 Methoden; eine Einzelprüfung der ersten Fassung (145 Treffer) ergab 61 Fehlalarme (Qute-Templates, CDI-Observer, JSON-B), die die Ausnahmen jetzt alle abfangen.
 
+**Nachtrag 15.12.2026:** A109 ist vergeben: Checkstyle ConstructorsDeclarationGrouping, bis jtk 0.10 Teil von A008 (siehe [regel-analyse.md](regel-analyse.md)). Neue A-Regeln aus weiteren Tools beginnen bei A110.
+
+**Nachtrag 15.12.2026:** B286 ist vergeben: `throw new` von `Exception`, `RuntimeException`, `Error` oder `Throwable` (PMD AvoidThrowingRawExceptionTypes), im Standard-Set. B021 bleibt bei Checkstyles IllegalThrows für `throws`-Klauseln, so meldet `throws Exception` weiterhin nur A010. Neue B-Regeln aus weiteren Tools beginnen bei B287.
+
+**Nachtrag 15.12.2026:** S188 ist vergeben: Record-Accessor, der nur seine Komponente zurückgibt (Sonar S6207, IntelliJ RedundantRecordAccessor), im Standard-Set. Der sichere Fix entfernt die Methode; mit Kommentar (etwa Javadoc) oder anderen Annotationen als `@Override` wird sie nur gemeldet, weil Kommentar oder Annotation sonst verloren gingen (eine Annotation auf die Komponente zu verschieben ist wegen der Annotation-Targets nicht immer gleichwertig). S189 wird parallel vergeben; neue S-Regeln aus weiteren Tools beginnen bei S190.
+
+**Nachtrag 15.12.2026:** S189 ist vergeben (GitHub-Issue #55): `Arrays.stream(new T[] {a, b})` und `Arrays.asList(a, b).stream()` statt `Stream.of(a, b)`, im Standard-Set, mit sicherem Fix. Leere Arrays und Listen meldet sie nicht (dafür wäre `Stream.empty()` das Ziel, siehe S150), `List.of(a, b).stream()` auch nicht, weil es null-Elemente ablehnt. `Arrays.asList(x).stream()` mit einem einzigen Argument meldet sie nur, wenn `x` sicher kein Array ist (Literal außer `null`, `new C(...)`, Variable mit anderem als Array-Typ), weil `asList` sonst die Elemente des Arrays auflistet statt aufgezählter Elemente. Neue S-Regeln aus weiteren Tools beginnen bei S190.
+
+**Nachtrag 15.12.2026:** S165 (`opt.get()` im Lambda von `opt.map(...)` und ähnlichen, Error Prone UnnecessaryOptionalGet) ist umgesetzt und laut GitHub-Issue #49 im Standard-Set. Der Fix setzt den Lambda-Parameter ein; er ist sicher für lokale Variablen und Parameter, die das Lambda effektiv final einfängt, und unsicher für Felder, die eine im Lambda aufgerufene Methode oder ein anderer Thread vor dem `get` ändern kann. Lambdas, die das Feld zuweisen (auch als `this.opt = ...`, `C.opt = ...` oder Feld gleichen Namens eines anderen Objekts), meldet sie nicht.
+
+**Nachtrag 15.12.2026:** X005 ist umgesetzt (GitHub-Issue #23 mit dem Kommentar des Maintainers), nicht im Standard-Set: Namen von Methoden, Typen oder Feldern, die auf eines der konfigurierten Muster passen, etwa `find…ById`, wenn Zugriffe über die ID `get…` heißen, `get…` an privaten Methoden oder Klassen auf `…Manager`. Solche Konventionen lassen sich mit den N-Regeln nicht ausdrücken, die je Elementart nur ein Muster erlauben. Jeder Eintrag nennt die Elementart (`kind`: Methode, Typ oder Feld; Enum-Konstanten und Record-Komponenten nicht), ein Muster, das im Namen gesucht wird (Anker `^…$` wie in den Beispielen des Issues), optional die Sichtbarkeiten (`visibility`, Member von Interfaces und Annotationstypen gelten als public) und optional eine Meldung, sonst nennt die Meldung das Muster; ohne Einträge meldet die Regel nichts. Konstruktoren und `@Override`-Methoden sind ausgenommen, weil der Name nicht frei gewählt ist, weitere über `ignore-annotated`. X001–X004 bleiben geplant.
+
+**Nachtrag 15.12.2026:** Neue Kategorie **R** REST (Jakarta REST, Quarkus REST), Modul `src/lint/rest.rs`. Vergeben sind R001 (redundante `@NotNull`/`@NotEmpty` auf Pfadparametern, GitHub-Issue #20, umgesetzt, im Standard-Set), R002 (Namen von Query-Parametern, #19) und R003 (Muster der Pfadsegmente, #61), beide umgesetzt, nicht im Standard-Set, mit den Optionen `pattern` und `ignore-annotated`. Neue R-Regeln beginnen bei R004.
+
+**Nachtrag 15.12.2026:** A065 (Methode gibt stets dieselbe Konstante zurück, IntelliJ SameReturnValue) ist umgesetzt und laut GitHub-Issue #51 im Standard-Set. Abweichend vom Katalog prüft sie standardmäßig nur private und package-private Methoden, die nicht überschrieben werden können, und meldete benannte Konstanten zunächst nur in private Methoden: Auf den JDK-Quellen waren public/protected Methoden und package-private `getInstance()` fast immer bewusste API (Singleton-Fabriken). Auf rund 8600 Dateien (JDK-Module java.base, java.desktop, java.xml, jdk.compiler, Checkstyle, SmallRye) meldete sie danach 33 Methoden, meist `return true` nach Seiteneffekten und plattformabhängige Konstanten. Die Option `visibilities` (Standard `["package-private", "private"]`) prüft auf Wunsch auch public/protected Methoden, die nicht überschrieben werden können. Benannte Konstanten meldet sie außerhalb von private Methoden nur, wenn sie ein `static final` Feld eines umgebenden Typs mit primitivem Typ oder `String` sind (`return DEFAULT_TIMEOUT;`): Das `getInstance()`-Argument gilt nur für Objekt-Singletons. Ohne Typinformation gelten geerbte Felder in Konstantenschreibweise (`protected static int STATE` der Oberklasse) in private Methoden als Konstanten.
+
+**Nachtrag 15.12.2026:** T007 (test-Präfix bei Testmethoden, GitHub-Issue #71) ist umgesetzt, nicht im Standard-Set (kein ★). Abweichend vom Katalog ist der Fix unsicher: Andere Dateien, `@MethodSource` in anderen Klassen, Testfilter (`-Dtest=…#testFoo`) und Testberichte kennen den alten Namen. Die Option `prefixes` (Standard `["test"]`) meldet auch Präfixe wie `should`, `when` oder `given`.
+
+**Nachtrag 15.12.2026:** M038 (`String.format` statt `formatted`, GitHub-Issue #39) ist umgesetzt und laut Issue im Standard-Set, obwohl der Katalog sie nicht mit ★ markiert. Wie im Katalog gilt sie ab Java 15 und meldet nur Aufrufe mit einem String-Literal oder Textblock als Format: `s.formatted(a)` liest sich, als würde `s` formatiert, und Verkettungen oder Casts bräuchten Klammern. Aufrufe mit `Locale` und statisch importiertes `format(...)` bleiben ungemeldet; der Fix ist sicher.
+
 | Kategorie | Neue Regeln | Codes | ★ |
 |---|---:|---|---:|
-| B Fehlerquellen | 251 | B035–B285 | 19 |
+| B Fehlerquellen | 252 | B035–B286 | 19 |
 | E Exceptions und Ressourcen (neu) | 15 | E001–E015 | 0 |
-| S Vereinfachungen | 165 | S023–S187 | 12 |
+| S Vereinfachungen | 167 | S023–S189 | 12 |
 | M Modernisierung | 45 | M017–M061 | 2 |
 | P Performance (neu) | 49 | P001–P049 | 1 |
 | A Design und Aufbau | 91 | A018–A108 | 2 |
@@ -52,18 +72,19 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 | C Komplexität und Größe | 20 | C023–C042 | 0 |
 | I Imports | 4 | I006–I009 | 0 |
 | D Javadoc-Inhalt | 14 | D001–D014 | 0 |
-| X Benutzerdefiniert | 4 | X001–X004 | 0 |
+| X Benutzerdefiniert | 5 | X001–X005 | 0 |
 | T Tests (neu) | 67 | T001–T067 | 13 |
 | L Logging (neu) | 11 | L001–L011 | 4 |
 | K Nebenläufigkeit (neu) | 64 | K001–K064 | 13 |
 | V Sicherheit (neu) | 14 | V001–V014 | 2 |
-| **Summe** | **838** | | **69** |
+| R REST (neu) | 3 | R001–R003 | 1 |
+| **Summe** | **845** | | **70** |
 
 Regeln je Quelle (eine Regel zählt bei jedem Tool, aus dem sie stammt): IntelliJ IDEA Community 491, Error Prone 323, PMD 7 144, Apache NetBeans java.hints 92, Picnic Error Prone Support 79, Palantir baseline-error-prone 52, Modernizer Maven Plugin 19, forbidden-apis 4, javac `-Xlint` 20, Eclipse JDT Compiler 21, Eclipse JDT Clean-Ups 11.
 
 Legende: **Stufe** 1 = rein syntaktisch, 2 = Symboltabelle der Datei bzw. Import-Auflösung, 3 = Namen aller Dateien des Projekts (nur `jtk lint`, `jtk check` und `jtk`, nicht der Language Server), 2* = nur für Ausdrücke mit lokal bekanntem Typ (Literal, `new X()`, lokal deklarierte Variable, Feld, Parameter), also mit geringerer Trefferquote als im Original, aber ohne Fehlalarme. **Fix** ✅ sicher, ⚠️ unsicher (nur mit `--unsafe-fixes`), – keiner. **★** Kandidat für das Standard-Regelset. **Herkunft** nennt alle Tools und Regelnamen, aus denen die Regel zusammengeführt ist.
 
-Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T** Tests (JUnit 4/5, TestNG, AssertJ, Hamcrest, Mockito), **L** Logging (SLF4J, Log4j 2, java.util.logging), **K** Nebenläufigkeit, **V** Sicherheit.
+Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T** Tests (JUnit 4/5, TestNG, AssertJ, Hamcrest, Mockito), **L** Logging (SLF4J, Log4j 2, java.util.logging), **K** Nebenläufigkeit, **V** Sicherheit, **R** REST (Jakarta REST, Quarkus REST).
 
 ## 3. Regeln
 
@@ -322,6 +343,7 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | B283 | try-with-resources schließt System.out/err | 2 | – | errorprone:ClosingStandardOutputStreams | `try (PrintStream p = System.out) {}` |  |
 | B284 | Bitmaske mit > 0 statt != 0 geprüft | 1 | ⚠️ | eclipse-cleanup:CHECK_SIGN_OF_BITWISE_OPERATION | `(flags & MASK) > 0` → `(flags & MASK) != 0` | falsch, wenn die Maske das Vorzeichenbit enthält |
 | B285 | Unbenutzte public-, protected- oder package-private-Methode ✅ umgesetzt | 3 | – | intellij:unused | `public void helper() {}` — nirgends im Projekt aufgerufen | Ergänzt B027; nur Namensabgleich, Einstiegspunkte von Frameworks ausgenommen |
+| B286 | `throw new RuntimeException(...)` und andere rohe Exception-Typen ✅ umgesetzt | 1 | – | pmd:AvoidThrowingRawExceptionTypes, errorprone:ThrowSpecificExceptions, intellij:BadExceptionThrown | `throw new RuntimeException("x")` | Ergänzt B021 (`throws`-Klauseln) |
 
 ### E: Exceptions und Ressourcen (neu)
 
@@ -489,7 +511,7 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | S162 | Vereinfachbare Optional-Aufrufkette | 2* | ✅ | intellij:SimplifyOptionalCallChains | `opt.map(x -> true).orElse(false)` → `opt.isPresent()` |  |
 | S163 | Umständliche Optional-Erzeugung | 1 | ✅ | picnic:OptionalRules.OptionalEmpty+OptionalOfNullable | `x == null ? Optional.empty() : Optional.of(x)` → `Optional.ofNullable(x)` |  |
 | S164 | flatMap mit Optional.ofNullable statt map | 2* | ✅ | baseline:OptionalFlatMapOfNullable | `opt.flatMap(x -> Optional.ofNullable(f(x)))` → `opt.map(x -> f(x))` |  |
-| S165 | opt.get() im Lambda statt Parameter | 2* | ✅ | errorprone:UnnecessaryOptionalGet | `opt.map(x -> opt.get().f())` → `opt.map(x -> x.f())` |  |
+| S165 | opt.get() im Lambda statt Parameter ✅ umgesetzt | 2* | ✅ | errorprone:UnnecessaryOptionalGet | `opt.map(x -> opt.get().f())` → `opt.map(x -> x.f())` | Fix unsafe, wenn `opt` ein Feld ist |
 | S166 | isPresent()/get() statt ifPresent/map/orElse | 2* | ⚠️ | intellij:OptionalIsPresent | `if (o.isPresent()) use(o.get());` → `o.ifPresent(this::use);` |  |
 | S167 | Optional.of(...) mit überflüssiger Prüfung | 2 | ⚠️ | errorprone:OptionalOfRedundantMethod | `Optional.of(x).isPresent()` → `true` |  |
 | S168 | if/throw statt Preconditions.checkArgument/checkState | 1 | ⚠️ | errorprone:PreferPreconditions, picnic:PreconditionsRules.CheckArgumentNot+CheckArgumentNotWithString+CheckStateNot+CheckStateNotWithString+CheckElementIndex+CheckPositionIndex+CheckPositionIndexWithString | `if (x < 0) throw new IllegalArgumentException();` → `checkArgument(x >= 0)` | nur wenn Guava importiert |
@@ -512,6 +534,8 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | S185 | Wertprüfung vor gleichwertigem return oder Zuweisung überflüssig | 1 | ✅ | eclipse-cleanup:REMOVE_REDUNDANT_COMPARISON_STATEMENT | `if (i == 0) return 0; return i;` → `return i;` | nur == mit Literal oder Konstante |
 | S186 | compareTo auf Wrapper statt statischem compare | 1 | ✅ | eclipse-cleanup:PRIMITIVE_COMPARISON | `Integer.valueOf(a).compareTo(b)` → `Integer.compare(a, b)` |  |
 | S187 | getClass() == X.class statt instanceof bei finaler Klasse | 2 | ⚠️ | eclipse-cleanup:INSTANCEOF | `o.getClass() == String.class` → `o instanceof String` | nur für final-Klassen der Datei oder des JDK; bei o == null wirft getClass(), instanceof nicht |
+| S188 | Record-Accessor gibt nur seine Komponente zurück ✅ umgesetzt | 1 | ✅ | sonar:S6207, intellij:RedundantRecordAccessor | `record P(int x) { public int x() { return x; } }` → `record P(int x) {}` | ohne Fix bei Kommentar oder anderen Annotationen als @Override |
+| S189 | Stream.of statt Arrays.stream/Arrays.asList für aufgezählte Elemente ✅ umgesetzt | 1 | ✅ | github:#55 | `Arrays.stream(new String[] {"a", "b"})` → `Stream.of("a", "b")` | int/long/double-Arrays → IntStream/LongStream/DoubleStream.of; Typargument `Stream.<T>of`, wo die Elemente einen anderen Typ haben können |
 
 ### M: Modernisierung
 
@@ -538,12 +562,12 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | M035 | Rohe Konstante Collections.EMPTY_LIST statt emptyList() | 2 | ✅ | intellij:CollectionsFieldAccessReplaceableByMethodCall | `Collections.EMPTY_LIST` → `Collections.emptyList()` | ab 5 |
 | M036 | Collections.empty*/singleton*/unmodifiable* statt List.of/Set.of/Map.of | 2 | ⚠️ | modernizer:Collections.empty*/singleton*/EMPTY_* → List.of/Set.of/Map.of, intellij:Java9CollectionFactory | `Collections.unmodifiableList(Arrays.asList(a, b))` → `List.of(a, b)` | ab 9; List.of verbietet null; Signaturliste |
 | M037 | Veraltete Collection-Klassen (Vector, Hashtable, Stack, Enumeration …) | 2 | ⚠️ | intellij:EnumerationCanBeIteration, pmd:ReplaceEnumerationWithIterator, pmd:ReplaceHashtableWithMap, pmd:ReplaceJavaUtilVector, modernizer:Vector/Hashtable/Stack/Dictionary/Enumeration/StringTokenizer, netbeans:Obsolete Collection (code_maturity), errorprone:JdkObsolete, intellij:ObsoleteCollection | `new Vector<>()` → `new ArrayList<>(); v.elements()` → `v.iterator()` | Klassenliste als Daten; Synchronisation geht verloren |
-| M038 | String.format statt formatted | 2 | ✅ | modernizer:String.format → formatted, picnic:StringRules.Formatted | `String.format("x %s", a)` → `"x %s".formatted(a)` | ab 15; nur mit Literal als Format |
+| M038 | String.format statt formatted ✅ umgesetzt | 2 | ✅ | modernizer:String.format → formatted, picnic:StringRules.Formatted | `String.format("x %s", a)` → `"x %s".formatted(a)` | ab 15; nur mit Literal als Format |
 | M039 | Schleife statt String.repeat/StringBuilder.repeat | 2* | ✅ | intellij:StringRepeatCanBeUsed | `for (int i = 0; i < n; i++) sb.append(" ");` → `sb.append(" ".repeat(n))` | ab 11 (StringBuilder.repeat ab 21) |
 | M040 | append(s.repeat(n)) statt StringBuilder.repeat | 2* | ✅ | picnic:StringBuilderRules.StringBuilderRepeat | `sb.append("-".repeat(n))` → `sb.repeat("-", n)` | ab 21 |
 | M041 | Charset als Name, Plattform-Default oder Bibliothekskonstante statt StandardCharsets ★ | 2 | ✅ | pmd:UseStandardCharsets, modernizer:Charset-Name/Default-Charset → Charset-Overloads, intellij:CharsetObjectCanBeUsed, modernizer:Charsets-Konstanten → StandardCharsets, errorprone:StringCharset, errorprone:PreferCharsetOverload | `s.getBytes("UTF-8")` → `s.getBytes(StandardCharsets.UTF_8); Charset.forName("UTF-8")` → `UTF_8` | ab 7 (Charset-Overloads teils ab 10); Signaturliste; Fix unsafe für Default-Charset-Overloads |
 | M042 | Bytes lesen und new String statt Files.readString/writeString | 2 | ⚠️ | intellij:ReadWriteStringCanBeUsed | `new String(Files.readAllBytes(p), UTF_8)` → `Files.readString(p)` | ab 11; readString wirft bei ungültigen Bytes |
-| M043 | Paths.get statt Path.of ★ | 2 | ✅ | modernizer:Paths.get → Path.of, picnic:FileRules.PathOf+PathOfVarargs | `Paths.get("a", "b")` → `Path.of("a", "b")` | ab 11 |
+| M043 | Paths.get statt Path.of ★ ✅ umgesetzt | 2 | ✅ | modernizer:Paths.get → Path.of, picnic:FileRules.PathOf+PathOfVarargs | `Paths.get("a", "b")` → `Path.of("a", "b")` | ab 11 |
 | M044 | java.io.File-API statt java.nio.file | 2 | ⚠️ | modernizer:java.io.File/FileInputStream/FileReader/FileWriter → java.nio.file, picnic:FileRules.FilesCreateTempFileToFile+FilesCreateTempFileFileToPathToFile | `new File(s)` → `Path.of(s); File.createTempFile(..)` → `Files.createTempFile(..)` | ab 7; Signaturliste |
 | M045 | Optional.get()/!isPresent() statt orElseThrow()/isEmpty() | 2* | ✅ | modernizer:Optional.get/getAsXxx → orElseThrow, picnic:OptionalRules.OptionalOrElseThrowWithOptional+OptionalIsEmpty+OptionalIsPresent | `opt.get()` → `opt.orElseThrow(); !opt.isPresent()` → `opt.isEmpty()` | ab 10 (isEmpty ab 11) |
 | M046 | Null-Prüfung/Optional.ofNullable statt Objects.requireNonNullElse | 2 | ⚠️ | intellij:ReplaceNullCheck, picnic:NullRules.RequireNonNullElse+RequireNonNullElseGet | `x != null ? x : def` → `Objects.requireNonNullElse(x, def)` | ab 9; wirft, wenn def null ist |
@@ -668,7 +692,7 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | A062 | Fehlende @Override-Annotation | 2* | ✅ | errorprone:MissingOverride, pmd:MissingOverride, eclipse:COMPILER_PB_MISSING_OVERRIDE_ANNOTATION, intellij:MissingOverrideAnnotation, netbeans:Add @Override Annotation (rules15) | `public String toString()` → `@Override public String toString()` | nur equals/hashCode/toString u. ä. und Obertypen der Datei |
 | A063 | Überschreibbare, nicht leere Methode (nicht final/abstract) | 1 | – | intellij:DesignForExtension | `public void process() { … } in nicht-finaler Klasse` | wie CS DesignForExtension |
 | A064 | Leere Methode kann vermutlich entfallen | 2* | ⚠️ | picnic:EmptyMethod | `private void init() {}` |  |
-| A065 | Methode gibt stets dieselbe Konstante zurück | 2* | – | intellij:SameReturnValue | `private int f() { if (a) return 1; return 1; }` | nur private/final/static Methoden |
+| A065 | Methode gibt stets dieselbe Konstante zurück ✅ umgesetzt | 2* | – | intellij:SameReturnValue | `private int f() { if (a) return 1; return 1; }` | nur private/final/static Methoden; umgesetzt ohne public/protected (API, Option `visibilities`), benannte Konstanten sonst nur primitive/`String`-Felder |
 | A066 | Rückgabewert einer privaten Methode nie verwendet | 2* | – | intellij:UnusedReturnValue | `private int f() {…} — nur als f(); aufgerufen` |  |
 | A067 | Parameter einer privaten Methode erhält immer denselben Wert | 2* | – | intellij:SameParameterValue | `private void p(int x, int y) — stets p(0, …)` |  |
 | A068 | return null | 1 | – | intellij:ReturnNull | `return null;` |  |
@@ -803,6 +827,7 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | X002 | Konfigurierter Typ als Hash-Schlüssel | 2* | – | errorprone:DiscouragedHashKey | `Set<Foo> s = new HashSet<>();` |  |
 | X003 | @SuppressWarnings verboten oder nur mit Kommentar | 1 | – | intellij:SuppressionAnnotation, errorprone:SuppressWarningsWithoutExplanation | `@SuppressWarnings("unchecked") void f()` | Option: ganz verbieten (intellij) oder Begründungskommentar verlangen (EP); EP-Quelle war als A eingestuft |
 | X004 | assert-Anweisung verwendet | 1 | – | baseline:BadAssert | `assert x > 0;` | Gegenrichtung zu assert-Regeln |
+| X005 | Verbotene Namen von Methoden, Typen und Feldern (konfigurierbar) ✅ umgesetzt | 1 | – | jtk (GitHub-Issue #23) | `User findUserById(long id)` mit `{ pattern = "^find([A-Z]\\w*)?ById$", message = "use get…() for lookups by id" }`; `class UserManager` mit `{ kind = "type", pattern = "(Impl\|Manager)$" }` | Option `forbidden` (Elementart, im Namen gesuchtes Muster, Sichtbarkeiten, optionale Meldung), `ignore-annotated`; Konstruktoren und `@Override`-Methoden ausgenommen |
 
 ### T: Tests (neu)
 
@@ -814,7 +839,7 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | T004 | @BeforeClass/@AfterClass-Methode nicht static ★ | 1 | ✅ | errorprone:JUnit4ClassAnnotationNonStatic | `@BeforeClass public void init()` → `public static void init()` | JUnit 4 |
 | T005 | Fehlerhafte Testdeklaration (private, static, Parameter, Rückgabe) ★ | 2 | ⚠️ | intellij:JUnitMalformedDeclaration, pmd:JUnitJupiterTestNoPrivateModifier | `@Test private void t()` → `@Test void t()` | JUnit 4/5 |
 | T006 | Testmethode/-klasse unnötig public | 2 | ✅ | picnic:JUnitMethodDeclaration, pmd:JUnitJupiterTestShouldBePackagePrivate | `@Test public void t()` → `@Test void t()` | JUnit 5; picnic entfernt zusätzlich test-Präfix (→ T007) |
-| T007 | test-Präfix bei @Test-Methode | 1 | ✅ | errorprone:UnnecessaryTestMethodPrefix | `@Test void testFoo()` → `@Test void foo()` | JUnit 4/5; Umbenennung, Aufrufer in der Datei mitziehen |
+| T007 | test-Präfix bei @Test-Methode ✅ umgesetzt | 1 | ⚠️ | errorprone:UnnecessaryTestMethodPrefix | `@Test void testFoo()` → `@Test void foo()` | JUnit 4/5; Umbenennung, Aufrufer in der Datei mitziehen |
 | T008 | Testklasse nicht package-private und final | 1 | ✅ | picnic:JUnitClassModifiers | `public class FooTest` → `final class FooTest` | JUnit 5 |
 | T009 | JUnit-Versionen gemischt (Annotationen, @Rule, TestCase) ★ | 2 | ⚠️ | intellij:JUnitMixedFramework, pmd:WrongTestAnnotation, baseline:JUnit5RuleUsage, errorprone:JUnitAmbiguousTestClass | `import org.junit.Test; … @org.junit.jupiter.api.BeforeEach` | JUnit 3/4/5; per Imports erkennbar |
 | T010 | JUnit-4-Assertions in JUnit-5-Test | 2 | ✅ | intellij:JUnit5AssertionsConverter | `Assert.assertEquals("m", a, b)` → `Assertions.assertEquals(a, b, "m")` | JUnit 4 → 5 |
@@ -980,6 +1005,14 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | V013 | Klonbare Klasse in sicherem Kontext | 2* | – | intellij:CloneableClassInSecureContext | `class Secret implements Cloneable {…}` | vgl. B034 |
 | V014 | Unicode-Richtungssteuerzeichen im Quelltext ★ | 1 | – | errorprone:UnicodeDirectionalityCharacters | `"\u202E" als Rohzeichen` | Trojan Source |
 
+### R: REST (neu)
+
+| Code | Regel | Stufe | Fix | Herkunft | Beispiel | Hinweis |
+|---|---|---|---|---|---|---|
+| R001 | Redundante Not-null-Bedingung auf Pfadparameter ★ ✅ umgesetzt | 2 | ✅ | GitHub-Issue #20 | `Item get(@RestPath @NotNull UUID id)` | `@NotEmpty` nur bei Template ohne Regex, `@NotBlank` nie (`%20`); `@NotNull` nicht, wenn alle `@Path` in Sicht (Methode und deklarierende Klasse) konstant sind, die Methode kein `@Path` erben kann und keines das Template deklariert; nicht in REST-Clients |
+| R002 | Name eines Query-Parameters entspricht nicht dem Muster ✅ umgesetzt | 2 | – | GitHub-Issue #19 | `List<Item> list(@RestQuery("page_size") int pageSize)` | Optionen `pattern` (ganzer Name, Standard `[a-z][a-zA-Z0-9]*`) und `ignore-annotated` (Standard `@RegisterRestClient`); nur explizite Namen von `@RestQuery`/`@QueryParam`, auch Felder, Record-Komponenten (Bean-Parameter), Setter und Text-Blöcke; nicht im Standard-Set |
+| R003 | Pfadsegment passt nicht auf das Muster ✅ umgesetzt | 1 | – | GitHub-Issue #61 | `@Path("/serviceItems/{itemId}")` → `/service-items/{itemId}` | Optionen `pattern` (Standard kebab-case) und `ignore-annotated` (Standard `@RegisterRestClient`); Templates und gemischte Segmente (`v{version}`) übersprungen, `}` ohne `{` ist Text; auch Text-Blöcke; nicht im Standard-Set |
+
 ## 4. Durch bestehende jtk-Regeln abgedeckt
 
 Diese Regeln der Tools entsprechen (ganz oder im Wesentlichen) einer bestehenden jtk-Regel. Sie eignen sich als zusätzliche Testfälle und für die Unterdrückungs-Aliase (`@SuppressWarnings`) beim Config-Import. Die Zeilen mit verworfenen Codes wurden bewusst nicht umgesetzt (regel-analyse.md, Abschnitt 5); `D` und `X` sind die dort geplanten Gruppen ohne Codes.
@@ -1011,7 +1044,7 @@ Diese Regeln der Tools entsprechen (ganz oder im Wesentlichen) einer bestehenden
 | B018 | intellij:ConfusingOctalEscape, pmd:SuspiciousOctalEscape |
 | B019 | intellij:DoubleCheckedLocking, errorprone:DoubleCheckedLocking, pmd:DoubleCheckedLocking, netbeans:Double-checked locking (thread) |
 | B020 | intellij:BadExceptionCaught, pmd:AvoidCatchingGenericException, pmd:AvoidCatchingNPE, pmd:AvoidCatchingThrowable |
-| B021 | intellij:BadExceptionThrown, errorprone:ThrowSpecificExceptions, pmd:AvoidThrowingRawExceptionTypes |
+| B286 | intellij:BadExceptionThrown, errorprone:ThrowSpecificExceptions, pmd:AvoidThrowingRawExceptionTypes |
 | B022 | intellij:SystemOutErr, intellij:ThrowablePrintStackTrace, intellij:ThrowablePrintedToSystemOut, errorprone:CatchAndPrintStackTrace, errorprone:SystemOut, pmd:AvoidPrintStackTrace, pmd:SystemPrintln, netbeans:Print Stack Trace (code_maturity), netbeans:System out / err (code_maturity), forbidden-apis:jdk-system-out |
 | B023 | intellij:ExceptionFromCatchWhichDoesntWrap, errorprone:UnusedException, pmd:PreserveStackTrace |
 | B024 | intellij:CloneCallsConstructors, pmd:FinalizeDoesNotCallSuperFinalize, pmd:ProperCloneImplementation, netbeans:clone() does not call super.clone() (bugs), netbeans:finalize() does not call super.finalize() (finalization) |

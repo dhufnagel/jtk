@@ -1,7 +1,7 @@
 //! Rules of group M (modernization). The expected positions are those Checkstyle 14.4.0 reports.
 
 mod common;
-use common::{fixed, messages, violations};
+use common::{fixed, lines_of, messages, violations, violations_in_java};
 
 #[test]
 fn enhanced_switch() {
@@ -386,4 +386,92 @@ fn final_parameters_fix_skips_reassigned_parameters() {
     let source = "class A {\n    int f(int a, int b) {\n        b++;\n        return a + b;\n    }\n}\n";
     assert_eq!(violations("M011", source), ["2:11 M011", "2:18 M011"]);
     assert_eq!(fixed("M011", source), source.replace("int a,", "final int a,"));
+}
+
+#[test]
+fn string_formatted_variants() {
+    let source = r#"class A {
+    void f(Object a, Object b) {
+        g(java.lang.String.format("%s and %s", a, b));
+        g(String.format("%n"));
+        g(String.format("""
+            x %s
+            """, a));
+        g(String.format((("%s")), a).trim());
+        g(String.format("%s", String.format("%d", 1)));
+        g(String.format(
+            "%s, %s",
+            a,
+            b));
+    }
+}
+"#;
+    assert_eq!(
+        violations("M038", source),
+        ["3:11 M038", "4:11 M038", "5:11 M038", "8:11 M038", "9:11 M038", "9:31 M038", "10:11 M038"]
+    );
+    let expected = r#"class A {
+    void f(Object a, Object b) {
+        g("%s and %s".formatted(a, b));
+        g("%n".formatted());
+        g("""
+            x %s
+            """.formatted(a));
+        g("%s".formatted(a).trim());
+        g("%s".formatted("%d".formatted(1)));
+        g("%s, %s".formatted(a,
+            b));
+    }
+}
+"#;
+    assert_eq!(fixed("M038", source), expected);
+    assert_eq!(fixed("M038", expected), expected);
+}
+
+#[test]
+fn string_formatted_needs_a_literal_format_of_java_lang_string() {
+    let source = r#"import static java.lang.String.format;
+import java.util.Locale;
+class A {
+    void f(Object a, String s) {
+        g(String.format(Locale.ROOT, "%s", a));
+        g(String.format(s, a));
+        g(String.format((String) s, a));
+        g(String.format("%s" + s, a));
+        g(String.<Object>format("%s", a));
+        g(format("%s", a));
+        g(a.format("%s", a));
+        g("%s".formatted(a));
+    }
+}
+"#;
+    assert_eq!(violations("M038", source), Vec::<String>::new());
+    let source = "import com.example.String;\nclass A { Object a = String.format(\"%s\", 1); }\n";
+    assert_eq!(violations("M038", source), Vec::<String>::new());
+    let source = "class A { class String {} Object a = String.format(\"%s\", 1); }\n";
+    assert_eq!(violations("M038", source), Vec::<String>::new());
+}
+
+#[test]
+fn string_formatted_keeps_comments() {
+    let source = r#"class A {
+    Object a = String.format("%s", /* first */ 1);
+    Object b = String.format(/* format */ "%s", 1);
+    Object c = String.format("%s" /* after */, 1);
+    Object d = String./* name */format("%s", 1);
+    Object e = String.format("%n" /* none */);
+    Object f = String.format((/* parentheses */ "%s"), 1);
+}
+"#;
+    assert_eq!(lines_of("M038", source), [2, 3, 4, 5, 6, 7]);
+    let expected = source.replace(r#"String.format("%s", /* first */ 1)"#, r#""%s".formatted(/* first */ 1)"#);
+    assert_eq!(fixed("M038", source), expected);
+    assert_eq!(fixed("M038", &expected), expected);
+}
+
+#[test]
+fn string_formatted_needs_java_15() {
+    let source = "class A { Object a = String.format(\"%s\", 1); }\n";
+    assert_eq!(violations_in_java("M038", 14, source), Vec::<String>::new());
+    assert_eq!(violations_in_java("M038", 15, source), ["1:22 M038"]);
 }

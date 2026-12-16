@@ -80,7 +80,7 @@ runs, chosen for few false alarms:
 | `S001`–`S003`, `S006`–`S008` | simplifications: braces, boolean expressions, parentheses, semicolons, modifiers |
 | `M001`, `M002`, `M004`, `M006`, `M007`, `M009`, `M010` | modernizations and Eclipse save actions: `instanceof` patterns (Java 16), switch rules (Java 14), diamond operator (Java 7), `var` (Java 10), enhanced `for`, text blocks (Java 15), multi-catch (Java 7) |
 | `N001`–`N012` | naming conventions, with Checkstyle's default formats |
-| `B035`–`B280` (19 rules) | from Error Prone, PMD, IntelliJ and others: comparisons with NaN or `compareTo == 1`, constant overflow, `^` as power, `(int) Math.random()`, invalid regular expressions, `YYYY` date patterns, exceptions created but not thrown, `throw null`, ... |
+| `B035`–`B286` (20 rules) | from Error Prone, PMD, IntelliJ and others: comparisons with NaN or `compareTo == 1`, constant overflow, `^` as power, `(int) Math.random()`, invalid regular expressions, `YYYY` date patterns, exceptions created but not thrown, `throw null`, `throw new RuntimeException(...)`, ... |
 | `S028`–`S137` (11 rules), `M043` | `extends Object`, duplicate `throws`, static access via instance, unnecessary `break`/`continue`, unused labels, `!(a == b)`, `size() == 0`, `new T[] {...}` in initializers, `Path.of` (Java 11) |
 | `A044`, `A059`, `N015` | `protected` in final classes, public static arrays, methods named like their class |
 | `T001`–`T062` (13 rules) | tests: JUnit 4/5 tests that do not run, mixed JUnit versions, swallowed or swapped assertions, simpler JUnit and AssertJ assertions, Mockito misuse |
@@ -88,6 +88,7 @@ runs, chosen for few false alarms:
 | `K001`–`K058` (13 rules) | concurrency: `Thread.run()`, threads never started, `wait()` outside loops, locks without `try`/`finally`, `synchronized` on non-final fields or boxed values, static formatters, ... |
 | `V008`, `V014` | hard-coded crypto keys, Unicode bidi control characters |
 | `A020`, `A101`, `B148`, `B174`, `L008`, `S030`, `S155` | issues SonarQube also reports: public constructors of abstract classes, commented-out code, `now()` without time zone, `return null` for collections, concatenated log messages, unnecessary default constructors, `collect(Collectors.toList())` (Java 16) |
+| `A065`, `M038`, `R001`, `S165`, `S188`, `S189` | from GitHub issues: methods that always return the same constant, `"...".formatted` instead of `String.format` (Java 15), `@NotNull`/`@NotEmpty` on REST path parameters, `opt.get()` in a lambda of `opt.map(...)` and the like, record accessors that only return their component, `Stream.of(a, b)` instead of `Arrays.stream(new T[] {a, b})` or `Arrays.asList(a, b).stream()` |
 
 The other rules are the remaining Checkstyle checks, with Checkstyle's default properties and limits, and PMD rules
 (B016–B019, B022, B028, S004, S005, S010, S019, A010, A011, C022) with PMD's defaults:
@@ -100,8 +101,12 @@ The other rules are the remaining Checkstyle checks, with Checkstyle's default p
 | `M003`–`M016` | `when` guards, unnamed variables (`_`), `final` parameters and locals, `@Deprecated`, `permits` |
 | `M012` | the remaining Eclipse save action: `final` fields |
 | `N013`, `N014` | abbreviations in names, illegal identifiers |
-| `A001`–`A017` | design: utility classes, final classes, visibility, overload order, magic numbers, file names, ... |
+| `A001`–`A017`, `A109` | design: utility classes, final classes, visibility, grouped overloads and constructors, magic numbers, file names, ... |
 | `C001`–`C022` | complexity and size: cyclomatic and cognitive complexity, lengths, counts, nesting depths |
+| `X005` | user-defined: forbidden names of methods, types or fields, such as `find…ById` where lookups by id are named `get…`, `get…` on private methods, or `…Manager` classes (does nothing until configured) |
+| `T007` | `test` prefix of JUnit 4/5 test method names (`testSum` → `sum`), other prefixes such as `should` configurable; the unsafe fix renames the method and its calls in the file |
+| `R002` | REST (Jakarta REST, Quarkus REST): query parameter names that do not match a pattern, such as `@RestQuery("page_size")` |
+| `R003` | REST (Jakarta REST, Quarkus REST): `@Path` segments that do not match a pattern, by default kebab-case (`/service-items`) |
 
 Each module in `src/lint/` documents its rule. `scripts/compare-with-checkstyle.sh` compares the rules with their
 Checkstyle equivalents; on the Checkstyle test inputs, they report 99% of Checkstyle's violations on the same line.
@@ -130,7 +135,8 @@ Options:
   (B093), `throw` for exceptions created but not thrown (B219), `@Test` for JUnit 3 style methods (T001),
   `start()` for `Thread.run()` (K001), `protected` constructors in abstract classes (A020), deleting commented-out
   code (A101), `List.of()` instead of `return null` (B174), `{}` placeholders instead of concatenated log messages
-  (L008) and `Stream.toList()`, whose list is unmodifiable (S155). Review their changes.
+  (L008), `Stream.toList()`, whose list is unmodifiable (S155), and the lambda parameter for `field.get()` in a
+  lambda of `field.map(...)` (S165). Review their changes.
 - `--select` and `--ignore` take comma-separated code prefixes (`--select B,S001`); `--select ALL` checks all rules,
   `--extend-select` adds rules to the selected or default set.
 - `--java VERSION` skips rules that suggest newer language features than the project's Java version.
@@ -169,7 +175,7 @@ baseline = "jtk-baseline.json"     # do not report the violations frozen in this
 [lint.per-file-ignores]
 "src/test/**" = ["B022", "C"]
 
-[lint.options]                     # rule parameters, named after Checkstyle's (PMD's for C022)
+[lint.options]                     # rule parameters, named after Checkstyle's (PMD's for C022) where they have one
 C001 = { max = 15 }
 ```
 
@@ -177,16 +183,30 @@ Rules with parameters, with their defaults:
 
 | Code | Parameters |
 |---|---|
-| `I002` | `illegal-pkgs = ["sun"]` |
+| `I002` | `illegal-pkgs = ["sun"]`, the packages whose classes, subpackages and members may not be imported; `illegal-classes = []`, the classes by fully qualified name that may not be imported, together with their static members, nested classes and members on demand (unlike Checkstyle, which matches only the class itself); `regexp = false`, whether the entries of both are regular expressions (in Rust `regex` syntax, without lookaround or backreferences) that match the whole imported name (packages followed by `.` and anything, classes optionally so), such as `'org\.apache\.commons\.lang3?\.StringUtils'` |
+| `I003` | `excludes = []`, the members (`java.lang.Math.max`) and classes (`org.hamcrest.Matchers.*`) that may be imported statically; a class also allows the static imports of its members |
 | `B020` | `illegal-class-names = ["Exception", "Error", "RuntimeException", "Throwable"]` |
-| `B021` | `illegal-class-names = ["Error", "RuntimeException", "Throwable"]` |
+| `B021` | `illegal-class-names = ["Error", "RuntimeException", "Throwable"]`, the types reported in `throws` clauses (`throws Exception` is A010's); `ignore-parameter-types = []`, the parameter types by qualified name that make a method's `throws` forced by an API, such as `org.mockito.invocation.InvocationOnMock`, as in `A010` (whose default lists `InvocationContext`) |
+| `A002` | `ignore-annotated = []`, the annotations by qualified name of classes to skip, such as `jakarta.persistence.Entity` |
+| `A003` | `ignore-annotated = ["org.junit.Rule", "org.junit.ClassRule", "com.google.common.annotations.VisibleForTesting"]`, the annotations by qualified name that allow a non-private field (a configured list replaces the default); `package-private-allowed = false`; `protected-allowed = false` |
+| `N004` | `apply-to-public = true`, `apply-to-protected = true`, `apply-to-package-private = true`, `apply-to-private = true`, whether constants with that access are checked, where fields of interfaces and annotation types are public; the constants skipped are not checked by `N003` or `N005` either, such as `private static final DateTimeFormatter dateFormatter` with `apply-to-private = false` |
 | `N013` | `allowed-abbreviation-length = 3` |
+| `A010` | `ignore-parameter-types = ["jakarta.interceptor.InvocationContext", "javax.interceptor.InvocationContext"]`, the parameter types by qualified name that make a method's `throws Exception` forced by an API (a configured list replaces the default); CDI interceptor methods (`@AroundInvoke`, `@AroundConstruct`, `@AroundTimeout`) are always skipped, unless a single-type import names another annotation so |
 | `A014` | `allowed-distance = 3` |
-| `A015` | `ignore-numbers = [-1, 0, 1, 2]` |
+| `A015` | `ignore-numbers = [-1, 0, 1, 2]`; `ignore-annotation = false`, numbers in annotations; `ignore-hash-code-method = false`, numbers in `hashCode()`; `ignore-field-declaration = false`, numbers in the declarations of fields (also `final` ones) of classes, records, anonymous classes and compact source files, not of enums |
 | `C004` | `method-maximum = 50`, `class-maximum = 1500`, `record-maximum = 150`, `file-maximum = 2000` |
+| `C010` | `max = 7`; `max-constructor`, the limit for constructors (by default `max`); `ignore-annotated = []`, the annotations by qualified name of methods and constructors to skip, such as `"jakarta.inject.Inject"`, as in `A002`; `ignore-overridden-methods = false`, whether methods annotated with `@Override` are skipped |
+| `C011` | `max = 8`; `ignore-annotated = []`, the annotations by qualified name of records to skip, as in `A002`; `ignore-name-patterns = []`, regular expressions that skip records whose simple name they match as a whole, such as `".*Request"`; `access-modifiers = ["public", "protected", "package-private", "private"]`, the records checked, where `package-private` is no modifier and records in interfaces and annotation types are public |
 | `C022` | `report-level = 15` |
+| `B148` | `replacements = {}`, the expression that the fix puts in place of the `now()` call, per class by qualified name, such as `{ "java.time.LocalDate" = "TimeSource.currentDate()" }`; `import`, the class by qualified name that the fix imports with it, such as `"com.example.TimeSource"` (if it cannot be imported, there is no fix); the fix is safe; classes without an entry keep the fix `now(ZoneId.systemDefault())` |
+| `B286` | `illegal-class-names = ["Error", "Exception", "RuntimeException", "Throwable"]`, the types reported in `throw new` statements, as in PMD |
 | `B285` | `visibilities = ["public", "protected", "package-private"]`; `entry-point-annotations`, the annotations of a class or parameter that make methods entry points (by default those of Jakarta EE and Quarkus); `entry-point-patterns = []`, methods as `Class.method` with `*`, such as `"*Dto.get*"`; `used-in = ["**/src/main/resources/**", "**/src/main/webapp/**"]`, the templates and resources whose words count as uses of methods and, as `{item.price}`, of getters |
-| other `C` rules | `max`: C001 10, C003 3, C005 30, C006 150, C007 2000, C008 10, C009 20, C010 7, C011 8, C013 1, C014–C016 1, C021 4 |
+| `X005` | `forbidden = []`, the forbidden names as `{ kind, pattern, visibility, message }`: `kind` is `"method"` (default), `"type"` (classes, interfaces, enums, records, annotation types) or `"field"` (not enum constants or record components); `pattern` is a regular expression searched for in the name, so `^get[A-Z]` matches `getName` and `(Impl\|Manager)$` matches `UserManager` (anchor with `^…$` to match the whole name; an invalid one is a configuration error); `visibility` lists the access levels checked, `public`, `protected`, `package-private` and `private` (all if missing), where members of interfaces and annotation types are public and other declarations without modifier, also in local and anonymous classes, package-private; the optional `message` says why or what to name it instead, otherwise the message names the pattern; the first matching entry is reported, such as `{ pattern = "^get[A-Z]", visibility = ["private"], message = "private methods name the result" }` or `{ kind = "type", pattern = "(Impl\|Manager)$" }`; `ignore-annotated = []`, the annotations by qualified name of declarations to skip, such as `"jakarta.ws.rs.GET"`, as in `A002`; constructors and methods annotated with `@Override` are always skipped |
+| `T007` | `prefixes = ["test"]`, the prefixes reported at the start of test method names, case-sensitive and followed by an uppercase letter, a digit or `_`, such as `["test", "should", "when", "given"]`; with several matching, the longest is reported; only the leading prefix is removed (`givenX_whenY` → `x_whenY`) |
+| `R002` | `pattern = "[a-z][a-zA-Z0-9]*"`, a regular expression that the explicit names of `@RestQuery` and `@QueryParam` must match as a whole (as in `C011`; `^…$` is allowed but not needed); `ignore-annotated = ["org.eclipse.microprofile.rest.client.inject.RegisterRestClient"]`, the annotations by qualified name of the types (and their nested types) to skip, as in `A002`, by default REST clients, whose names the called API dictates (a configured list replaces the default) |
+| `R003` | `pattern = "[a-z0-9]+(-[a-z0-9]+)*"`, the regular expression that each literal `@Path` segment matches as a whole (as in `C011`); templates (`{id}`) and segments that mix text and a template (`v{version}`) are skipped; `ignore-annotated = ["org.eclipse.microprofile.rest.client.inject.RegisterRestClient"]`, the annotations by qualified name of types whose paths, and those of their methods and nested types, are skipped (a configured list replaces the default) |
+| other `C` rules | `max`: C001 10, C003 3, C005 30, C006 150, C007 2000, C008 10, C009 20, C013 1, C014–C016 1, C021 4 |
+| `A065` | `ignore-annotated = []`, the annotations by qualified name of methods to skip, as in `A002`; `visibilities = ["package-private", "private"]`, the access modifiers of the methods checked, as in `C011`, of those that can not be overridden |
 
 Violations are suppressed by `// jtk:ignore` or `// jtk:ignore[S001]` on their line, and by
 `@SuppressWarnings("jtk:S001")` on an enclosing declaration. Existing Checkstyle and PMD suppressions apply to the

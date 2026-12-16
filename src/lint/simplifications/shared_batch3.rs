@@ -1,5 +1,7 @@
-//! Helpers of the rules S028 to S137 that need what little the file tells about types: the declared types of local
-//! names and what a type name written in the file refers to.
+//! Helpers of the simplification rules that need what little the file tells about types: the declared types of local
+//! names (stricter than [`crate::lint::declarations`]: unknown with `var` or where a pattern variable of the name may
+//! be in scope), what a type name written in the file refers to (with `java.lang` implicit and the classes and type
+//! parameters visible at the use hiding the imports), and whether a variable is assigned.
 
 use crate::lint::tree::{Context, for_each_descendant};
 use jtk_parser::ast::{ClassDecl, ClassKind, K, Tree, VarDecl};
@@ -178,6 +180,11 @@ pub(super) fn class_name<'t>(ty: &'t Tree, context: &Context<'t>) -> Option<Stri
     }
 }
 
+/// Whether the variable is declared with the type `ty`, written without whitespace.
+pub(super) fn is_declared_as(var: &VarDecl, ty: &str, context: &Context) -> bool {
+    var.ty.as_deref().is_some_and(|t| without_whitespace(context.source(t)) == ty)
+}
+
 pub(super) fn without_whitespace(code: &str) -> String {
     code.chars().filter(|c| !c.is_whitespace()).collect()
 }
@@ -191,7 +198,7 @@ pub(super) fn refers_to(written: &str, qualified: &str, ancestors: &[&Tree], con
         return true;
     }
     let Some((package, simple)) = qualified.rsplit_once('.') else { return false };
-    if written != simple || declares_type(ancestors, simple) {
+    if written != simple || declares_member_or_enclosing_type(ancestors, simple) {
         return false;
     }
     let Some(K::CompilationUnit { imports, .. }) = ancestors.first().map(|u| &u.kind) else { return false };
@@ -209,8 +216,9 @@ pub(super) fn refers_to(written: &str, qualified: &str, ancestors: &[&Tree], con
 }
 
 /// Whether a type named `name` is declared in the file (a top-level or member class) or in the code enclosing the
-/// end of `ancestors` (a local class or a type parameter).
-pub(super) fn declares_type(ancestors: &[&Tree], name: &str) -> bool {
+/// end of `ancestors` (a local class or a type parameter). Unlike [`crate::lint::names::declares_type`], the local
+/// classes and type parameters of other code do not count, while every member class does, visible or not.
+fn declares_member_or_enclosing_type(ancestors: &[&Tree], name: &str) -> bool {
     let unit = ancestors.first().copied();
     let member = unit.is_some_and(|u| !member_classes(u, name).is_empty());
     member || declares_locally(ancestors, name)
@@ -219,17 +227,6 @@ pub(super) fn declares_type(ancestors: &[&Tree], name: &str) -> bool {
 /// Whether the code enclosing the end of `ancestors` declares a local class or type parameter named `name`.
 pub(super) fn declares_locally(ancestors: &[&Tree], name: &str) -> bool {
     ancestors.iter().any(|a| declares_in(a, name))
-}
-
-/// Whether the file has a single-type import of a type named `name`.
-pub(super) fn imports(ancestors: &[&Tree], name: &str) -> bool {
-    let Some(K::CompilationUnit { imports, .. }) = ancestors.first().map(|u| &u.kind) else { return false };
-    imports.iter().any(|import| match &import.kind {
-        K::Import { is_static: false, name: imported } => {
-            matches!(&imported.kind, K::MemberSelect { name: n, .. } if n == name)
-        }
-        _ => false,
-    })
 }
 
 /// The top-level and member classes named `name` in the compilation unit, not those of method bodies.
@@ -267,7 +264,19 @@ fn declares_in(tree: &Tree, name: &str) -> bool {
 
 /// Whether the variable `name` is assigned, incremented or decremented in the tree.
 pub(super) fn is_assigned_in(tree: &Tree, name: &str) -> bool {
-    let is_name = |t: &Tree| matches!(&crate::lint::tree::strip_parens(t).kind, K::Ident(n) if n == name);
+    is_target_assigned_in(tree, &|t| matches!(&t.kind, K::Ident(n) if n == name))
+}
+
+/// Whether a field named `name` is assigned, incremented or decremented in the tree by a qualified name
+/// (`this.name`, `C.this.name`, `C.name` or `other.name`); a bare `name` is covered by [`is_assigned_in`].
+pub(super) fn is_member_assigned_in(tree: &Tree, name: &str) -> bool {
+    is_target_assigned_in(tree, &|t| matches!(&t.kind, K::MemberSelect { name: n, .. } if n == name))
+}
+
+/// Whether an assignment, increment or decrement in the tree has a target (without parentheses) that `is_target`
+/// accepts.
+fn is_target_assigned_in(tree: &Tree, is_target: &dyn Fn(&Tree) -> bool) -> bool {
+    let is_name = |t: &Tree| is_target(crate::lint::tree::strip_parens(t));
     let mut found = false;
     for_each_descendant(tree, &mut |t, _| {
         found |= match &t.kind {

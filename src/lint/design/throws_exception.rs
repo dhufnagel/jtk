@@ -12,8 +12,20 @@
 //! Test annotations and JUnit 3's `TestCase` are recognized like PMD does without the project's classpath: only if
 //! written fully qualified or imported by a single-type import (not by `import org.junit.*;`). A JUnit 3 test class is
 //! a top-level, concrete class extending `TestCase`.
+//!
+//! Unlike PMD, methods whose `throws Exception` an API forces are skipped too: CDI interceptor methods (annotated with
+//! `@AroundInvoke`, `@AroundConstruct` or `@AroundTimeout` of `jakarta.interceptor` or `javax.interceptor`), and
+//! methods with a parameter of one of the types of the option `ignore-parameter-types`, by default `InvocationContext`
+//! of both packages, whose `proceed()` declares `throws Exception`; this covers the helpers an interceptor passes the
+//! context to. The interceptor annotations and the parameter types match like the annotations of A003's
+//! `ignore-annotated`, as Checkstyle matches types: by qualified name, or by simple name unless a single-type import
+//! names another type so (also with `import jakarta.interceptor.*;`). Array and varargs parameters do not match.
+//! Constructors are always checked.
 
-use super::{qualified_name, simple_name, single_type_imports};
+use crate::lint::names::{
+    has_annotation, has_parameter_type, has_plain_or_java_lang_override, qualified_name, simple_name,
+    single_type_imports,
+};
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{ClassDecl, ClassKind, K, MethodDecl, Modifier, Tree};
@@ -51,6 +63,22 @@ const CONFIGURATION_ANNOTATIONS: &[&str] = &[
     "org.testng.annotations.BeforeTest",
 ];
 
+/// The CDI interceptor annotations, whose methods must declare `throws Exception` because
+/// `InvocationContext.proceed()` does.
+const INTERCEPTOR_ANNOTATIONS: &[&str] = &[
+    "jakarta.interceptor.AroundInvoke",
+    "jakarta.interceptor.AroundConstruct",
+    "jakarta.interceptor.AroundTimeout",
+    "javax.interceptor.AroundInvoke",
+    "javax.interceptor.AroundConstruct",
+    "javax.interceptor.AroundTimeout",
+];
+
+/// The interceptor annotations as `has_annotation` takes them.
+fn interceptor_annotations() -> Vec<String> {
+    INTERCEPTOR_ANNOTATIONS.iter().map(|name| name.to_string()).collect()
+}
+
 /// The methods of `Object` that can be overridden, by name and arity.
 const OBJECT_METHODS: &[(&str, usize)] =
     &[("clone", 0), ("finalize", 0), ("equals", 1), ("hashCode", 0), ("toString", 0)];
@@ -63,7 +91,7 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     let K::Method(method) = &tree.kind else { return };
     let Some(first) = method.throws.first() else { return };
     let throws_exception =
-        method.throws.iter().any(|t| matches!(qualified_name(t).as_str(), "Exception" | "java.lang.Exception"));
+        method.throws.iter().any(|t| matches!(qualified_name(t).as_deref(), Some("Exception" | "java.lang.Exception")));
     if !throws_exception || method.ret.is_some() && is_ignored(method, context) {
         return;
     }
@@ -72,23 +100,27 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     diagnostics.push(Diagnostic::new(Rule::ThrowsException, throws, message));
 }
 
-/// Whether the method is a test or test configuration method, or overrides a method.
+/// Whether the method is a test or test configuration method, an interceptor method or helper, or overrides a method.
 fn is_ignored(method: &MethodDecl, context: &Context) -> bool {
+    if has_plain_or_java_lang_override(&method.mods) {
+        return true;
+    }
     let annotations: Vec<String> = method
         .mods
         .annotations
         .iter()
         .filter_map(|a| match &a.kind {
-            K::Annotation { ty, .. } => Some(qualified_name(ty)),
+            K::Annotation { ty, .. } => qualified_name(ty),
             _ => None,
         })
         .collect();
-    if annotations.iter().any(|a| a == "Override" || a == "java.lang.Override") {
-        return true;
-    }
     let unit = context.ancestors[0];
     let is_annotated = |names: &[&str]| annotations.iter().any(|a| names.contains(&resolve(a, unit).as_str()));
-    if is_annotated(TEST_ANNOTATIONS) || is_annotated(CONFIGURATION_ANNOTATIONS) {
+    if is_annotated(TEST_ANNOTATIONS)
+        || is_annotated(CONFIGURATION_ANNOTATIONS)
+        || has_annotation(&method.mods.annotations, &interceptor_annotations(), unit)
+        || has_parameter_type(&method.params, &context.options.throws_exception.ignore_parameter_types, unit)
+    {
         return true;
     }
     let owner = context.parent();
@@ -124,7 +156,10 @@ fn is_junit3_class(owner: &Tree, context: &Context) -> bool {
     class.kind == ClassKind::Class
         && context.grandparent().is_some_and(|g| std::ptr::eq(g, unit))
         && !class.mods.has(Modifier::Abstract)
-        && class.extends.as_deref().is_some_and(|s| resolve(&qualified_name(s), unit) == "junit.framework.TestCase")
+        && class
+            .extends
+            .as_deref()
+            .is_some_and(|s| resolve(&qualified_name(s).unwrap_or_default(), unit) == "junit.framework.TestCase")
 }
 
 /// Whether the method overrides one of the JDK's methods that PMD finds by type: a method of `Object`, or of an
@@ -141,7 +176,9 @@ fn overrides_jdk_method(method: &MethodDecl, owner: Option<&Tree>) -> bool {
         _ => &[],
     };
     arity == 0
-        && supertypes.iter().any(|t| THROWING_INTERFACE_METHODS.contains(&(simple_name(&qualified_name(t)), name)))
+        && supertypes
+            .iter()
+            .any(|t| THROWING_INTERFACE_METHODS.contains(&(simple_name(&qualified_name(t).unwrap_or_default()), name)))
 }
 
 /// Whether the type's `implements` clause lists interfaces it implements (an interface's lists those it extends).

@@ -106,10 +106,10 @@ A005 InterfaceIsType
 A006 OneTopLevelClass
 A007 PackageDeclaration
 A008 OverloadMethodsDeclarationOrder
-A008 ConstructorsDeclarationGrouping
 A014 VariableDeclarationUsageDistance
 A015 MagicNumber
 A017 OuterTypeFilename
+A109 ConstructorsDeclarationGrouping
 C001 CyclomaticComplexity
 C003 BooleanExpressionComplexity
 C004 JavaNCSS

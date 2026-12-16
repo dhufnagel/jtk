@@ -12,11 +12,12 @@
 //! The fix writes the declared class instead of the variable. Evaluating a variable has no side effects and does not
 //! throw for a static member even if it is null, so the fix is safe.
 
+use crate::lint::names::imports_simple_name;
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{ClassDecl, ClassKind, K, Modifier, Tree};
 
-use super::shared_batch3::{class_name, declared_type, declares_locally, imports, member_classes, refers_to};
+use super::shared_batch3::{class_name, declared_type, declares_locally, member_classes, refers_to};
 
 /// Static members of `java.lang` classes that have no instance member of the same name: the class, its static
 /// methods and its static fields.
@@ -78,7 +79,10 @@ fn is_static(class: &str, member: &str, is_call: bool, context: &Context) -> boo
     if known.is_some() {
         return true;
     }
-    if class.contains('.') || declares_locally(ancestors, class) || imports(ancestors, class) {
+    if class.contains('.')
+        || declares_locally(ancestors, class)
+        || ancestors.first().is_some_and(|unit| imports_simple_name(unit, class))
+    {
         return false;
     }
     let Some(unit) = ancestors.first() else { return false };

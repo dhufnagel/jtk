@@ -18,7 +18,8 @@
 //! declares no method of that name). `Collectors.toSet()` is not reported, as `Stream` has no `toSet()`.
 
 use super::shared_batch3::without_whitespace;
-use crate::lint::logging::shared::{Declared, declaration, imports, names_type, qualified_name};
+use crate::lint::declarations::{Declared, declaration};
+use crate::lint::names::{imports, names_type, qualified_name, simple_name};
 use crate::lint::tree::{Context, for_each_descendant};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, Tree, VarDecl};
@@ -67,7 +68,7 @@ fn imports_statically(unit: &Tree, name: &str) -> bool {
     for import in imports(unit) {
         let K::Import { is_static: true, name: imported } = &import.kind else { continue };
         let K::MemberSelect { expr: class, name: member } = &imported.kind else { continue };
-        let from_collectors = qualified_name(class) == COLLECTORS;
+        let from_collectors = qualified_name(class).as_deref() == Some(COLLECTORS);
         by_name |= from_collectors && member == name;
         on_demand |= from_collectors && member == "*";
     }
@@ -152,8 +153,8 @@ fn declared_type<'t>(tree: &'t Tree, name: &str, context: &Context<'t>) -> Optio
 /// The element type `E` of a type `C<E>` where `C` is one of the `collections` of `java.util`.
 fn collection_element<'t>(ty: &'t Tree, collections: &[&str]) -> Option<&'t Tree> {
     let K::Parameterized { base, args } = &ty.kind else { return None };
-    let name = qualified_name(base);
-    let simple = name.rsplit('.').next()?;
+    let name = qualified_name(base).unwrap_or_default();
+    let simple = simple_name(&name);
     let known = collections.contains(&simple) && (name == simple || name == format!("java.util.{simple}"));
     match args.as_slice() {
         [element] if known && !matches!(element.kind, K::Wildcard { .. }) => Some(element),

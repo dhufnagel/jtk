@@ -8,6 +8,7 @@
 //! IntelliJ, unlike Error Prone). Fields annotated `@LazyInit` are skipped, as in Error Prone.
 
 use super::shared::variable_of;
+use crate::lint::names::simple_name;
 use crate::lint::tree::{Context, strip_parens};
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{K, Tree};
@@ -19,7 +20,7 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
         return;
     };
     let lazy = field.decl.mods.annotations.iter().any(|a| match &a.kind {
-        K::Annotation { ty, .. } => context.source(ty).rsplit('.').next() == Some("LazyInit"),
+        K::Annotation { ty, .. } => simple_name(context.source(ty)) == "LazyInit",
         _ => false,
     });
     if !lazy {

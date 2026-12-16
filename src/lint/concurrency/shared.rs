@@ -1,6 +1,7 @@
 //! Helpers shared by the rules of the group: the variables declared in the file, the types known locally and the
 //! resolution of type names through the file's imports.
 
+use crate::lint::names::{declares_type, qualified_name, simple_name};
 use crate::lint::tree::{Context, for_each_descendant, path_to, strip_parens};
 use jtk_parser::ast::{ClassDecl, ClassKind, K, Modifier, Tree, VarDecl};
 
@@ -223,38 +224,13 @@ fn resolves_simple_name(simple: &str, class: &str, context: &Context) -> bool {
         let Some(imported) = qualified_name(name) else { continue };
         match imported.strip_suffix(".*") {
             Some(package) => on_demand |= package == enclosing,
-            None if imported.rsplit('.').next() == Some(simple) => {
+            None if simple_name(&imported) == simple => {
                 return imported == class && !declares_type(unit, simple);
             }
             None => {}
         }
     }
     on_demand && !declares_type(unit, simple)
-}
-
-/// Whether the file declares a class or type parameter with the simple name.
-fn declares_type(unit: &Tree, simple: &str) -> bool {
-    let mut found = false;
-    for_each_descendant(unit, &mut |tree, _| {
-        found |= match &tree.kind {
-            K::Class(class) => class.name == simple,
-            K::TypeParameter { name, .. } => name == simple,
-            _ => false,
-        };
-        !found
-    });
-    found
-}
-
-/// The qualified name of a class type without type arguments and annotations (`a.b.C<D>` is `a.b.C`, an import's
-/// `a.b.*` is `a.b.*`); `None` for other types.
-fn qualified_name(tree: &Tree) -> Option<String> {
-    match &tree.kind {
-        K::Ident(name) => Some(name.clone()),
-        K::MemberSelect { expr, name } => Some(format!("{}.{name}", qualified_name(expr)?)),
-        K::Parameterized { base, .. } | K::Annotated { base, .. } => qualified_name(base),
-        _ => None,
-    }
 }
 
 /// The receiver and the name of a method invocation (`None` as receiver for an unqualified call).

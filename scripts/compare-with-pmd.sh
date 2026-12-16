@@ -41,7 +41,7 @@ B019 multithreading/DoubleCheckedLocking
 B020 errorprone/AvoidCatchingGenericException
 B020 errorprone/AvoidCatchingThrowable
 B020 errorprone/AvoidCatchingNPE
-B021 design/AvoidThrowingRawExceptionTypes
+B286 design/AvoidThrowingRawExceptionTypes
 B023 bestpractices/PreserveStackTrace
 B024 errorprone/ProperCloneImplementation
 B024 errorprone/FinalizeDoesNotCallSuperFinalize

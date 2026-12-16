@@ -8,7 +8,7 @@
 //! method may well want the logger of another class, as tests that capture its output do), and only a simple class
 //! name; fields of anonymous classes and enum constant bodies are left out.
 
-use crate::lint::logging::shared::names_type;
+use crate::lint::names::names_type;
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, Tree};

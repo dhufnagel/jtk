@@ -6,7 +6,7 @@ use jtk::cli::run;
 use jtk::lint::{Selection, fix, lint};
 
 mod common;
-use common::{fixed, lines_of, violations};
+use common::{fixed, lines_of, violations, violations_in_java};
 
 #[test]
 fn equals_without_hash_code() {
@@ -163,7 +163,7 @@ fn selection() {
     assert!(all.contains(&"B003") && all.contains(&"S001"));
     assert_eq!(codes(&["B00"], &[]), ["B003"]);
     assert_eq!(codes(&[], &["S001"]), ["B003"]);
-    assert!(Selection::new(vec!["X".to_string()], vec![]).is_err());
+    assert!(Selection::new(vec!["Z".to_string()], vec![]).is_err());
     let extended = Selection::new(vec!["S".to_string()], vec![]).unwrap().extended(vec!["B003".to_string()]).unwrap();
     let codes: Vec<_> = lint(source, &extended).unwrap().iter().map(|d| d.rule.code()).collect();
     assert_eq!(codes, ["B003", "S001"]);
@@ -737,8 +737,7 @@ fn instanceof_pattern() {
 }
 ";
     assert_eq!(fixed("M001", source), expected);
-    let java_11 = Selection::new(vec!["M001".to_string()], vec![]).unwrap().with_java_version(11);
-    assert!(lint(source, &java_11).unwrap().is_empty());
+    assert_eq!(violations_in_java("M001", 11, source), Vec::<String>::new());
 }
 
 #[test]

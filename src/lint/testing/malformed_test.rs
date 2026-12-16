@@ -14,6 +14,7 @@
 //! runs, and removing `static` may break a static caller. A wrong return type or parameters have no fix.
 
 use super::shared::{Names, keyword, keyword_removal};
+use crate::lint::names::simple_name;
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, MethodDecl, Modifier, Tree};
@@ -83,10 +84,6 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
             diagnostics.push(report(format!("@{simple} method has parameters"), None));
         }
     }
-}
-
-fn simple_name(name: &str) -> &str {
-    name.rsplit('.').next().unwrap_or(name)
 }
 
 /// The edit that makes a method public: `private` or `protected` replaced, or `public` added before the other

@@ -111,7 +111,7 @@ EC = Eclipse-Save-Action.
 | B018 | Verdächtiges Oktal-Escape | PMD SuspiciousOctalEscape | – | 1 |
 | B019 ★ | Double-Checked Locking | PMD DoubleCheckedLocking | – | 1 |
 | B020 | `catch (Throwable/Exception/NPE)` | CS IllegalCatch, PMD AvoidCatchingThrowable/AvoidCatchingNPE | – | 1 |
-| B021 | `throw new RuntimeException/Exception` | CS IllegalThrows, PMD AvoidThrowingRawExceptionTypes | – | 1 |
+| B021 | `throws RuntimeException/Error/Throwable` (`throw new`: B286) | CS IllegalThrows | – | 1 |
 | B022 | `printStackTrace()`, `System.out/err` | PMD AvoidPrintStackTrace, SystemPrintln, EP CatchAndPrintStackTrace | – | 1 |
 | B023 | `new X(e.getMessage())` statt `new X(…, e)` | CS NoCauseGetMessageInExceptionConstructor, PMD PreserveStackTrace | – | 2 |
 | B024 | `clone()`/`finalize()` ohne `super`-Aufruf | CS SuperClone, SuperFinalize | – | 1 |
@@ -189,7 +189,7 @@ EC = Eclipse-Save-Action.
 | A005 | Interface nur mit Konstanten | CS InterfaceIsType | – | 1 |
 | A006 | Mehrere Top-Level-Typen pro Datei | CS OneTopLevelClass, EP MultipleTopLevelClasses | – | 1 |
 | A007 | Package passt nicht zum Verzeichnis | CS PackageDeclaration | – | 1 |
-| A008 | Überladungen nicht gruppiert, Konstruktoren nicht gruppiert | CS OverloadMethodsDeclarationOrder, ConstructorsDeclarationGrouping, EP UngroupedOverloads | – | 1 |
+| A008 | Überladungen nicht gruppiert (Konstruktoren: A109) | CS OverloadMethodsDeclarationOrder, EP UngroupedOverloads | – | 1 |
 | ~~A009~~ | nicht umgesetzt: Reihenfolge der Deklarationen | CS DeclarationOrder, EC „Sort members“ | – | – |
 | A010 | `throws Exception` in der Signatur | PMD SignatureDeclareThrowsException | – | 1 |
 | A011 | Abstrakte Klasse ohne abstrakte Methode | PMD AbstractClassWithoutAbstractMethod | – | 1 |
@@ -199,6 +199,7 @@ EC = Eclipse-Save-Action.
 | A015 | Magic Numbers | CS MagicNumber | – | 1 |
 | ~~A016~~ | nicht umgesetzt: Doppelte String-Literale | CS MultipleStringLiterals, PMD AvoidDuplicateLiterals | – | – |
 | A017 | Dateiname passt nicht zum äußeren Typ | CS OuterTypeFilename | – | 1 |
+| A109 | Konstruktoren nicht gruppiert (bis jtk 0.10 Teil von A008) | CS ConstructorsDeclarationGrouping | – | 1 |
 
 ### C: Komplexität und Größe (Stufe 3, kein Fix, Schwellwerte wie in Checkstyle, in `jtk.toml` einstellbar)
 C001 CyclomaticComplexity, C003 BooleanExpressionComplexity, C004 JavaNCSS, C005 ExecutableStatementCount,
