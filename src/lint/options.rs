@@ -93,6 +93,8 @@ pub struct RuleOptions {
     pub no_final_field: NoFinalField,
     #[serde(rename = "T068")]
     pub parameterized_test_name: ParameterizedTestName,
+    #[serde(rename = "X009")]
+    pub required_supertype: RequiredSupertype,
 }
 
 impl Default for RuleOptions {
@@ -139,6 +141,7 @@ impl Default for RuleOptions {
             entity_constructor_visibility: EntityConstructorVisibility::default(),
             no_final_field: NoFinalField::default(),
             parameterized_test_name: ParameterizedTestName::default(),
+            required_supertype: RequiredSupertype::default(),
         }
     }
 }
@@ -928,4 +931,38 @@ impl Default for EntityConstructorVisibility {
     fn default() -> Self {
         EntityConstructorVisibility { no_arg_visibility: AccessModifier::Protected, forbid_public: false }
     }
+}
+
+/// The supertypes that X009 requires of annotated types.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct RequiredSupertype {
+    pub rules: Vec<SupertypeRule>,
+}
+
+/// A supertype that the types with an annotation must have, and why.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SupertypeRule {
+    /// The annotation, by simple name (`QuarkusTest`) or qualified name (`io.quarkus.test.junit.QuarkusTest`).
+    #[serde(deserialize_with = "type_name")]
+    pub annotation: String,
+    /// The class to extend or the interface to implement, by qualified name.
+    #[serde(deserialize_with = "type_name")]
+    pub extends: String,
+    /// The reason, shown after the required supertype.
+    pub message: Option<String>,
+}
+
+/// A type name, simple or qualified, such as `a.b.C`: Java identifiers separated by dots.
+fn type_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let name = String::deserialize(deserializer)?;
+    let is_identifier = |segment: &str| {
+        segment.starts_with(|c: char| c.is_alphabetic() || c == '_' || c == '$')
+            && segment.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '$')
+    };
+    if !name.split('.').all(is_identifier) {
+        return Err(de::Error::custom(format!("`{name}` is not a type name such as `a.b.C`")));
+    }
+    Ok(name)
 }

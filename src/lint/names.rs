@@ -5,7 +5,7 @@
 //! [`has_plain_or_java_lang_override`]).
 
 use crate::lint::tree::for_each_descendant;
-use jtk_parser::ast::{ClassKind, K, Mods, Tree, VarDecl};
+use jtk_parser::ast::{ClassDecl, ClassKind, K, Mods, Tree, VarDecl};
 
 /// The qualified name of a type, package, annotation or name expression without type arguments and annotations
 /// (`a.b.C<D>` is `a.b.C`, an import's `a.b.*` is `a.b.*`, `A.this` is `A.this`), or the name of a primitive type;
@@ -215,12 +215,18 @@ pub(in crate::lint) fn has_plain_or_java_lang_override(mods: &Mods) -> bool {
 /// The top-level and member types the compilation unit declares, by qualified name (`a.b.Outer.Inner`), with their
 /// kinds. Local and anonymous classes are left out.
 pub(in crate::lint) fn declared_types(unit: &Tree) -> Vec<(String, ClassKind)> {
-    fn visit(types: &[Tree], prefix: &str, found: &mut Vec<(String, ClassKind)>) {
+    declared_type_decls(unit).into_iter().map(|(name, class)| (name, class.kind)).collect()
+}
+
+/// The top-level and member types the compilation unit declares, by qualified name (`a.b.Outer.Inner`), with their
+/// declarations. Local and anonymous classes are left out.
+pub(in crate::lint) fn declared_type_decls(unit: &Tree) -> Vec<(String, &ClassDecl)> {
+    fn visit<'u>(types: &'u [Tree], prefix: &str, found: &mut Vec<(String, &'u ClassDecl)>) {
         for tree in types {
             if let K::Class(class) = &tree.kind {
                 let name = if prefix.is_empty() { class.name.clone() } else { format!("{prefix}.{}", class.name) };
                 visit(&class.members, &name, found);
-                found.push((name, class.kind));
+                found.push((name, class));
             }
         }
     }
@@ -229,4 +235,40 @@ pub(in crate::lint) fn declared_types(unit: &Tree) -> Vec<(String, ClassKind)> {
         visit(types, &package_name(unit), &mut found);
     }
     found
+}
+
+/// The qualified names that a type name written in the compilation unit (`C`, `Outer.Inner`, `a.b.C`) may refer to,
+/// without a classpath, the most likely first: a name starting with a lowercase package is taken as written; a
+/// simple name (or the first segment of a qualified one) imported by a single-type import or declared in the file
+/// names that type; otherwise it may be a type of the file's package, of a package imported on demand, or of
+/// `java.lang`, in this order. Inherited member types are not considered.
+pub(in crate::lint) fn type_name_candidates(written: &str, unit: &Tree) -> Vec<String> {
+    let (first, rest) = match written.split_once('.') {
+        Some((first, rest)) => (first, format!(".{rest}")),
+        None => (written, String::new()),
+    };
+    if !rest.is_empty() && first.starts_with(|c: char| c.is_lowercase()) {
+        return vec![written.to_string()];
+    }
+    let single =
+        imports(unit).iter().filter_map(type_import).find(|(name, on_demand)| !on_demand && simple_name(name) == first);
+    if let Some((name, _)) = single {
+        return vec![format!("{name}{rest}")];
+    }
+    if let Some((name, _)) = declared_types(unit).into_iter().find(|(name, _)| simple_name(name) == first) {
+        return vec![format!("{name}{rest}")];
+    }
+    let package = package_name(unit);
+    let mut candidates = vec![if package.is_empty() { written.to_string() } else { format!("{package}.{written}") }];
+    let on_demand = imports(unit).iter().filter_map(type_import).filter(|(_, on_demand)| *on_demand);
+    candidates.extend(on_demand.map(|(package, _)| format!("{package}.{written}")));
+    candidates.push(format!("java.lang.{written}"));
+    candidates
+}
+
+/// The candidates of [`type_name_candidates`] for each direct supertype of the class: the class it extends, the
+/// interfaces it implements or, for an interface, those it extends.
+pub(in crate::lint) fn supertype_candidates(class: &ClassDecl, unit: &Tree) -> Vec<Vec<String>> {
+    let supertypes = class.extends.as_deref().into_iter().chain(&class.implements);
+    supertypes.filter_map(qualified_name).map(|name| type_name_candidates(&name, unit)).collect()
 }
