@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use jtk_parser::ast::ClassKind;
 use regex::Regex;
 use serde::{Deserialize, Deserializer, de};
 
@@ -536,6 +537,18 @@ pub enum AccessModifier {
     Private,
 }
 
+impl AccessModifier {
+    /// The access as configured and as messages name it, such as `package-private`.
+    pub fn label(self) -> &'static str {
+        match self {
+            AccessModifier::Public => "public",
+            AccessModifier::Protected => "protected",
+            AccessModifier::PackagePrivate => "package-private",
+            AccessModifier::Private => "private",
+        }
+    }
+}
+
 /// A regular expression that a name matches as a whole, as `.*Request` matches `OrderRequest` but not
 /// `OrderRequestRow`. Keeps the pattern as configured, for messages.
 #[derive(Debug, Clone)]
@@ -901,6 +914,11 @@ impl PackagePatterns {
     pub fn matches(&self, package: &str) -> bool {
         !package.is_empty() && self.globs.is_match(package.replace('.', "/"))
     }
+
+    /// The globs as configured, for messages.
+    pub fn as_configured(&self) -> &[String] {
+        &self.configured
+    }
 }
 
 impl PartialEq for PackagePatterns {
@@ -980,13 +998,6 @@ pub struct PackageTypeRule {
     pub message: Option<String>,
 }
 
-impl PackageTypeRule {
-    /// The package globs as configured, for messages.
-    pub fn packages_as_configured(&self) -> &[String] {
-        &self.packages.configured
-    }
-}
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 struct PackageTypeRuleFields {
@@ -1007,7 +1018,10 @@ impl TryFrom<PackageTypeRuleFields> for PackageTypeRule {
 
     fn try_from(fields: PackageTypeRuleFields) -> Result<Self, String> {
         if fields.kind.is_empty() && fields.visibility.is_empty() {
-            return Err(format!("the rule for packages {:?} needs `kind` or `visibility`", fields.packages.configured));
+            return Err(format!(
+                "the rule for packages {:?} needs `kind` or `visibility`",
+                fields.packages.as_configured()
+            ));
         }
         Ok(PackageTypeRule {
             packages: fields.packages,
@@ -1029,4 +1043,29 @@ pub enum TypeKind {
     Enum,
     Interface,
     Annotation,
+}
+
+impl TypeKind {
+    /// The kind as messages name it, such as `annotation type`.
+    pub fn label(self) -> &'static str {
+        match self {
+            TypeKind::Class => "class",
+            TypeKind::Record => "record",
+            TypeKind::Enum => "enum",
+            TypeKind::Interface => "interface",
+            TypeKind::Annotation => "annotation type",
+        }
+    }
+}
+
+impl From<ClassKind> for TypeKind {
+    fn from(kind: ClassKind) -> Self {
+        match kind {
+            ClassKind::Class => TypeKind::Class,
+            ClassKind::Interface => TypeKind::Interface,
+            ClassKind::Enum => TypeKind::Enum,
+            ClassKind::Annotation => TypeKind::Annotation,
+            ClassKind::Record => TypeKind::Record,
+        }
+    }
 }

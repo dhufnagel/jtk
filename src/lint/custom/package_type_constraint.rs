@@ -27,7 +27,7 @@ use crate::lint::naming::access_modifier;
 use crate::lint::options::{AccessModifier, PackageTypeRule, TypeKind};
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
-use jtk_parser::ast::{ClassDecl, ClassKind, K, Tree};
+use jtk_parser::ast::{ClassDecl, K, Tree};
 
 pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
     let K::Class(class) = &tree.kind else { return };
@@ -37,7 +37,7 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     }
     let unit = context.ancestors[0];
     let package = package_name(unit);
-    let found = Found { kind: type_kind(class.kind), access: access_modifier(&class.mods, context) };
+    let found = Found { kind: TypeKind::from(class.kind), access: access_modifier(&class.mods, context) };
     for rule in rules.iter().filter(|rule| rule.packages.matches(&package)) {
         if found.breaks(rule) && !is_excepted(class, rule, unit) {
             let message = message(&class.name, &package, &found, rule);
@@ -59,38 +59,27 @@ impl Found {
     }
 }
 
-fn type_kind(kind: ClassKind) -> TypeKind {
-    match kind {
-        ClassKind::Class => TypeKind::Class,
-        ClassKind::Interface => TypeKind::Interface,
-        ClassKind::Enum => TypeKind::Enum,
-        ClassKind::Annotation => TypeKind::Annotation,
-        ClassKind::Record => TypeKind::Record,
-    }
-}
-
 /// Whether the type extends, implements or is annotated with one of the rule's exceptions.
 fn is_excepted(class: &ClassDecl, rule: &PackageTypeRule, unit: &Tree) -> bool {
-    let supertypes = class.extends.as_deref().into_iter().chain(&class.implements);
-    let annotations = class.mods.annotations.iter().filter_map(|annotation| match &annotation.kind {
+    let mut supertypes = class.extends.as_deref().into_iter().chain(&class.implements);
+    let mut annotations = class.mods.annotations.iter().filter_map(|annotation| match &annotation.kind {
         K::Annotation { ty, .. } => Some(ty.as_ref()),
         _ => None,
     });
-    supertypes.into_iter().any(|ty| refers_to_simple_or_qualified(ty, &rule.except_extends, unit))
-        || annotations.into_iter().any(|ty| refers_to_simple_or_qualified(ty, &rule.except_annotated, unit))
+    supertypes.any(|ty| refers_to_simple_or_qualified(ty, &rule.except_extends, unit))
+        || annotations.any(|ty| refers_to_simple_or_qualified(ty, &rule.except_annotated, unit))
 }
 
 /// The message naming the expected and the found kind and access, those the rule constrains.
 fn message(name: &str, package: &str, found: &Found, rule: &PackageTypeRule) -> String {
-    let expected = describe(
-        &rule.visibility.iter().map(|&access| access_label(access)).collect::<Vec<_>>(),
-        &rule.kind.iter().map(|&kind| kind_label(kind)).collect::<Vec<_>>(),
-    );
-    let found = describe(
-        &if rule.visibility.is_empty() { vec![] } else { vec![access_label(found.access)] },
-        &if rule.kind.is_empty() { vec![] } else { vec![kind_label(found.kind)] },
-    );
-    let packages = rule.packages_as_configured().join("', '");
+    let allowed_accesses: Vec<_> = rule.visibility.iter().map(|access| access.label()).collect();
+    let allowed_kinds: Vec<_> = rule.kind.iter().map(|kind| kind.label()).collect();
+    let expected = describe(&allowed_accesses, &allowed_kinds);
+    // The found access only if the rule constrains access, the found kind only if it constrains kinds.
+    let found_access: Vec<_> = (!rule.visibility.is_empty()).then(|| found.access.label()).into_iter().collect();
+    let found_kind: Vec<_> = (!rule.kind.is_empty()).then(|| found.kind.label()).into_iter().collect();
+    let found = describe(&found_access, &found_kind);
+    let packages = rule.packages.as_configured().join("', '");
     let reason = rule.message.as_ref().map(|message| format!(": {message}")).unwrap_or_default();
     format!("Type '{name}' in package '{package}' must be {expected} (rule for '{packages}'), not {found}{reason}")
 }
@@ -115,24 +104,5 @@ fn alternatives(words: &[&str]) -> String {
         None => String::new(),
         Some((only, [])) => only.to_string(),
         Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
-    }
-}
-
-fn access_label(access: AccessModifier) -> &'static str {
-    match access {
-        AccessModifier::Public => "public",
-        AccessModifier::Protected => "protected",
-        AccessModifier::PackagePrivate => "package-private",
-        AccessModifier::Private => "private",
-    }
-}
-
-fn kind_label(kind: TypeKind) -> &'static str {
-    match kind {
-        TypeKind::Class => "class",
-        TypeKind::Record => "record",
-        TypeKind::Enum => "enum",
-        TypeKind::Interface => "interface",
-        TypeKind::Annotation => "annotation type",
     }
 }

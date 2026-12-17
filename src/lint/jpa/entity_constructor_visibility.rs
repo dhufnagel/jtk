@@ -57,8 +57,8 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
             let message = format!(
                 "No-arg constructor of {kind} '{}' is {}: only the JPA provider needs it, make it {}",
                 class.name,
-                name(access),
-                name(target)
+                access.label(),
+                target.label()
             );
             let diagnostic = Diagnostic::new(Rule::EntityConstructorVisibility, constructor.name_pos, message);
             diagnostics.push(match access_fix(constructor, target, context.text) {
@@ -102,15 +102,6 @@ fn rank(access: AccessModifier) -> u8 {
     }
 }
 
-fn name(access: AccessModifier) -> &'static str {
-    match access {
-        AccessModifier::Public => "public",
-        AccessModifier::Protected => "protected",
-        AccessModifier::PackagePrivate => "package-private",
-        AccessModifier::Private => "private",
-    }
-}
-
 /// The edits that give the constructor the access `target`: replace its access keyword, remove it with the spaces
 /// after it for package-private, or write the keyword before the name. `None` for a constructor without access
 /// keyword but with type parameters, rare enough not to find where the keyword goes.
@@ -120,9 +111,9 @@ fn access_fix(constructor: &MethodDecl, target: AccessModifier, text: &str) -> O
             let spaces = text[range.end..].len() - text[range.end..].trim_start().len();
             Edit::new(range.start..range.end + spaces, "")
         }
-        (Some((_, range)), _) => Edit::new(range.clone(), name(target)),
+        (Some((_, range)), _) => Edit::new(range.clone(), target.label()),
         (None, _) if constructor.type_params.is_empty() => {
-            Edit::new(constructor.name_pos..constructor.name_pos, format!("{} ", name(target)))
+            Edit::new(constructor.name_pos..constructor.name_pos, format!("{} ", target.label()))
         }
         (None, _) => return None,
     };
