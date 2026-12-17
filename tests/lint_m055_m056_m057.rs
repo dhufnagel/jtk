@@ -404,3 +404,19 @@ class A {
 "#;
     assert_eq!(violations("M055,M056,M057", source), ["7:11 M056"]);
 }
+
+#[test]
+fn the_type_of_a_var_comes_from_its_initializer() {
+    let source = r#"import org.apache.commons.codec.binary.Hex;
+class A {
+    String f() {
+        var bytes = new byte[32];
+        return Hex.encodeHexString(bytes);
+    }
+}
+"#;
+    let expected = source
+        .replace("Hex.encodeHexString(bytes)", "HexFormat.of().formatHex(bytes)")
+        .replace("import org.apache", "import java.util.HexFormat;\nimport org.apache");
+    assert_eq!(fixed("M056", source), expected);
+}

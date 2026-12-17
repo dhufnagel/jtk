@@ -43,7 +43,7 @@ use crate::lint::modernization::jdk_helper_table::{FIELDS, Fix, HELPERS, Helper,
 use crate::lint::names::{declares_type, imports, imports_simple_name, names_type, qualified_name, simple_name};
 use crate::lint::tree::{Context, for_each_descendant, strip_parens};
 use crate::lint::{Diagnostic, Edit, Rule};
-use jtk_parser::ast::{K, LitKind, Tree};
+use jtk_parser::ast::{K, LitKind, Tree, VarDecl};
 
 pub fn check_io<'t>(tree: &'t Tree, context: &Context<'t>, diagnostics: &mut Vec<Diagnostic>) {
     check(Rule::IoLibraryHelper, tree, context, diagnostics);
@@ -303,7 +303,8 @@ fn as_string<'t>(
 }
 
 /// The type an expression has as written, by simple name with `[]` for arrays and without type arguments: that of
-/// a literal, a cast, a `new` expression, or the declaration of a variable. `None` if it is not known.
+/// a literal, a cast, a `new` expression, or the declaration of a variable (for `var`, its initializer). `None` if
+/// it is not known.
 pub(super) fn type_name<'t>(arg: &Tree, call: &'t Tree, context: &Context<'t>) -> Option<String> {
     match &strip_parens(arg).kind {
         K::Literal(LitKind::String) => Some("String".to_string()),
@@ -315,7 +316,14 @@ pub(super) fn type_name<'t>(arg: &Tree, call: &'t Tree, context: &Context<'t>) -
         K::NewArray { elem: Some(elem), dims, .. } => {
             Some(format!("{}{}", written_type_name(elem)?, "[]".repeat(dims.len().max(1))))
         }
-        K::Ident(_) => written_type_name(declared_type(arg, call, context)?),
+        K::Ident(name) => match declaration(call, &context.ancestors, name, context)? {
+            Declared::Var(VarDecl { ty: Some(ty), .. }) => written_type_name(ty),
+            // `var`: the type of the initializer, unless it is a name, which the call may see shadowed.
+            Declared::Var(VarDecl { ty: None, init: Some(init), .. }) if !matches!(init.kind, K::Ident(_)) => {
+                type_name(init, call, context)
+            }
+            _ => None,
+        },
         _ => None,
     }
 }
