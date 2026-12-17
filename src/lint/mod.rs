@@ -292,6 +292,7 @@ rules! {
     NoFinalField "M064" [] [],
     RethrowingCatch "E007" [] ["AvoidRethrowingException"],
     WrappedInSameException "E008" [] ["AvoidThrowingNewInstanceOfSameException"],
+    PublicTest "T006" [] ["JUnit5TestShouldBePackagePrivate"],
 }
 
 impl Rule {
@@ -329,7 +330,7 @@ impl Rule {
             "T001", "T004", "T005", "T009", "T025", "T032", "T033", "T035", "T037", "T040", "T049", "T060", "T062",
             "V008", "V014", // Rules that SonarQube's default profile also reports.
             "A020", "A101", "B148", "B174", "L008", "S030", "S155", // Rules asked for in GitHub issues.
-            "S188", "S165", "S189", "R001", "A065", "M038", "R004", "L012", "J001", "E007", "E008",
+            "S188", "S165", "S189", "R001", "A065", "M038", "R004", "L012", "J001", "E007", "E008", "T006",
         ];
         DEFAULT.contains(&self.code()) || self.code().starts_with('N') && self.code() <= "N012"
     }
@@ -518,6 +519,7 @@ impl Settings {
     /// files that may declare JPA entities, so that linting a single file need not read the whole project.
     pub fn needs_project(&self, text: &str) -> bool {
         self.selection.includes(Rule::UnusedMethod)
+            || self.selection.includes(Rule::PublicTest)
             || self.selection.includes(Rule::OrdinalEnumAttribute) && jpa::may_declare_persistent_types(text)
     }
 }
