@@ -1,0 +1,36 @@
+README.md
+  h_495acc1c16ab4a 96
+docs/regel-erweiterung.md
+  h_495acc1c16ab4a 501,566
+src/lint/mod.rs
+  h_495acc1c16ab4a 312-313,338,357,545-546,552
+src/lint/modernization.rs
+  h_495acc1c16ab4a 38-39,91
+src/lint/modernization/anonymous_class_to_lambda.rs
+  h_495acc1c16ab4a 1-430
+src/lint/modernization/text_block.rs
+  h_495acc1c16ab4a 15
+src/lint/names.rs
+  h_495acc1c16ab4a 272-293
+src/lint/project.rs
+  h_495acc1c16ab4a 8-9,69-71,91,114,164-169
+src/lint/simplifications.rs
+  h_495acc1c16ab4a 46-47,133
+src/lint/simplifications/lambda_to_method_reference.rs
+  h_495acc1c16ab4a 1-196
+src/lint/tree.rs
+  h_495acc1c16ab4a 215-221
+tests/lint_m017_s130.rs
+  h_495acc1c16ab4a 1-473
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "825f1cc973ce50dc0b2787064b0909d35ae1139b",
+  "prompts": {},
+  "humans": {
+    "h_495acc1c16ab4a": {
+      "author": "Dominik Hufnagel <dominik.hufnagel@buchner.de>"
+    }
+  }
+}
