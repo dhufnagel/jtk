@@ -6,8 +6,7 @@ use std::collections::{HashMap, HashSet};
 use super::bugs::UsedNames;
 use super::names::{
     declared_type_decls, declared_types, extended_class_names, functional_interface_members, has_supertype,
-    package_name, qualified_name,
-    simple_name, supertype_candidates,
+    package_name, qualified_name, simple_name, supertype_candidates,
 };
 use super::tree::for_each_descendant;
 use jtk_parser::ast::{ClassKind, K, LitKind, Tree};

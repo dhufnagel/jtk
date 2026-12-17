@@ -43,7 +43,7 @@ use super::jdk_helper_table::{FIELDS, Fix, HELPERS, Helper, JOINER, STRING, join
 use super::written_types::type_name;
 use crate::lint::class_reference::class_name;
 use crate::lint::names::{
-    declares_method, declares_type, imports_simple_name, imports_member_statically, names_type, simple_name,
+    declares_method, declares_type, imports_member_statically, imports_simple_name, names_type, simple_name,
 };
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};

@@ -26,10 +26,10 @@ mod commented_out_code;
 mod public_constructor_in_abstract_class;
 mod same_return_value;
 
-mod primitive_time_value;
 mod non_final_static_field;
-mod static_collection;
+mod primitive_time_value;
 mod public_member_in_non_public_type;
+mod static_collection;
 
 use super::Rule;
 use super::tree::Context;

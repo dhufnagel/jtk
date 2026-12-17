@@ -33,8 +33,8 @@
 
 use crate::lint::modernization::enhanced_switch::breaks_switch;
 use crate::lint::modernization::instanceof_pattern::is_name_or_field;
-use crate::lint::tree::line_indentation;
 use crate::lint::names::declared_type_decls;
+use crate::lint::tree::line_indentation;
 use crate::lint::tree::{Context, for_each_descendant, occurs_as_word, strip_parens};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{ClassDecl, ClassKind, K, LitKind, Tree};
