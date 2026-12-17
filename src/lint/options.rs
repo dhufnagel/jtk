@@ -789,28 +789,6 @@ impl ForbiddenPattern {
     }
 }
 
-/// The name patterns X006 requires of annotated types.
-#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
-#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
-pub struct AnnotatedTypeName {
-    pub rules: Vec<AnnotatedTypeNameRule>,
-}
-
-/// The name pattern the types with an annotation must match, and whether the types so named must have it.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct AnnotatedTypeNameRule {
-    /// The annotation, by simple or qualified name.
-    pub annotation: String,
-    /// The pattern the simple names of the annotated types must match as a whole.
-    pub name: NamePattern,
-    /// Whether the types whose names match must have the annotation too.
-    #[serde(default)]
-    pub reverse: bool,
-    /// Why, shown after the default message.
-    pub message: Option<String>,
-}
-
 /// The kinds of declarations whose names X005 checks.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -829,6 +807,54 @@ impl DeclarationKind {
             DeclarationKind::Method => "Method",
             DeclarationKind::Type => "Type",
             DeclarationKind::Field => "Field",
+        }
+    }
+}
+
+/// The name patterns X006 requires of annotated types.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct AnnotatedTypeName {
+    pub rules: Vec<AnnotatedTypeNameEntry>,
+}
+
+/// The name pattern the types with an annotation must match, and whether the types so named must have it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AnnotatedTypeNameEntry {
+    pub annotation: AnnotationName,
+    /// The pattern the simple names of the annotated types must match as a whole.
+    pub name: NamePattern,
+    /// Whether the types whose names match must have the annotation too.
+    #[serde(default)]
+    pub reverse: bool,
+    /// Why, shown after the default message.
+    pub message: Option<String>,
+}
+
+/// An annotation as a rule option names it, by simple name (`Entity`) or qualified name
+/// (`jakarta.persistence.Entity`), without `@`; anything else is an error of the configuration.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AnnotationName(String);
+
+impl AnnotationName {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl<'de> Deserialize<'de> for AnnotationName {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        let is_identifier = |segment: &str| {
+            let mut chars = segment.chars();
+            chars.next().is_some_and(|c| c.is_alphabetic() || c == '_' || c == '$')
+                && chars.all(|c| c.is_alphanumeric() || c == '_' || c == '$')
+        };
+        if name.split('.').all(is_identifier) {
+            Ok(AnnotationName(name))
+        } else {
+            Err(de::Error::custom(format!("invalid annotation name `{name}`: expected a simple or qualified name")))
         }
     }
 }

@@ -94,7 +94,7 @@ fn reverse_requires_the_annotation_on_matching_names() {
 interface FooClient {}
 class Outer {
     static class HttpClient {}
-    void m() { class LocalClient {} }
+    void m() { class LocalClient { interface InLocalClient {} } }
 }
 @interface MarkerClient {}
 @ConfigMapping interface AppConfig {
@@ -121,4 +121,16 @@ fn without_rules_nothing_is_reported() {
         violations_with_options("X006", "", "@RegisterRestClient interface Greeting {}\n"),
         Vec::<String>::new()
     );
+}
+
+/// A written name with a lowercase first segment is a package, not a type that the imports or the file's package
+/// resolve: `@b.Foo` is the top-level package `b`.
+#[test]
+fn partly_qualified_package_names_are_not_resolved() {
+    let options = r#"X006 = { rules = [{ annotation = "a.b.Foo", name = ".*Client" }] }"#;
+    let same_package = "package a;\n@b.Foo class One {}\n";
+    let on_demand = "package c;\nimport a.*;\n@b.Foo class Two {}\n";
+
+    assert_eq!(violations_with_options("X006", options, same_package), Vec::<String>::new());
+    assert_eq!(violations_with_options("X006", options, on_demand), Vec::<String>::new());
 }

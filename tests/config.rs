@@ -1392,6 +1392,9 @@ fn annotated_type_name_option_errors() {
         ("rules = [{ annotation = \"A\" }]", "missing field `name`"),
         ("rules = [{ annotation = \"A\", name = \"x\", pattern = \"y\" }]", "unknown field `pattern`"),
         ("annotations = []", "unknown field `annotations`"),
+        ("rules = [{ annotation = \"\", name = \"x\" }]", "invalid annotation name ``"),
+        ("rules = [{ annotation = \"@Path\", name = \"x\" }]", "invalid annotation name `@Path`"),
+        ("rules = [{ annotation = \"a..B\", name = \"x\" }]", "invalid annotation name `a..B`"),
     ] {
         let config = format!("[lint]\nselect = [\"X006\"]\n\n[lint.options]\nX006 = {{ {options} }}\n");
         std::fs::write(d.path("jtk.toml"), config).unwrap();

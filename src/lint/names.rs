@@ -233,22 +233,26 @@ pub(in crate::lint) fn declared_types(unit: &Tree) -> Vec<(String, ClassKind)> {
 
 /// Whether the annotation, as written, is the annotation `configured` of a rule option, given by simple or qualified
 /// name. A simple name matches every annotation of that simple name, whatever its package (`Entity` matches
-/// `@Entity` and `@jakarta.persistence.Entity`). A qualified name matches the annotation written so, or written with
-/// a simple name (or a nested one such as `@Outer.Inner`) whose first segment the file resolves to it: through a
-/// single-type or on-demand import, or as a type of the file's own package that no single-type import hides.
+/// `@Entity` and `@jakarta.persistence.Entity`). A qualified name matches as in [`names_type`] (written qualified, or
+/// with an imported simple name), and also with a simple name of the file's own package that no single-type import
+/// hides, or with a nested name such as `@Outer.Inner` whose first segment resolves so. A written name with a
+/// lowercase first segment is taken for a qualified one (`@b.Foo` is package `b`). Unlike [`has_annotation`], which
+/// takes qualified names only and matches a simple name unless a single-type import names another type.
 pub(in crate::lint) fn annotation_matches_configured_name(annotation: &Tree, configured: &str, unit: &Tree) -> bool {
     let K::Annotation { ty, .. } = &annotation.kind else { return false };
     let Some(written) = qualified_name(ty) else { return false };
     if !configured.contains('.') {
         return simple_name(&written) == configured;
     }
-    if written == configured {
+    if names_type(ty, configured, unit) {
         return true;
     }
     let Some(prefix) = configured.strip_suffix(written.as_str()).and_then(|p| p.strip_suffix('.')) else {
         return false;
     };
     let first = written.split('.').next().unwrap_or(&written);
-    imports_type(unit, first, &format!("{prefix}.{first}"))
-        || (prefix == package_name(unit) && !imports_simple_name(unit, first))
+    let names_type_first = first.starts_with(|c: char| c.is_uppercase());
+    names_type_first
+        && (imports_type(unit, first, &format!("{prefix}.{first}"))
+            || (prefix == package_name(unit) && !imports_simple_name(unit, first)))
 }
