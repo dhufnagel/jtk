@@ -114,6 +114,8 @@ pub struct RuleOptions {
     pub primitive_time_value: PrimitiveTimeValue,
     #[serde(rename = "M021")]
     pub if_chain_to_switch: IfChainToSwitch,
+    #[serde(rename = "M019")]
+    pub class_can_be_record: ClassCanBeRecord,
 }
 
 impl Default for RuleOptions {
@@ -170,7 +172,31 @@ impl Default for RuleOptions {
             legacy_date_time: LegacyDateTime::default(),
             primitive_time_value: PrimitiveTimeValue::default(),
             if_chain_to_switch: IfChainToSwitch::default(),
+            class_can_be_record: ClassCanBeRecord::default(),
         }
+    }
+}
+
+/// The option `ignore-annotated` of M019, which GitHub issue #46 asks for: classes that a framework needs as classes.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct ClassCanBeRecord {
+    /// The annotations, by qualified name, of the classes to skip. A configured list replaces the default.
+    pub ignore_annotated: Vec<String>,
+}
+
+impl Default for ClassCanBeRecord {
+    /// JPA entities, embeddables and mapped superclasses, which cannot be records.
+    fn default() -> Self {
+        let ignore_annotated = strings(&[
+            "jakarta.persistence.Entity",
+            "jakarta.persistence.Embeddable",
+            "jakarta.persistence.MappedSuperclass",
+            "javax.persistence.Entity",
+            "javax.persistence.Embeddable",
+            "javax.persistence.MappedSuperclass",
+        ]);
+        ClassCanBeRecord { ignore_annotated }
     }
 }
 

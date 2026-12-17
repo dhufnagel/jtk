@@ -95,6 +95,7 @@ runs, chosen for few false alarms:
 | `M036` | from GitHub issues: `List.of()`, `Set.of(x)`, `Map.of(k, v)`, `List.of(a, b)` instead of `Collections.emptyList()`, `singleton(x)`, `singletonMap(k, v)`, `unmodifiableList(Arrays.asList(a, b))` and the like (Java 9; unsafe fix, the factories reject null) |
 | `M017`, `S130` | from GitHub issues: anonymous classes of functional interfaces that a lambda can replace (Java 8), lambdas that only pass their parameters to a method or constructor, as method references (`System.out::println`) |
 | `M021`, `M023` | from GitHub issues: `if`-`else if` chains over one variable with string literals, enum constants of the file or type patterns that could be a `switch` (Java 21, unsafe fix to an arrow switch with `case null` where `null` must not throw), `close()` in `finally` instead of try-with-resources (Java 7, fix keeps the declared type; unsafe with `catch` clauses) |
+| `M019`, `B236` | from GitHub issues: classes that can be records (Java 16), raw uses of generic types (`List list = new ArrayList();`), of the JDK's and the project's |
 
 The other rules are the remaining Checkstyle checks, with Checkstyle's default properties and limits, and PMD rules
 (B016–B019, B022, B028, S004, S005, S010, S019, A010, A011, C022) with PMD's defaults:
@@ -265,11 +266,12 @@ Rules with parameters, with their defaults:
 | `M049` | `ignore-annotated = ["jakarta.persistence.Temporal", "javax.persistence.Temporal"]`, the annotations by qualified name, matched as in `A002`, of the classes, methods, fields and parameters skipped together with the code they enclose, such as JDBC or JPA mappings of legacy columns (`"jakarta.persistence.Entity"` skips whole entities); a configured list replaces the default |
 | `A056` | `suffixes = ["Ms", "Millis", "Seconds", "Nanos"]`, the name endings, in camel case, of numeric variables that hold a time value: `Ms` matches `timeoutMs`, `timeoutMS`, `TIMEOUT_MS`, `timeout_ms`, `ms` and `MS`, not `items` |
 | `M021` | `min-branches = 3`, the number of conditions over the same variable, from the start of the chain, that make an `if`-`else if` chain reported |
+| `M019` | `ignore-annotated = ["jakarta.persistence.Entity", "jakarta.persistence.Embeddable", "jakarta.persistence.MappedSuperclass", "javax.persistence.Entity", "javax.persistence.Embeddable", "javax.persistence.MappedSuperclass"]`, the annotations by qualified name of classes to skip, as in `A002` (a configured list replaces the default) |
 
 Violations are suppressed by `// jtk:ignore` or `// jtk:ignore[S001]` on their line, and by
 `@SuppressWarnings("jtk:S001")` on an enclosing declaration. Existing Checkstyle and PMD suppressions apply to the
 equivalent rules: `@SuppressWarnings` with `"checkstyle:needbraces"`, `"NeedBraces"`, `"PMD.ControlStatementBraces"`,
-`"PMD"` or `"unused"`, and `// NOPMD`.
+`"PMD"` or `"unused"`, and `// NOPMD`; `"rawtypes"` (B236) and `"ClassCanBeRecord"` (M019) as in javac and IntelliJ.
 
 `jtk check` lints each file on the formatter's thread, sharing the parse of the file with the formatter. With the rules
 that Checkstyle and PMD also have, `jtk lint` is 17 to 23 times faster than Checkstyle and 2.6 to 16 times faster than

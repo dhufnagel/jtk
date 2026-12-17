@@ -57,6 +57,8 @@ pub struct ProjectIndex {
     json_types: HashSet<String>,
     /// The top-level and member types declared in the project, by qualified name, and whether each is an enum.
     types: HashMap<String, bool>,
+    /// The top-level and member types declared in the project with type parameters, by qualified name.
+    generic_types: HashSet<String>,
     /// The simple names of the types that a JPA attribute converter with `@Converter(autoApply = true)` converts.
     auto_converted: HashSet<String>,
     /// The words starting with an uppercase letter in each Java file that are not a type the file declares, and the
@@ -81,7 +83,13 @@ impl ProjectIndex {
             let mut index = ProjectIndex { used_methods, types, ..ProjectIndex::default() };
             index.visit(&unit, text);
             index.foreign_types = foreign_types(&unit, text);
-            index.supertypes = declared_type_decls(&unit)
+            let type_decls = declared_type_decls(&unit);
+            index.generic_types = type_decls
+                .iter()
+                .filter(|(_, class)| !class.type_params.is_empty())
+                .map(|(name, _)| name.clone())
+                .collect();
+            index.supertypes = type_decls
                 .into_iter()
                 .map(|(name, class)| {
                     let supertypes = supertype_candidates(&name, class, &unit);
@@ -108,6 +116,7 @@ impl ProjectIndex {
             merged.json_types.extend(index.json_types);
             merged.annotated_abstract_methods.extend(index.annotated_abstract_methods);
             merged.types.extend(index.types);
+            merged.generic_types.extend(index.generic_types);
             merged.auto_converted.extend(index.auto_converted);
             merged.foreign_types.extend(index.foreign_types);
             merged.supertypes.extend(index.supertypes);
@@ -153,6 +162,17 @@ impl ProjectIndex {
     /// Whether the project declares a top-level or member type of the qualified name (`a.b.Outer.Inner`).
     pub(super) fn declares_qualified_type(&self, qualified: &str) -> bool {
         self.types.contains_key(qualified)
+    }
+
+    /// Whether the type of the qualified name (`a.b.Outer.Inner`) has type parameters; `None` if the project declares
+    /// no type of that name.
+    pub(super) fn is_generic(&self, qualified: &str) -> Option<bool> {
+        self.types.contains_key(qualified).then(|| self.generic_types.contains(qualified))
+    }
+
+    /// The qualified names of the types the project declares with type parameters.
+    pub(super) fn generic_types(&self) -> impl Iterator<Item = &str> {
+        self.generic_types.iter().map(String::as_str)
     }
 
     /// The direct supertypes of the type of the qualified name that the project declares, each as the qualified

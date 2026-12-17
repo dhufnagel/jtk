@@ -1765,3 +1765,29 @@ fn if_chain_to_switch_options() {
     assert_eq!(code, 2);
     assert!(err.contains("unknown field `min`"), "{err}");
 }
+
+#[test]
+fn class_can_be_record_ignore_annotated() {
+    let source = r#"@javax.persistence.Embeddable
+final class A {
+    private final int x;
+    A(int x) { this.x = x; }
+    int x() { return x; }
+}
+
+@com.acme.Value
+final class B {
+    private final int x;
+    B(int x) { this.x = x; }
+    int x() { return x; }
+}
+"#;
+    let d = Dir::new("class-can-be-record", &[("jtk.toml", "[lint]\nselect = [\"M019\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["9"], "{out}");
+
+    let config = "[lint]\nselect = [\"M019\"]\n\n[lint.options]\nM019 = { ignore-annotated = [\"com.acme.Value\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["2"], "{out}");
+}
