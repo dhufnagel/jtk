@@ -1,7 +1,11 @@
 //! Helpers on the AST shared by several rules of the group.
 
-use crate::lint::tree::{Context, is_type_child};
-use jtk_parser::ast::{ClassKind, K, Tree, VarDecl};
+use std::ops::Range;
+
+use crate::lint::Edit;
+use crate::lint::names::is_java_lang_string;
+use crate::lint::tree::{Context, is_type_child, span_removal_range};
+use jtk_parser::ast::{ClassKind, K, Modifier, Mods, Tree, VarDecl};
 
 /// Whether `tree`, a child of `parent` outside types, names a variable: an identifier that is not a method name,
 /// `this` or `super`.
@@ -141,4 +145,38 @@ fn parameter_type<'t>(param: &'t VarDecl, name: &str, context: &Context) -> Opti
         return None;
     }
     unless_dimensions(param)
+}
+
+/// The ranges of the `final` keywords among the modifiers (more than one only in code that does not compile).
+pub(super) fn final_keywords(mods: &Mods) -> impl Iterator<Item = Range<usize>> + '_ {
+    mods.keywords.iter().filter(|(m, _)| *m == Modifier::Final).map(|(_, range)| range.clone())
+}
+
+/// The edit that removes a modifier keyword: its whole line if nothing else is on it, otherwise with the spaces
+/// after it, or the spaces before it if it ends the line, so that annotations, other modifiers and comments stay.
+pub(super) fn modifier_removal(keyword: Range<usize>, text: &str) -> Edit {
+    let mut range = span_removal_range(keyword.clone(), text);
+    if range.end == keyword.end && text[keyword.end..].starts_with(['\n', '\r']) {
+        range.start = text[..keyword.start].trim_end_matches([' ', '\t']).len();
+    }
+    Edit::new(range, "")
+}
+
+/// Whether the variable may be a constant variable, which `final` makes one: of a primitive type or `String`, with a
+/// value of literals, names and operators (whether the names are constants is not known).
+pub(super) fn may_be_constant(var: &VarDecl, unit: &Tree) -> bool {
+    let Some(ty) = var.ty.as_deref() else { return false };
+    let constant_type = matches!(ty.kind, K::Primitive(_)) || is_java_lang_string(ty, unit);
+    constant_type && var.init.as_deref().is_some_and(is_constant_like)
+}
+
+fn is_constant_like(tree: &Tree) -> bool {
+    match &tree.kind {
+        K::Literal(_) | K::Ident(_) => true,
+        K::MemberSelect { expr, .. } => is_constant_like(expr),
+        K::Parens(expr) | K::Unary { expr, .. } | K::Cast { expr, .. } => is_constant_like(expr),
+        K::Binary { lhs, rhs, .. } => is_constant_like(lhs) && is_constant_like(rhs),
+        K::Conditional { cond, then, else_ } => [cond, then, else_].iter().all(|t| is_constant_like(t)),
+        _ => false,
+    }
 }

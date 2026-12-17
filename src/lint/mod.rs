@@ -286,6 +286,9 @@ rules! {
     UnescapedMessageFormatQuote "L012" [] [],
     OrdinalEnumAttribute "J001" [] [],
     EntityConstructorVisibility "J002" [] [],
+    NoFinalParameters "M062" [] [],
+    NoFinalLocalVariable "M063" [] [],
+    NoFinalField "M064" [] [],
 }
 
 impl Rule {
@@ -378,7 +381,7 @@ pub use project::ProjectIndex;
 
 /// The enabled rules: those matching a `select` prefix (the default rules if there are none, all rules for `ALL`) or
 /// an `extend` prefix and no `ignore` prefix, and whose suggestions the project's Java version supports (all if it is
-/// not given).
+/// not given). Of two opposite rules (`Rule::OPPOSITES`), only one is enabled.
 #[derive(Debug, Clone, Default)]
 pub struct Selection {
     select: Vec<String>,
@@ -388,22 +391,17 @@ pub struct Selection {
 }
 
 impl Selection {
-    /// Fails on a code prefix that matches no rule, which is most likely a typo.
+    /// Fails on a code prefix that matches no rule, which is most likely a typo, and on opposite rules that are both
+    /// named by their full code and not ignored.
     pub fn new(select: Vec<String>, ignore: Vec<String>) -> Result<Selection, String> {
-        let unknown = select
-            .iter()
-            .chain(&ignore)
-            .find(|prefix| *prefix != "ALL" && !Rule::ALL.iter().any(|r| r.code().starts_with(*prefix)));
-        match unknown {
-            Some(prefix) => Err(format!("no rule matches '{prefix}'")),
-            None => Ok(Selection { select, extend: Vec::new(), ignore, java_version: None }),
-        }
+        check_prefixes(select.iter().chain(&ignore))?;
+        Selection { select, extend: Vec::new(), ignore, java_version: None }.checked()
     }
 
     /// Also enables the rules matching the prefixes, in addition to the selected or default ones.
     pub fn extended(self, extend: Vec<String>) -> Result<Selection, String> {
-        let checked = Selection::new(extend, Vec::new())?;
-        Ok(Selection { extend: checked.select, ..self })
+        check_prefixes(&extend)?;
+        Selection { extend, ..self }.checked()
     }
 
     pub fn with_java_version(self, java_version: u32) -> Selection {
@@ -411,15 +409,65 @@ impl Selection {
     }
 
     fn includes(&self, rule: Rule) -> bool {
+        self.enables(rule) && !self.yields_to_opposite(rule)
+    }
+
+    /// Whether the rule is selected, supported and not ignored, regardless of its opposite.
+    fn enables(&self, rule: Rule) -> bool {
         let matches = |prefix: &String| rule.matches(prefix);
         let selected = if self.select.is_empty() { rule.is_default() } else { self.select.iter().any(matches) };
         let selected = selected || self.extend.iter().any(matches);
         let supported = self.java_version.is_none_or(|v| rule.java_version() <= v);
         selected && supported && !self.ignore.iter().any(matches)
     }
+
+    /// Whether the rule's opposite is enabled too and takes precedence: the one named by its full code, else the
+    /// established one.
+    fn yields_to_opposite(&self, rule: Rule) -> bool {
+        let Some((established, opposite)) = Rule::OPPOSITES.iter().find(|(a, b)| *a == rule || *b == rule) else {
+            return false;
+        };
+        let other = if *established == rule { *opposite } else { *established };
+        self.enables(other) && !self.names_exactly(rule) && (self.names_exactly(other) || rule == *opposite)
+    }
+
+    /// Whether `select` or `extend` names the rule by its full code rather than a prefix.
+    fn names_exactly(&self, rule: Rule) -> bool {
+        self.select.iter().chain(&self.extend).any(|code| code == rule.code())
+    }
+
+    /// Fails if both rules of an opposite pair are named and enabled.
+    fn checked(self) -> Result<Selection, String> {
+        let named = |rule: Rule| self.names_exactly(rule) && self.enables(rule);
+        match Rule::OPPOSITES.iter().find(|(a, b)| named(*a) && named(*b)) {
+            Some((a, b)) => {
+                Err(format!("rules {} and {} contradict each other: select only one of them", a.code(), b.code()))
+            }
+            None => Ok(self),
+        }
+    }
+}
+
+/// Fails on a code prefix that matches no rule, which is most likely a typo.
+fn check_prefixes<'a>(prefixes: impl IntoIterator<Item = &'a String>) -> Result<(), String> {
+    let unknown = prefixes
+        .into_iter()
+        .find(|prefix| *prefix != "ALL" && !Rule::ALL.iter().any(|r| r.code().starts_with(prefix.as_str())));
+    match unknown {
+        Some(prefix) => Err(format!("no rule matches '{prefix}'")),
+        None => Ok(()),
+    }
 }
 
 impl Rule {
+    /// Pairs of rules that demand the opposite of each other, the established rule first. Selecting both by their
+    /// full code is an error; otherwise the one named by its full code wins, else the established one.
+    const OPPOSITES: &[(Rule, Rule)] = &[
+        (Rule::FinalParameters, Rule::NoFinalParameters),
+        (Rule::FinalLocalVariable, Rule::NoFinalLocalVariable),
+        (Rule::FinalField, Rule::NoFinalField),
+    ];
+
     /// Whether the rule's code starts with the prefix, or the prefix is `ALL`.
     fn matches(self, prefix: &str) -> bool {
         prefix == "ALL" || self.code().starts_with(prefix)
@@ -437,7 +485,7 @@ pub struct FixPolicy {
 impl FixPolicy {
     /// Fails on a code prefix that matches no rule.
     pub fn new(unfixable: Vec<String>, safe: Vec<String>) -> Result<FixPolicy, String> {
-        Selection::new(unfixable.iter().chain(&safe).cloned().collect(), Vec::new())?;
+        check_prefixes(unfixable.iter().chain(&safe))?;
         Ok(FixPolicy { unfixable, safe })
     }
 

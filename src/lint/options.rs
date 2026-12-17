@@ -89,6 +89,8 @@ pub struct RuleOptions {
     pub implicitly_nullable: ImplicitlyNullable,
     #[serde(rename = "J002")]
     pub entity_constructor_visibility: EntityConstructorVisibility,
+    #[serde(rename = "M064")]
+    pub no_final_field: NoFinalField,
 }
 
 impl Default for RuleOptions {
@@ -133,8 +135,18 @@ impl Default for RuleOptions {
             jax_rs_param_annotation: JaxRsParamAnnotation::default(),
             implicitly_nullable: ImplicitlyNullable::default(),
             entity_constructor_visibility: EntityConstructorVisibility::default(),
+            no_final_field: NoFinalField::default(),
         }
     }
+}
+
+/// The option `only-annotated` of M064, asked for in GitHub issue #16.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct NoFinalField {
+    /// The annotations, by qualified name, of the classes whose fields are checked, such as CDI scopes; all classes
+    /// if empty.
+    pub only_annotated: Vec<String>,
 }
 
 /// The most of something a rule allows.

@@ -111,6 +111,7 @@ The other rules are the remaining Checkstyle checks, with Checkstyle's default p
 | `R003` | REST (Jakarta REST, Quarkus REST): `@Path` segments that do not match a pattern, by default kebab-case (`/service-items`) |
 | `R005` | REST (Jakarta REST, Quarkus REST): implicitly nullable query parameters, such as `@RestQuery String filter` instead of `Optional<String>` or `@NotNull String`, and optionally the components of records in configured packages |
 | `J002` | JPA (Jakarta Persistence, `javax.persistence`): no-arg constructors of entities more visible than `protected`, optionally all public constructors |
+| `M062`–`M064` | from GitHub issues: `final` on parameters, local variables and instance fields, the opposites of `M011`, `M015` and `M012`, with fixes that remove it |
 
 Each module in `src/lint/` documents its rule. `scripts/compare-with-checkstyle.sh` compares the rules with their
 Checkstyle equivalents; on the Checkstyle test inputs, they report 99% of Checkstyle's violations on the same line.
@@ -143,9 +144,10 @@ Options:
   `start()` for `Thread.run()` (K001), `protected` constructors in abstract classes (A020), deleting commented-out
   code (A101), `List.of()` instead of `return null` (B174), `{}` placeholders (`%s` with `infof` for JBoss
   Logging and Quarkus's `Log`) instead of concatenated log messages (L008), `Stream.toList()`, whose list is
-  unmodifiable (S155), and the lambda parameter for `field.get()` in a lambda of `field.map(...)` (S165). Review their changes.
+  unmodifiable (S155), the lambda parameter for `field.get()` in a lambda of `field.map(...)` (S165), and removing
+  `final` from fields and local variables that may be constants (M063, M064). Review their changes.
 - `--select` and `--ignore` take comma-separated code prefixes (`--select B,S001`); `--select ALL` checks all rules,
-  `--extend-select` adds rules to the selected or default set.
+  `--extend-select` adds rules to the selected or default set; see also [Conflicting rules](#conflicting-rules).
 - `--java VERSION` skips rules that suggest newer language features than the project's Java version.
 - `--config FILE` uses the given `jtk.toml` for all files.
 - `--output-format json` prints one JSON object instead of text lines, for CI and AI agents:
@@ -155,6 +157,22 @@ Options:
   one; `--no-baseline` reports the frozen ones too. `--write-baseline` freezes the current violations: it writes them
   to the baseline instead of reporting them (see
   [Introducing rules into existing code](#introducing-rules-into-existing-code)).
+
+### Conflicting rules
+
+Some rules demand the opposite of others, so at most one rule of each pair is checked:
+
+| Rule | Opposite |
+|---|---|
+| `M011` `final` parameters | `M062` no `final` on parameters |
+| `M015` `final` local variables | `M063` no `final` on local variables |
+| `M012` `final` fields | `M064` no `final` on instance fields |
+
+Naming both rules of a pair by their full code (in `select` or `extend-select`, in the configuration or on the command
+line, unless `ignore` or `--ignore` drops one of them; `per-file-ignores` do not count) is an error. If only one of them
+is named by its full code, it wins over the other from a prefix or `ALL`: `--select M --extend-select M062` checks
+`M062`, not `M011`. If neither is named, the rule in the left column wins, so `--select ALL` checks `M011`, `M012` and
+`M015`.
 
 ### Configuration
 
@@ -217,6 +235,7 @@ Rules with parameters, with their defaults:
 | other `C` rules | `max`: C001 10, C003 3, C005 30, C006 150, C007 2000, C008 10, C009 20, C013 1, C014–C016 1, C021 4 |
 | `A065` | `ignore-annotated = []`, the annotations by qualified name of methods to skip, as in `A002`; `visibilities = ["package-private", "private"]`, the access modifiers of the methods checked, as in `C011`, of those that can not be overridden |
 | `J002` | `no-arg-visibility = "protected"`, the most visible access of the no-arg constructor of entities, embeddables and mapped superclasses (`public`, `protected`, `package-private` or `private`; Hibernate also works with `private`), not checked in abstract classes; `forbid-public = false`, whether all other public constructors are reported too |
+| `M064` | `only-annotated = []`, the annotations by qualified name of the classes whose fields are checked (all classes if empty), such as `"jakarta.enterprise.context.ApplicationScoped"`, matched as in `A002` |
 
 Violations are suppressed by `// jtk:ignore` or `// jtk:ignore[S001]` on their line, and by
 `@SuppressWarnings("jtk:S001")` on an enclosing declaration. Existing Checkstyle and PMD suppressions apply to the
