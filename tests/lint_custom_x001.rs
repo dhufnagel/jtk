@@ -288,3 +288,45 @@ class A {
         ]
     );
 }
+
+#[test]
+fn restricted_call_on_demand_static_imports_need_the_method_name_spelled_out() {
+    let options = r#"X001 = { calls = [{ name = "java.util.UUID.*" }, { name = "java.lang.System.nanoTime" }] }"#;
+    let source = "import static java.lang.System.*;
+import static java.util.UUID.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class A {
+    void f() {
+        assertEquals(1, 1);
+        randomUUID();
+        nanoTime();
+    }
+}
+";
+
+    assert_eq!(
+        violations_with_options("X001", options, source),
+        ["9:9 X001 Call of 'java.lang.System.nanoTime' is restricted"]
+    );
+}
+
+#[test]
+fn restricted_call_first_matching_entry_decides() {
+    let options = r#"X001 = { calls = [
+  { name = "java.util.UUID.randomUUID", allowed-in = ["**/id/**"] },
+  { name = "java.util.UUID.*", message = "other" },
+] }"#;
+    let source = "import java.util.UUID;
+
+class A {
+    Object a = UUID.randomUUID();
+    Object b = UUID.fromString(\"x\");
+}
+";
+
+    assert_eq!(
+        file_violations_with_options("X001", options, "/p/src/main/java/com/acme/id/Ids.java", source),
+        ["5:16 X001 Call of 'java.util.UUID.fromString' is restricted: other"]
+    );
+}

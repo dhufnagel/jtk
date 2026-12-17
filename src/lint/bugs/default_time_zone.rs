@@ -26,7 +26,7 @@
 //! it); statically imported `now()` is not reported. `Instant.now()` and `Clock` are fine (no zone).
 
 use crate::lint::class_reference::{Reference, class_name, reference};
-use crate::lint::names::{declares_type, imports, names_type, simple_name, type_import};
+use crate::lint::names::{declares_type, has_sibling_type_file, imports, names_type, simple_name, type_import};
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, Tree};
@@ -119,6 +119,5 @@ fn may_be_in_package(simple: &str, unit: &Tree, context: &Context) -> bool {
         .iter()
         .filter_map(type_import)
         .any(|(name, on_demand)| !on_demand && simple_name(&name) == simple);
-    let sibling = context.path.and_then(|p| p.parent()).map(|dir| dir.join(format!("{simple}.java")));
-    !single && sibling.is_some_and(|file| file.exists())
+    !single && has_sibling_type_file(context, simple)
 }

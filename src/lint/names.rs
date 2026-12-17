@@ -4,7 +4,7 @@
 //! ([`has_annotation`]); `@Override` is matched by its written name alone ([`has_override`],
 //! [`has_plain_or_java_lang_override`]).
 
-use crate::lint::tree::for_each_descendant;
+use crate::lint::tree::{Context, for_each_descendant};
 use jtk_parser::ast::{ClassKind, K, Mods, Tree, VarDecl};
 
 /// The qualified name of a type, package, annotation or name expression without type arguments and annotations
@@ -229,4 +229,11 @@ pub(in crate::lint) fn declared_types(unit: &Tree) -> Vec<(String, ClassKind)> {
         visit(types, &package_name(unit), &mut found);
     }
     found
+}
+
+/// Whether a file named after the simple type name is next to the checked file, so that the name may refer to a type
+/// of the file's package, which takes precedence over on-demand imports and `java.lang`.
+pub(in crate::lint) fn has_sibling_type_file(context: &Context, simple: &str) -> bool {
+    let sibling = context.path.and_then(|p| p.parent()).map(|dir| dir.join(format!("{simple}.java")));
+    sibling.is_some_and(|file| file.exists())
 }

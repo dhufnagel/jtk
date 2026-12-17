@@ -2,27 +2,34 @@
 //! "read the time only through one clock abstraction", "create ids through one factory" or "use one family of log
 //! methods" (GitHub issue #22), which otherwise need ArchUnit or Error Prone's `@RestrictedApi`.
 //!
-//! The option `calls` lists entries `{ name, allowed-in, message }`; the first entry that matches a call and does not
-//! allow it in the checked file is reported at the call:
+//! The option `calls` lists entries `{ name, allowed-in, message }`. The first entry whose name matches a call decides:
+//! the call is reported unless that entry allows it in the checked file, so a specific entry with `allowed-in` can
+//! come before a general one (`java.util.UUID.randomUUID` allowed in the id factory, then `java.util.UUID.*`).
 //! - `name`: a qualified method, `java.lang.System.currentTimeMillis`, or a constructor, `new java.util.Date`, where
 //!   `*` matches any part of one segment between dots: `java.time.Clock.system*` matches `systemUTC` and
 //!   `systemDefaultZone`, `io.quarkus.logging.Log.*f` matches `infof`, `new java.util.*` every constructor of a class
 //!   of `java.util`. Nested types are written with dots (`java.util.Map.Entry.comparingByKey`). Anything else, such as
 //!   a method without its class, is an error of the configuration.
-//! - `allowed-in`: globs of the files that may make the call, as in `exclude` (`*` does not match `/`, `**` matches
-//!   any directories), matched against the file's path and each of its tails: `**/time/TimeSource.java`,
-//!   `**/id/**`, or `src/main/java/com/acme/Ids.java` wherever the project is. A file whose path is unknown (standard
-//!   input) is never allowed. An invalid glob is an error of the configuration.
+//! - `allowed-in`: globs of the files that may make the call, with the syntax of `exclude` (`*` does not match `/`,
+//!   `**` matches any directories), matched against each tail of the file's absolute path, unlike `exclude`, which
+//!   is relative to `jtk.toml` (the rules do not know where it is): `**/time/TimeSource.java`, `**/id/**`, or
+//!   `src/main/java/com/acme/Ids.java` wherever the project is. A `**/dir/**` glob also matches when a directory above
+//!   the project is named `dir`. A file whose path is unknown (standard input) is never allowed. An invalid glob is an
+//!   error of the configuration.
 //! - `message`: why the call is restricted or what to call instead, as in `Call of 'java.time.Clock.systemUTC' is
 //!   restricted: read the time through TimeSource`; without it, the message ends after `is restricted`.
 //!
 //! Resolved without a classpath, from the file alone:
 //! - static calls and method references on a type written by its qualified name (`java.util.UUID.randomUUID()`) or a
-//!   simple name: a type declared in the file (member and top-level types, which shadow all others), a single-type
-//!   import, a type of the file's package with a file next to the checked one, and otherwise each of `java.lang`, the
-//!   file's package and the packages imported on demand. `Map.Entry.comparingByKey()` resolves `Map` so.
-//! - unqualified calls through static imports (`import static java.util.UUID.randomUUID;`, or on demand with
-//!   `.*`), unless a class enclosing the call declares a method of that name.
+//!   simple name: a member or top-level type declared in the file, a single-type import, a type of the file's
+//!   package with a file next to the checked one, and otherwise each of `java.lang`, the file's package and the
+//!   packages imported on demand. `Map.Entry.comparingByKey()` resolves `Map` so. A simple name that the file declares
+//!   anywhere, as a nested type at any depth, a local class or a type parameter, counts as that type in the whole file,
+//!   so that the rule rather misses a call than reports a call of another type.
+//! - unqualified calls through static imports (`import static java.util.UUID.randomUUID;`), unless a class enclosing
+//!   the call declares a method of that name. With an on-demand static import (`import static java.util.UUID.*;`),
+//!   only entries that spell out the method name match (`java.util.UUID.randomUUID`, not `java.util.UUID.*`), as the
+//!   class may not have a method of that name.
 //! - constructors in `new` expressions, also of anonymous classes (`new TimerTask() {…}` calls `TimerTask`'s), and
 //!   constructor references (`Date::new`).
 //! - instance calls and method references on a local variable, parameter or field declared in the file with an
@@ -32,7 +39,9 @@
 //! Not resolved: instance calls on other expressions (`this.clock.millis()`, `clock().millis()`, chained calls), on
 //! variables declared with `var`, lambda parameters without a type and fields inherited from a supertype, methods
 //! inherited from a supertype or reached through an instance of a subtype, qualified `outer.new Inner()`, and types
-//! declared in other files of the package when another file next to the checked one is missing (as with stdin).
+//! declared in other files of the package when another file next to the checked one is missing (as with stdin). An
+//! unqualified call of a method inherited from a supertype is taken for the statically imported method of that name.
+//! Arguments are not matched: `java.time.LocalDate.now` also matches `now(clock)`.
 //!
 //! Related: B148 reports `LocalDate.now()` and the other `now()` factories without a `Clock` or zone, with a fix that
 //! can call a configured time source; X001 forbids calls of any method, such as `java.time.LocalDate.now`,
@@ -42,7 +51,8 @@
 use std::path::Path;
 
 use crate::lint::names::{
-    declared_types, declares_type, imports, package_name, qualified_name, simple_name, type_import,
+    declared_types, declares_type, has_sibling_type_file, imports, package_name, qualified_name, simple_name,
+    type_import,
 };
 use crate::lint::options::RestrictedCallEntry;
 use crate::lint::testing::shared::declared_type;
@@ -55,12 +65,15 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     if calls.is_empty() {
         return;
     }
-    let candidates = called_names(tree, context);
-    let restricted = calls.iter().find_map(|entry| {
-        let name = candidates.iter().find(|name| entry.name.matches(name))?;
-        (!is_allowed(entry, context.path)).then_some((entry, name))
+    let called = called_names(tree, context);
+    let matching = calls.iter().find_map(|entry| {
+        let exact = !called.on_demand_static || !entry.name.has_wildcard_member();
+        let name = called.names.iter().find(|name| exact && entry.name.matches(name))?;
+        Some((entry, name))
     });
-    if let Some((entry, name)) = restricted {
+    if let Some((entry, name)) = matching
+        && !is_allowed(entry, context.path)
+    {
         let message = match &entry.message {
             Some(message) => format!("Call of '{name}' is restricted: {message}"),
             None => format!("Call of '{name}' is restricted"),
@@ -69,29 +82,47 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     }
 }
 
+/// Whether the entry allows the call in the file at `path`, matched as an absolute path so that it does not matter
+/// how the path was given.
 fn is_allowed(entry: &RestrictedCallEntry, path: Option<&Path>) -> bool {
-    path.is_some_and(|path| entry.allowed_in.matches(path))
+    let absolute = path.map(|path| std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()));
+    absolute.is_some_and(|path| entry.allowed_in.matches(&path))
 }
 
-/// The names the call, constructor call or method reference may call, as qualified methods (`a.B.m`) or
-/// constructors (`new a.B`): one if it is resolved, several if its type may be in one of several packages.
-fn called_names(tree: &Tree, context: &Context) -> Vec<String> {
-    let Some(unit) = context.ancestors.first() else { return Vec::new() };
+/// The names a call, constructor call or method reference may call.
+#[derive(Default)]
+struct Called {
+    /// Qualified methods (`a.B.m`) or constructors (`new a.B`): one if resolved, several if the type may be in one
+    /// of several packages.
+    names: Vec<String>,
+    /// Whether the names come from on-demand static imports (`import static a.B.*;`), which may not have the method:
+    /// they match only entries that spell out the method name.
+    on_demand_static: bool,
+}
+
+impl Called {
+    fn of(names: Vec<String>) -> Called {
+        Called { names, on_demand_static: false }
+    }
+}
+
+fn called_names(tree: &Tree, context: &Context) -> Called {
+    let Some(unit) = context.ancestors.first() else { return Called::default() };
     let resolver = Resolver { tree, unit, context };
     let (types, member) = match &tree.kind {
         K::MethodInvocation { select, .. } => match &select.kind {
             K::Ident(method) => return resolver.statically_imported(method),
             K::MemberSelect { expr, name } => (resolver.receiver_types(expr), name.as_str()),
-            _ => return Vec::new(),
+            _ => return Called::default(),
         },
         K::MemberRef { qual, name: Some(name), .. } => (resolver.receiver_types(qual), name.as_str()),
         K::MemberRef { qual: ty, name: None, .. } | K::NewClass { outer: None, ident: ty, .. } => {
             let types = qualified_name(ty).map(|name| resolver.types(&name)).unwrap_or_default();
-            return types.into_iter().map(|ty| format!("new {ty}")).collect();
+            return Called::of(types.into_iter().map(|ty| format!("new {ty}")).collect());
         }
-        _ => return Vec::new(),
+        _ => return Called::default(),
     };
-    types.into_iter().map(|ty| format!("{ty}.{member}")).collect()
+    Called::of(types.into_iter().map(|ty| format!("{ty}.{member}")).collect())
 }
 
 /// Resolves the names in a call through the declarations and imports of its file.
@@ -104,9 +135,9 @@ struct Resolver<'a, 't> {
 impl Resolver<'_, '_> {
     /// The qualified methods that the unqualified call of `method` may call through static imports: none if a class
     /// enclosing the call declares a method of that name.
-    fn statically_imported(&self, method: &str) -> Vec<String> {
-        if self.context.ancestors.iter().any(|tree| declares_method(tree, method)) {
-            return Vec::new();
+    fn statically_imported(&self, method: &str) -> Called {
+        if self.context.ancestors.iter().any(|tree| has_method_named(tree, method)) {
+            return Called::default();
         }
         let mut single = Vec::new();
         let mut on_demand = Vec::new();
@@ -119,7 +150,7 @@ impl Resolver<'_, '_> {
                 _ => {}
             }
         }
-        if single.is_empty() { on_demand } else { single }
+        if single.is_empty() { Called { names: on_demand, on_demand_static: true } } else { Called::of(single) }
     }
 
     /// The types a call's receiver may be: those of a variable, or the type named by the receiver.
@@ -176,7 +207,7 @@ impl Resolver<'_, '_> {
             "" => format!("{head}{rest}"),
             _ => format!("{package}.{head}{rest}"),
         };
-        if self.has_sibling_file(head) {
+        if has_sibling_type_file(self.context, head) {
             return vec![in_package(&package)];
         }
         let on_demand = type_imports.iter().filter(|(_, on_demand)| *on_demand).map(|(p, _)| in_package(p));
@@ -184,16 +215,10 @@ impl Resolver<'_, '_> {
         types.extend(on_demand);
         types
     }
-
-    /// Whether a file named after the simple type name is next to the checked file, declaring a type of its package.
-    fn has_sibling_file(&self, simple: &str) -> bool {
-        let sibling = self.context.path.and_then(Path::parent).map(|dir| dir.join(format!("{simple}.java")));
-        sibling.is_some_and(|file| file.exists())
-    }
 }
 
 /// Whether the tree is a class, or an anonymous class body, that declares a method named `name`.
-fn declares_method(tree: &Tree, name: &str) -> bool {
+fn has_method_named(tree: &Tree, name: &str) -> bool {
     let members = match &tree.kind {
         K::Class(class) => &class.members,
         K::NewClass { body: Some(body), .. } => body,

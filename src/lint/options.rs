@@ -944,6 +944,7 @@ pub struct RestrictedCall {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct RestrictedCallEntry {
+    /// The restricted method or constructor.
     pub name: CallPattern,
     /// The files where the call is allowed.
     #[serde(default)]
@@ -964,6 +965,11 @@ impl CallPattern {
     /// Whether the pattern matches the call written as a qualified method or constructor name.
     pub fn matches(&self, call: &str) -> bool {
         self.whole.is_match(call)
+    }
+
+    /// Whether the method name, the last segment of a method's pattern, has a wildcard (`java.util.UUID.*`).
+    pub fn has_wildcard_member(&self) -> bool {
+        !self.configured.starts_with("new ") && self.configured.rsplit('.').next().is_some_and(|m| m.contains('*'))
     }
 }
 
