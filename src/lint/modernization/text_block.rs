@@ -12,7 +12,7 @@
 //! The value stays the same because string literals contain no line terminators other than `\n` escapes, and
 //! formatters (jtk's, Eclipse's) keep the text block's lines.
 
-use crate::lint::tree::Context;
+use crate::lint::tree::{Context, line_indentation};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, LitKind, Tree};
 
@@ -69,12 +69,6 @@ fn ends_with_newline_escape(content: &str) -> bool {
     let Some(before) = content.strip_suffix("\\n") else { return false };
     let backslashes = before.len() - before.trim_end_matches('\\').len();
     backslashes % 2 == 0
-}
-
-fn line_indentation(offset: usize, text: &str) -> &str {
-    let line_start = text[..offset].rfind('\n').map_or(0, |i| i + 1);
-    let line = &text[line_start..];
-    &line[..line.len() - line.trim_start_matches([' ', '\t']).len()]
 }
 
 /// The text block with the content of the literals (with their escapes), each line indented.

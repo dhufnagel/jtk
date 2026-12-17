@@ -5,7 +5,8 @@ use std::collections::{HashMap, HashSet};
 
 use super::bugs::UsedNames;
 use super::names::{
-    declared_type_decls, declared_types, extended_class_names, qualified_name, simple_name, supertype_candidates,
+    declared_type_decls, declared_types, extended_class_names, functional_interface_members, qualified_name,
+    simple_name, supertype_candidates,
 };
 use super::tree::for_each_descendant;
 use jtk_parser::ast::{ClassKind, K, LitKind, Tree};
@@ -65,6 +66,9 @@ pub struct ProjectIndex {
     /// The direct supertypes of the top-level and member types declared in the project, by qualified name, each as
     /// the qualified names it may refer to, the most likely first (see `names::type_name_candidates`).
     supertypes: HashMap<String, Vec<Vec<String>>>,
+    /// The interfaces annotated `@FunctionalInterface` that extend no other interface, by qualified name, with the
+    /// simple names of their members (see `names::functional_interface_members`).
+    functional_interfaces: HashMap<String, Vec<String>>,
 }
 
 impl ProjectIndex {
@@ -84,6 +88,7 @@ impl ProjectIndex {
                     (name, supertypes)
                 })
                 .collect();
+            index.functional_interfaces = functional_interface_members(&unit).into_iter().collect();
             index
         })
     }
@@ -106,6 +111,7 @@ impl ProjectIndex {
             merged.auto_converted.extend(index.auto_converted);
             merged.foreign_types.extend(index.foreign_types);
             merged.supertypes.extend(index.supertypes);
+            merged.functional_interfaces.extend(index.functional_interfaces);
         }
         merged
     }
@@ -153,6 +159,12 @@ impl ProjectIndex {
     /// names it may refer to, the most likely first; none if the project does not declare the type.
     pub(super) fn supertypes(&self, qualified: &str) -> &[Vec<String>] {
         self.supertypes.get(qualified).map_or(&[], Vec::as_slice)
+    }
+
+    /// The simple names of the members of the functional interface of the qualified name that the project declares;
+    /// `None` if the project declares no such interface (see `names::functional_interface_members`).
+    pub(super) fn functional_interface_members(&self, qualified: &str) -> Option<&[String]> {
+        self.functional_interfaces.get(qualified).map(Vec::as_slice)
     }
 
     fn visit(&mut self, unit: &Tree, text: &str) {

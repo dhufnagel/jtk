@@ -35,6 +35,8 @@ mod read_write_string;
 
 mod collection_factory;
 
+mod anonymous_class_to_lambda;
+
 use super::Rule;
 use jtk_parser::ast::Tag;
 
@@ -86,4 +88,5 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::CommonsHelper, &[Tag::MethodInvocation, Tag::MemberSelect], jdk_helpers::check_commons),
     (Rule::JoinRepeatHelper, &[Tag::MethodInvocation], jdk_helpers::check_join_repeat),
     (Rule::CollectionFactory, &[Tag::MethodInvocation], collection_factory::check),
+    (Rule::AnonymousClassToLambda, &[Tag::NewClass], anonymous_class_to_lambda::check),
 ];

@@ -43,6 +43,8 @@ mod stream_of;
 mod unnecessary_constructor;
 mod unnecessary_optional_get;
 
+mod lambda_to_method_reference;
+
 use super::{Edit, Rule};
 
 use jtk_parser::ast::Tag;
@@ -128,6 +130,7 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::RedundantRecordAccessor, &[Tag::Class], redundant_record_accessor::check),
     (Rule::UnnecessaryOptionalGet, &[Tag::MethodInvocation], unnecessary_optional_get::check),
     (Rule::StreamOf, &[Tag::MethodInvocation], stream_of::check),
+    (Rule::LambdaToMethodReference, &[Tag::Lambda], lambda_to_method_reference::check),
 ];
 
 /// The range that removes a token or annotation together with the whitespace after it on the same line.

@@ -212,6 +212,13 @@ pub(super) fn strip_parens(mut tree: &Tree) -> &Tree {
     tree
 }
 
+/// The spaces and tabs at the start of the line containing the offset.
+pub(super) fn line_indentation(offset: usize, text: &str) -> &str {
+    let line_start = text[..offset].rfind('\n').map_or(0, |i| i + 1);
+    let line = &text[line_start..];
+    &line[..line.len() - line.trim_start_matches([' ', '\t']).len()]
+}
+
 /// Whether the name occurs in the text as a whole word: then it may be in scope.
 pub(super) fn occurs_as_word(name: &str, text: &str) -> bool {
     let is_word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';

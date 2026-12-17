@@ -309,6 +309,8 @@ rules! {
     CommonsHelper "M056" [] [],
     JoinRepeatHelper "M057" [] [],
     CollectionFactory "M036" [] [],
+    AnonymousClassToLambda "M017" [] [],
+    LambdaToMethodReference "S130" [] ["LambdaCanBeMethodReference"],
 }
 
 impl Rule {
@@ -333,6 +335,7 @@ impl Rule {
             Rule::IoLibraryHelper | Rule::CommonsHelper => 7,
             Rule::JoinRepeatHelper => 8,
             Rule::CollectionFactory => 9,
+            Rule::AnonymousClassToLambda | Rule::LambdaToMethodReference => 8,
             _ => 1,
         }
     }
@@ -351,7 +354,7 @@ impl Rule {
             "T001", "T004", "T005", "T009", "T025", "T032", "T033", "T035", "T037", "T040", "T049", "T060", "T062",
             "V008", "V014", // Rules that SonarQube's default profile also reports.
             "A020", "A101", "B148", "B174", "L008", "S030", "S155", // Rules asked for in GitHub issues.
-            "S188", "S165", "S189", "R001", "A065", "M038", "R004", "L012", "J001", "E007", "E008", "T006", "M049", "M044", "M042", "M055", "M056", "M057", "M036",
+            "S188", "S165", "S189", "R001", "A065", "M038", "R004", "L012", "J001", "E007", "E008", "T006", "M049", "M044", "M042", "M055", "M056", "M057", "M036", "M017", "S130",
         ];
         DEFAULT.contains(&self.code()) || self.code().starts_with('N') && self.code() <= "N012"
     }
@@ -539,13 +542,14 @@ pub struct Settings {
 
 impl Settings {
     /// Whether a selected rule needs the names used in the whole project to check the file's text: J001 only for
-    /// files that may declare JPA entities, X009 only for files that mention an annotation of its rules, so that
-    /// linting a single file need not read the whole project.
+    /// files that may declare JPA entities, X009 only for files that mention an annotation of its rules, M017 only for
+    /// files that may create anonymous classes, so that linting a single file need not read the whole project.
     pub fn needs_project(&self, text: &str) -> bool {
         self.selection.includes(Rule::UnusedMethod)
             || self.selection.includes(Rule::PublicTest)
             || self.selection.includes(Rule::OrdinalEnumAttribute) && jpa::may_declare_persistent_types(text)
             || self.selection.includes(Rule::RequiredSupertype) && custom::may_need_supertypes(&self.options, text)
+            || self.selection.includes(Rule::AnonymousClassToLambda) && text.contains("new ")
     }
 }
 
