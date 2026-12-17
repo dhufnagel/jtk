@@ -11,7 +11,7 @@ mod non_static_class_fixture;
 mod parameterized_test_name;
 mod public_test;
 mod self_assertion;
-mod shared;
+pub(in crate::lint) mod shared;
 mod simplifiable_assertion;
 mod static_mock;
 mod swallowed_assertion;

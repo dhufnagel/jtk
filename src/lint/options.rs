@@ -93,6 +93,8 @@ pub struct RuleOptions {
     pub no_final_field: NoFinalField,
     #[serde(rename = "T068")]
     pub parameterized_test_name: ParameterizedTestName,
+    #[serde(rename = "X001")]
+    pub restricted_call: RestrictedCall,
 }
 
 impl Default for RuleOptions {
@@ -139,6 +141,7 @@ impl Default for RuleOptions {
             entity_constructor_visibility: EntityConstructorVisibility::default(),
             no_final_field: NoFinalField::default(),
             parameterized_test_name: ParameterizedTestName::default(),
+            restricted_call: RestrictedCall::default(),
         }
     }
 }
@@ -927,5 +930,99 @@ pub struct EntityConstructorVisibility {
 impl Default for EntityConstructorVisibility {
     fn default() -> Self {
         EntityConstructorVisibility { no_arg_visibility: AccessModifier::Protected, forbid_public: false }
+    }
+}
+
+/// The calls X001 restricts.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct RestrictedCall {
+    pub calls: Vec<RestrictedCallEntry>,
+}
+
+/// A restricted method or constructor, the files that may call it, and why it is restricted.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct RestrictedCallEntry {
+    pub name: CallPattern,
+    /// The files where the call is allowed.
+    #[serde(default)]
+    pub allowed_in: PathPatterns,
+    /// The reason, or what to call instead, shown after the name.
+    pub message: Option<String>,
+}
+
+/// A qualified method (`java.lang.System.currentTimeMillis`) or constructor (`new java.util.Date`), where `*` matches
+/// any part of a segment between dots (`java.time.Clock.system*`).
+#[derive(Debug, Clone)]
+pub struct CallPattern {
+    whole: Regex,
+    configured: String,
+}
+
+impl CallPattern {
+    /// Whether the pattern matches the call written as a qualified method or constructor name.
+    pub fn matches(&self, call: &str) -> bool {
+        self.whole.is_match(call)
+    }
+}
+
+impl PartialEq for CallPattern {
+    fn eq(&self, other: &Self) -> bool {
+        self.configured == other.configured
+    }
+}
+
+impl<'de> Deserialize<'de> for CallPattern {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let configured = String::deserialize(deserializer)?;
+        let (constructor, name) = match configured.strip_prefix("new ") {
+            Some(name) => (true, name),
+            None => (false, configured.as_str()),
+        };
+        let segments: Vec<&str> = name.split('.').collect();
+        let valid_segment =
+            |s: &&str| !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '$' || c == '*');
+        if !segments.iter().all(valid_segment) || (!constructor && segments.len() < 2) {
+            return Err(de::Error::custom(format!(
+                "invalid call `{configured}`: expected a qualified method such as `java.lang.System.currentTimeMillis` \
+                 or a constructor such as `new java.util.Date`"
+            )));
+        }
+        let segments: Vec<String> = segments.iter().map(|s| regex::escape(s).replace(r"\*", "[^.]*")).collect();
+        let prefix = if constructor { "new " } else { "" };
+        let whole = Regex::new(&format!("^{prefix}{}$", segments.join(r"\."))).map_err(de::Error::custom)?;
+        Ok(CallPattern { whole, configured })
+    }
+}
+
+/// Globs of file paths as in `exclude` (`*` does not match `/`, `**` matches any directories), matched against the
+/// path of a file and each of its tails, so that `**/id/**` and `src/main/java/com/acme/Ids.java` match wherever the
+/// project is.
+#[derive(Debug, Clone, Default)]
+pub struct PathPatterns {
+    globs: globset::GlobSet,
+    configured: Vec<String>,
+}
+
+impl PathPatterns {
+    pub fn matches(&self, path: &std::path::Path) -> bool {
+        let components: Vec<_> = path.components().collect();
+        let tails = (0..components.len()).map(|i| components[i..].iter().collect::<std::path::PathBuf>());
+        !self.globs.is_empty() && tails.into_iter().any(|tail| self.globs.is_match(tail))
+    }
+}
+
+impl PartialEq for PathPatterns {
+    fn eq(&self, other: &Self) -> bool {
+        self.configured == other.configured
+    }
+}
+
+impl<'de> Deserialize<'de> for PathPatterns {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let configured = Vec::<String>::deserialize(deserializer)?;
+        let globs = crate::config::glob_set(&configured).map_err(de::Error::custom)?;
+        Ok(PathPatterns { globs, configured })
     }
 }

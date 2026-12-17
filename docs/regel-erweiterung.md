@@ -841,7 +841,7 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 
 | Code | Regel | Stufe | Fix | Herkunft | Beispiel | Hinweis |
 |---|---|---|---|---|---|---|
-| X001 | Verbotene Methodenaufrufe (konfigurierbar) | 1 | – | intellij:SystemGetenv, intellij:SystemProperties | `System.getenv("HOME"); System.getProperty("x")` | Liste konfigurierbar; ergänzt IllegalType/IllegalInstantiation |
+| X001 | Verbotene Methodenaufrufe und Konstruktoren (konfigurierbar) ✅ umgesetzt | 1 | – | intellij:SystemGetenv, intellij:SystemProperties, jtk (GitHub-Issue #22) | `System.getenv("HOME"); System.getProperty("x")`; `Clock.systemUTC()` außerhalb von `TimeSource` mit `{ name = "java.time.Clock.system*", allowed-in = ["**/time/TimeSource.java"] }`; `new Date()` mit `{ name = "new java.util.Date" }` | Option `calls` (qualifizierte Methode oder `new` Klasse mit `*` innerhalb eines Segments, Datei-Globs `allowed-in`, optionale Meldung); Auflösung ohne Classpath über qualifizierte Namen, Imports, statische Imports, `java.lang` und eigenes Paket, auch Methodenreferenzen; Instanzaufrufe nur auf Variablen mit explizit deklariertem Typ; ergänzt IllegalType/IllegalInstantiation und B148 (`now()` ohne `Clock`) |
 | X002 | Konfigurierter Typ als Hash-Schlüssel | 2* | – | errorprone:DiscouragedHashKey | `Set<Foo> s = new HashSet<>();` |  |
 | X003 | @SuppressWarnings verboten oder nur mit Kommentar | 1 | – | intellij:SuppressionAnnotation, errorprone:SuppressWarningsWithoutExplanation | `@SuppressWarnings("unchecked") void f()` | Option: ganz verbieten (intellij) oder Begründungskommentar verlangen (EP); EP-Quelle war als A eingestuft |
 | X004 | assert-Anweisung verwendet | 1 | – | baseline:BadAssert | `assert x > 0;` | Gegenrichtung zu assert-Regeln |

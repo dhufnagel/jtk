@@ -71,3 +71,11 @@ pub fn violations_with_options(code: &str, options: &str, source: &str) -> Vec<S
     let diagnostics = lint_file(source, None, &settings).unwrap();
     diagnostics.iter().map(|d| format!("{} {}", located(source, d), d.message)).collect()
 }
+
+/// Like [`violations_with_options`] in a file at `path`.
+pub fn file_violations_with_options(code: &str, options: &str, path: &str, source: &str) -> Vec<String> {
+    let options: RuleOptions = toml::from_str(options).unwrap();
+    let settings = Settings { options, ..selection(code).into() };
+    let diagnostics = lint_file(source, Some(Path::new(path)), &settings).unwrap();
+    diagnostics.iter().map(|d| format!("{} {}", located(source, d), d.message)).collect()
+}

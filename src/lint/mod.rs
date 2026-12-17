@@ -294,6 +294,7 @@ rules! {
     WrappedInSameException "E008" [] ["AvoidThrowingNewInstanceOfSameException"],
     PublicTest "T006" [] ["JUnit5TestShouldBePackagePrivate"],
     ParameterizedTestName "T068" [] [],
+    RestrictedCall "X001" [] [],
 }
 
 impl Rule {

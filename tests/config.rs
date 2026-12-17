@@ -1353,3 +1353,53 @@ fn required_and_unnecessary_permits_are_opposites() {
         jtk(&d, &["lint", "--java", "17", "--select", "M", "--extend-select", "M016", &d.path("A.java")]);
     assert_eq!(codes(&out), ["M016"], "{err}");
 }
+
+/// The configuration of GitHub issue #22, with a file where the call is allowed.
+#[test]
+fn restricted_call_options() {
+    let source = "import java.time.Clock;\n\nclass A {\n    Clock clock = Clock.systemUTC();\n    long t = System.currentTimeMillis();\n}\n";
+    let config = r#"[lint]
+select = ["X001"]
+
+[lint.options]
+X001 = { calls = [
+  { name = "java.time.Clock.system*", allowed-in = ["**/time/TimeSource.java"], message = "read the time through TimeSource" },
+  { name = "java.lang.System.currentTimeMillis" },
+] }
+"#;
+    let d = Dir::new("restricted-call", &[("jtk.toml", config), ("A.java", source), ("time/TimeSource.java", source)]);
+
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java"), &d.path("time/TimeSource.java")]);
+
+    assert!(
+        out.contains(
+            "A.java:4:19: X001 Call of 'java.time.Clock.systemUTC' is restricted: read the time through TimeSource"
+        ),
+        "{out}"
+    );
+    assert!(out.contains("A.java:5:14: X001 Call of 'java.lang.System.currentTimeMillis' is restricted"), "{out}");
+    assert!(out.contains("TimeSource.java:5:14: X001"), "{out}");
+    assert!(!out.contains("TimeSource.java:4"), "{out}");
+}
+
+#[test]
+fn restricted_call_option_errors() {
+    let d = Dir::new("restricted-call-errors", &[("A.java", "class A {}\n")]);
+    for (options, error) in [
+        ("calls = [{ name = \"currentTimeMillis\" }]", "invalid call `currentTimeMillis`"),
+        ("calls = [{ name = \"java.lang.System.currentTimeMillis()\" }]", "invalid call"),
+        ("calls = [{ name = \"new \" }]", "invalid call `new `"),
+        ("calls = [{ name = \"a.B.c\", allowed-in = [\"a/{b\"] }]", "unclosed alternate group"),
+        ("calls = [{ name = \"a.B.c\", allowed = [\"x\"] }]", "unknown field `allowed`"),
+        ("calls = [{ allowed-in = [\"x\"] }]", "missing field `name`"),
+        ("methods = []", "unknown field `methods`"),
+    ] {
+        let config = format!("[lint]\nselect = [\"X001\"]\n\n[lint.options]\nX001 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{err}");
+    }
+}
