@@ -47,15 +47,6 @@ pub(super) fn namespace(annotations: &[Tree], unit: &Tree) -> &'static str {
     if qualified || imported { NAMESPACES[1] } else { NAMESPACES[0] }
 }
 
-/// The argument of the annotation named `name`, or for `value` also its single unnamed argument. `None` without one.
-pub(super) fn argument<'t>(annotation: &'t Tree, name: &str) -> Option<&'t Tree> {
-    let K::Annotation { args, .. } = &annotation.kind else { return None };
-    args.iter().find_map(|arg| match &arg.kind {
-        K::Assign { lhs, rhs, .. } => matches!(&lhs.kind, K::Ident(n) if n == name).then_some(&**rhs),
-        _ => (name == "value").then_some(arg),
-    })
-}
-
 /// The name of the constant an argument names, as `ORDINAL` in `EnumType.ORDINAL` or `ORDINAL`.
 pub(super) fn constant_name(value: &Tree) -> Option<&str> {
     match &value.kind {

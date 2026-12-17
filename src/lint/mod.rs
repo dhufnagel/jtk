@@ -278,6 +278,7 @@ rules! {
     StreamOf "S189" [] [],
     ForbiddenName "X005" [] [],
     AnnotatedTypeName "X006" [] [],
+    AnnotationConstraint "X007" [] [],
     RedundantPathParamConstraint "R001" [] [],
     SameReturnValue "A065" [] [],
     TestMethodPrefix "T007" [] [],

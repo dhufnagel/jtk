@@ -33,12 +33,11 @@
 //! (with the imports, in the package of Jakarta Persistence that the file uses), or make the `@Enumerated` argument
 //! `STRING`.
 
-use super::shared::{
-    argument, constant_name, has_persistence_annotation, namespace, persistence_annotation, persistent_type,
-};
+use super::shared::{constant_name, has_persistence_annotation, namespace, persistence_annotation, persistent_type};
 use crate::lint::class_reference::class_name;
 use crate::lint::names::{
-    declared_types, has_annotation, imports, package_name, qualified_name, simple_name, type_import,
+    annotation_argument, declared_types, has_annotation, imports, package_name, qualified_name, simple_name,
+    type_import,
 };
 use crate::lint::project::ProjectIndex;
 use crate::lint::tree::Context;
@@ -125,7 +124,7 @@ fn scopes(class: &ClassDecl, context: &Context) -> Vec<String> {
 /// method has `@Id` or `@EmbeddedId`.
 fn has_property_access(class: &ClassDecl, unit: &Tree) -> bool {
     let access = persistence_annotation(&class.mods.annotations, "Access", unit)
-        .and_then(|a| argument(a, "value"))
+        .and_then(|a| annotation_argument(a, "value"))
         .and_then(constant_name);
     access == Some("PROPERTY")
         || class.members.iter().any(|member| match &member.kind {
@@ -182,7 +181,7 @@ impl Checker<'_, '_> {
     fn ordinal_fix(&self, enumerated: &Tree) -> Option<Vec<Edit>> {
         let K::Annotation { ty, .. } = &enumerated.kind else { return None };
         let mut edits = Vec::new();
-        match argument(enumerated, "value") {
+        match annotation_argument(enumerated, "value") {
             None => {
                 let enum_type = self.class_name("EnumType", &mut edits);
                 edits.push(Edit::new(ty.end..enumerated.end, format!("({enum_type}.STRING)")));

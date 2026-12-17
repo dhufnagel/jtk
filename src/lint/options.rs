@@ -97,6 +97,8 @@ pub struct RuleOptions {
     pub restricted_call: RestrictedCall,
     #[serde(rename = "X006")]
     pub annotated_type_name: AnnotatedTypeName,
+    #[serde(rename = "X007")]
+    pub annotation_constraint: AnnotationConstraintRules,
 }
 
 impl Default for RuleOptions {
@@ -145,6 +147,7 @@ impl Default for RuleOptions {
             parameterized_test_name: ParameterizedTestName::default(),
             restricted_call: RestrictedCall::default(),
             annotated_type_name: AnnotatedTypeName::default(),
+            annotation_constraint: AnnotationConstraintRules::default(),
         }
     }
 }
@@ -859,6 +862,113 @@ impl<'de> Deserialize<'de> for AnnotationName {
         } else {
             Err(de::Error::custom(format!("invalid annotation name `{name}`: expected a simple or qualified name")))
         }
+    }
+}
+
+/// The constraints X007 checks on annotations and the other annotations and attributes of the same element.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AnnotationConstraintRules {
+    pub rules: Vec<AnnotationConstraint>,
+}
+
+/// What an annotation, by simple or qualified name, requires or forbids on the element it annotates.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(try_from = "AnnotationConstraintFields")]
+pub struct AnnotationConstraint {
+    pub annotation: String,
+    /// The annotation that must be present on the element too for the constraint to apply.
+    pub when: Option<String>,
+    /// Annotations of which at least one must be present.
+    pub requires_one_of: Vec<String>,
+    /// Annotations that must all be present.
+    pub requires: Vec<String>,
+    pub forbids: Vec<String>,
+    pub requires_attributes: Vec<String>,
+    pub forbids_attributes: Vec<String>,
+    /// Attribute values as written, trimmed, by attribute name.
+    pub forbids_attribute_values: BTreeMap<String, String>,
+    /// Why, shown after each violation.
+    pub message: Option<String>,
+}
+
+/// An entry of X007 as configured, before it is checked to constrain something.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+struct AnnotationConstraintFields {
+    annotation: String,
+    when: Option<String>,
+    #[serde(default)]
+    requires_one_of: Vec<String>,
+    #[serde(default)]
+    requires: Vec<String>,
+    #[serde(default)]
+    forbids: Vec<String>,
+    #[serde(default)]
+    requires_attributes: Vec<String>,
+    #[serde(default)]
+    forbids_attributes: Vec<String>,
+    #[serde(default)]
+    forbids_attribute_values: BTreeMap<String, AttributeValue>,
+    message: Option<String>,
+}
+
+/// An attribute value as TOML writes it: `"true"` and `true`, `"0"` and `0` stand for the same Java literal.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum AttributeValue {
+    String(String),
+    Bool(bool),
+    Integer(i64),
+}
+
+impl AttributeValue {
+    fn into_text(self) -> String {
+        match self {
+            AttributeValue::String(value) => value.trim().to_string(),
+            AttributeValue::Bool(value) => value.to_string(),
+            AttributeValue::Integer(value) => value.to_string(),
+        }
+    }
+}
+
+impl TryFrom<AnnotationConstraintFields> for AnnotationConstraint {
+    type Error = String;
+
+    /// The entry, unless it constrains nothing.
+    fn try_from(fields: AnnotationConstraintFields) -> Result<Self, String> {
+        let constrains = [
+            &fields.requires_one_of,
+            &fields.requires,
+            &fields.forbids,
+            &fields.requires_attributes,
+            &fields.forbids_attributes,
+        ]
+        .iter()
+        .any(|names| !names.is_empty())
+            || !fields.forbids_attribute_values.is_empty();
+        if !constrains {
+            return Err(format!(
+                "the rule for `{}` needs a constraint: `requires-one-of`, `requires`, `forbids`, `requires-attributes`, \
+                 `forbids-attributes` or `forbids-attribute-values`",
+                fields.annotation
+            ));
+        }
+        Ok(AnnotationConstraint {
+            annotation: fields.annotation,
+            when: fields.when,
+            requires_one_of: fields.requires_one_of,
+            requires: fields.requires,
+            forbids: fields.forbids,
+            requires_attributes: fields.requires_attributes,
+            forbids_attributes: fields.forbids_attributes,
+            forbids_attribute_values: fields
+                .forbids_attribute_values
+                .into_iter()
+                .map(|(name, value)| (name, value.into_text()))
+                .collect(),
+            message: fields.message,
+        })
     }
 }
 

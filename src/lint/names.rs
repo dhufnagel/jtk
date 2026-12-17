@@ -173,6 +173,28 @@ pub(in crate::lint) fn refers_to_one_of<S: AsRef<str>>(ty: &Tree, names: &[S], u
         || (names.iter().any(|n| simple_name(n.as_ref()) == name) && !imports_other_type(&name, names, unit))
 }
 
+/// Whether the annotation type, as written, is the annotation that a rule option names by simple or qualified name.
+/// A simple name (`Scheduled`) matches any annotation of that simple name, qualified or not; a qualified name
+/// (`io.quarkus.scheduler.Scheduled`) matches as in [`refers_to_one_of`]: by the qualified name, or by the simple name
+/// unless a single-type import names another type so.
+pub(in crate::lint) fn is_configured_annotation(ty: &Tree, configured: &str, unit: &Tree) -> bool {
+    if configured.contains('.') {
+        refers_to_one_of(ty, &[configured], unit)
+    } else {
+        qualified_name(ty).is_some_and(|name| simple_name(&name) == configured)
+    }
+}
+
+/// The argument of the annotation named `name`, or for `value` also its single unnamed argument (`@A(x)`). `None`
+/// without one.
+pub(in crate::lint) fn annotation_argument<'t>(annotation: &'t Tree, name: &str) -> Option<&'t Tree> {
+    let K::Annotation { args, .. } = &annotation.kind else { return None };
+    args.iter().find_map(|arg| match &arg.kind {
+        K::Assign { lhs, rhs, .. } => matches!(&lhs.kind, K::Ident(n) if n == name).then_some(&**rhs),
+        _ => (name == "value").then_some(arg),
+    })
+}
+
 /// Whether the compilation unit imports a type with the simple name other than the names.
 fn imports_other_type<S: AsRef<str>>(simple: &str, names: &[S], unit: &Tree) -> bool {
     single_type_imports(unit).any(|name| simple_name(&name) == simple && !is_one_of(&name, names))
