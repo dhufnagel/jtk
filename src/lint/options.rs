@@ -116,6 +116,8 @@ pub struct RuleOptions {
     pub if_chain_to_switch: IfChainToSwitch,
     #[serde(rename = "M019")]
     pub class_can_be_record: ClassCanBeRecord,
+    #[serde(rename = "A048")]
+    pub non_final_static_field: NonFinalStaticField,
 }
 
 impl Default for RuleOptions {
@@ -173,6 +175,7 @@ impl Default for RuleOptions {
             primitive_time_value: PrimitiveTimeValue::default(),
             if_chain_to_switch: IfChainToSwitch::default(),
             class_can_be_record: ClassCanBeRecord::default(),
+            non_final_static_field: NonFinalStaticField::default(),
         }
     }
 }
@@ -250,6 +253,36 @@ pub struct IfChainToSwitch {
 impl Default for IfChainToSwitch {
     fn default() -> Self {
         IfChainToSwitch { min_branches: 3 }
+    }
+}
+
+/// The option `ignore-annotated` of A048: the annotations, by qualified name, of static fields that a framework or
+/// test runner sets, which cannot be final. A configured list replaces the default.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct NonFinalStaticField {
+    pub ignore_annotated: Vec<String>,
+}
+
+impl Default for NonFinalStaticField {
+    /// Error Prone's list (`@Inject`, Mockito's `@Mock` and `@Captor`, `@LazyInit`, `@TestParameter`), qualified, with
+    /// Spring's `@Autowired` and `@Value`, JUnit's `@TempDir` (which must not be final) and Lombok's `@Setter`.
+    fn default() -> Self {
+        NonFinalStaticField {
+            ignore_annotated: strings(&[
+                "jakarta.inject.Inject",
+                "javax.inject.Inject",
+                "com.google.inject.Inject",
+                "org.springframework.beans.factory.annotation.Autowired",
+                "org.springframework.beans.factory.annotation.Value",
+                "org.mockito.Mock",
+                "org.mockito.Captor",
+                "com.google.errorprone.annotations.concurrent.LazyInit",
+                "com.google.testing.junit.testparameterinjector.TestParameter",
+                "org.junit.jupiter.api.io.TempDir",
+                "lombok.Setter",
+            ]),
+        }
     }
 }
 

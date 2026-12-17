@@ -43,7 +43,7 @@ use super::jdk_helper_table::{FIELDS, Fix, HELPERS, Helper, JOINER, STRING, join
 use super::written_types::type_name;
 use crate::lint::class_reference::class_name;
 use crate::lint::names::{
-    declares_method, declares_type, imports_simple_name, imports_static_member, names_type, simple_name,
+    declares_method, declares_type, imports_simple_name, imports_member_statically, names_type, simple_name,
 };
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};
@@ -164,7 +164,7 @@ impl Owner<'_> {
     fn is(&self, qualified: &str, name: &str, unit: &Tree) -> bool {
         match self {
             Owner::Qualifier(qualifier) => names_type(qualifier, qualified, unit),
-            Owner::StaticImport => imports_static_member(unit, qualified, name) && !declares_method(unit, name),
+            Owner::StaticImport => imports_member_statically(unit, qualified, name) && !declares_method(unit, name),
         }
     }
 }

@@ -53,7 +53,7 @@
 use super::written_types::{is_type, type_name, written_type};
 use crate::lint::Rule;
 use crate::lint::declarations::{Declared, declaration};
-use crate::lint::names::{imports_static_member, names_type, qualified_name, simple_name};
+use crate::lint::names::{imports_member_statically, names_type, qualified_name, simple_name};
 use crate::lint::tree::{Context, strip_parens};
 use jtk_parser::ast::{K, LitKind, Tree};
 
@@ -362,7 +362,7 @@ fn is_standard_charset<'t>(arg: &'t Tree, call: &'t Tree, context: &Context<'t>)
     match &strip_parens(arg).kind {
         K::MemberSelect { expr, .. } => names_type(expr, STANDARD_CHARSETS, unit),
         K::Ident(name) => {
-            imports_static_member(unit, STANDARD_CHARSETS, name)
+            imports_member_statically(unit, STANDARD_CHARSETS, name)
                 && declaration(call, &context.ancestors, name, context).is_none()
         }
         _ => false,

@@ -27,6 +27,8 @@ mod public_constructor_in_abstract_class;
 mod same_return_value;
 
 mod primitive_time_value;
+mod non_final_static_field;
+mod static_collection;
 
 use super::Rule;
 use super::tree::Context;
@@ -54,6 +56,8 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::CommentedOutCode, &[Tag::CompilationUnit], commented_out_code::check),
     (Rule::SameReturnValue, &[Tag::Method], same_return_value::check),
     (Rule::PrimitiveTimeValue, &[Tag::CompilationUnit], primitive_time_value::check),
+    (Rule::NonFinalStaticField, &[Tag::Vars], non_final_static_field::check),
+    (Rule::StaticCollection, &[Tag::Vars], static_collection::check),
 ];
 
 /// Whether a stray semicolon, which counts as a member, is between two members.

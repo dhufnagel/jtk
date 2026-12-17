@@ -141,17 +141,6 @@ pub(in crate::lint) fn imports_simple_name(unit: &Tree, simple: &str) -> bool {
     imports(unit).iter().filter_map(type_import).any(|(name, on_demand)| !on_demand && simple_name(&name) == simple)
 }
 
-/// Whether a static import imports the member `member` of the class `qualified`, by name or on demand. A member of
-/// the same name declared in the file is not considered.
-pub(in crate::lint) fn imports_member_statically(unit: &Tree, qualified: &str, member: &str) -> bool {
-    imports(unit).iter().any(|import| match &import.kind {
-        K::Import { is_static: true, name } => qualified_name(name).is_some_and(|name| {
-            name.rsplit_once('.').is_some_and(|(class, last)| class == qualified && (last == member || last == "*"))
-        }),
-        _ => false,
-    })
-}
-
 /// The qualified names of the single-type imports (not `a.*`), static ones included.
 pub(in crate::lint) fn single_type_imports(unit: &Tree) -> impl Iterator<Item = String> + '_ {
     imports(unit).iter().filter_map(|import| match &import.kind {
@@ -160,6 +149,26 @@ pub(in crate::lint) fn single_type_imports(unit: &Tree) -> impl Iterator<Item = 
         }
         _ => None,
     })
+}
+
+/// Whether a static import imports the member `member` of the class `class` (qualified): by name, or on demand
+/// (`import static java.util.Collections.*;`) unless a static import by name imports a member so named of another
+/// class. Members of the file that hide it are not looked at.
+pub(in crate::lint) fn imports_member_statically(unit: &Tree, class: &str, member: &str) -> bool {
+    let static_imports = || {
+        imports(unit).iter().filter_map(|import| match &import.kind {
+            K::Import { is_static: true, name } => match &name.kind {
+                K::MemberSelect { expr, name } => Some((qualified_name(expr)?, name.as_str())),
+                _ => None,
+            },
+            _ => None,
+        })
+    };
+    let mut by_name = static_imports().filter(|(_, name)| *name == member).peekable();
+    if by_name.peek().is_some() {
+        return by_name.any(|(imported, _)| imported == class);
+    }
+    static_imports().any(|(imported, name)| name == "*" && imported == class)
 }
 
 /// Whether one of the annotations is one of the names, qualified (`jakarta.persistence.Entity`). As in Checkstyle, an
@@ -342,28 +351,6 @@ pub(in crate::lint) fn type_name_candidates(written: &str, scope: &str, unit: &T
 pub(in crate::lint) fn supertype_candidates(name: &str, class: &ClassDecl, unit: &Tree) -> Vec<Vec<String>> {
     let supertypes = class.extends.as_deref().into_iter().chain(&class.implements);
     supertypes.filter_map(qualified_name).map(|written| type_name_candidates(&written, name, unit)).collect()
-}
-
-/// Whether the file imports the static member `member` of the class `qualified`: by a single static import, or on
-/// demand while no single static import names a member of that name of another class. Whether a member the file
-/// declares shadows the import is left to the caller (see [`declares_method`]).
-pub(in crate::lint) fn imports_static_member(unit: &Tree, qualified: &str, member: &str) -> bool {
-    let mut single = None;
-    let mut on_demand = false;
-    for import in imports(unit) {
-        let K::Import { is_static: true, name } = &import.kind else { continue };
-        let Some(imported) = qualified_name(name) else { continue };
-        let Some((class, last)) = imported.rsplit_once('.') else { continue };
-        if last == "*" {
-            on_demand |= class == qualified;
-        } else if last == member {
-            single = Some(class.to_string());
-        }
-    }
-    match single {
-        Some(class) => class == qualified,
-        None => on_demand,
-    }
 }
 
 /// Whether the file declares a method named `name` anywhere: it shadows a statically imported method.

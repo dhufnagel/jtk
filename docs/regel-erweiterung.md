@@ -700,10 +700,10 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | A045 | Weniger sichtbarer Typ in sichtbarerer Signatur | 2 | – | errorprone:ExposedPrivateType, intellij:ClassEscapesItsScope | `private static class P {} public P f()` |  |
 | A046 | @VisibleForTesting-Member nicht package-private | 1 | ⚠️ | baseline:VisibleForTestingPackagePrivate | `@VisibleForTesting public void f()` → `void f()` |  |
 | A047 | Private Methode nur von innerer Klasse genutzt | 2 | – | intellij:MethodOnlyUsedFromInnerClass | `private void helper() nur in class Inner aufgerufen` |  |
-| A048 | Statisches Feld nicht final | 1 | ⚠️ | errorprone:NonFinalStaticField, intellij:StaticNonFinalField | `static int count;` → `static final` | nicht-private Felder meldet schon A003; diese Regel auch private |
+| A048 | Statisches Feld nicht final ✅ umgesetzt | 1 | ⚠️ | errorprone:NonFinalStaticField, intellij:StaticNonFinalField | `static int count;` → `static final` | GitHub-Issue #41; nicht-private Felder meldet auch A003; ohne `volatile` und in `@BeforeAll` gesetzte Felder; Option `ignore-annotated`; Fix nur mit Wert und ohne Zuweisung in der Datei, unsicher außer bei privaten |
 | A049 | Finales Feld mit Konstante kann static sein | 1 | ✅ | errorprone:FieldCanBeStatic, intellij:FieldMayBeStatic, pmd:FinalFieldCouldBeStatic | `private final int MAX = 5;` → `private static final` |  |
 | A050 | Feld nur in einer Methode benutzt, kann lokal sein | 2 | ⚠️ | errorprone:FieldCanBeLocal, intellij:FieldCanBeLocal, pmd:SingularField | `private int tmp; nur in einer Methode benutzt` |  |
-| A051 | Statisches Collection-Feld | 2 | – | intellij:StaticCollection | `static List<String> cache = new ArrayList<>();` |  |
+| A051 | Statisches Collection-Feld ✅ umgesetzt | 2 | – | intellij:StaticCollection | `static List<String> cache = new ArrayList<>();` | GitHub-Issue #41; nur mit veränderlicher Collection als Wert (`new ArrayList<>()`, Guava `Lists.new…`, `EnumSet`, `Collections.synchronized…`), auch `final`; ohne `Arrays.asList` |
 | A052 | Nie veränderte Member-Collection nicht unveränderlich deklariert | 2 | ⚠️ | errorprone:ImmutableMemberCollection | `private final List<A> l = ImmutableList.of();` → `ImmutableList<A>` |  |
 | A053 | Feld fehlt in toString() | 2 | – | intellij:FieldNotUsedInToString | `String toString() { return "A[" + a + "]"; } ohne Feld b` |  |
 | A054 | Feld mit Setter, aber ohne Getter | 2 | – | intellij:FieldHasSetterButNoGetter | `private int x; void setX(int x) { … } ohne getX()` |  |

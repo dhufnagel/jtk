@@ -92,7 +92,7 @@ fn is_default_name(name: &Tree, names: &Names, context: &Context) -> bool {
             names.resolve_type(context.source(expr)).as_deref() == Some(PARAMETERIZED_TEST)
         }
         K::Ident(name) if DEFAULT_NAME_CONSTANTS.contains(&name.as_str()) => {
-            names.imports_static_member(PARAMETERIZED_TEST, name)
+            names.imports_member_statically(PARAMETERIZED_TEST, name)
         }
         _ => false,
     }
