@@ -124,7 +124,7 @@ public sealed interface Shape permits Circle {}
     assert_eq!(
         violations,
         [
-            "5:12 X010 Type 'Marker' in package 'com.acme.model' must be a record or enum or interface (rule for \
+            "5:12 X010 Type 'Marker' in package 'com.acme.model' must be a record, enum or interface (rule for \
              '**.model'), not an annotation type: models hold data",
             "5:12 X010 Type 'Marker' in package 'com.acme.model' must be public (rule for '**.model'), not \
              package-private",

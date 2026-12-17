@@ -95,9 +95,10 @@ fn message(name: &str, package: &str, found: &Found, rule: &PackageTypeRule) -> 
     format!("Type '{name}' in package '{package}' must be {expected} (rule for '{packages}'), not {found}{reason}")
 }
 
-/// The access levels and kinds as a phrase, such as `a public record`, `an enum or interface` or `package-private`.
+/// The access levels and kinds as a phrase, such as `a public record`, `an enum, interface or record` or
+/// `package-private`.
 fn describe(accesses: &[&str], kinds: &[&str]) -> String {
-    let phrase = [accesses.join(" or "), kinds.join(" or ")].into_iter().filter(|part| !part.is_empty());
+    let phrase = [alternatives(accesses), alternatives(kinds)].into_iter().filter(|part| !part.is_empty());
     let phrase = phrase.collect::<Vec<_>>().join(" ");
     if kinds.is_empty() {
         phrase
@@ -105,6 +106,15 @@ fn describe(accesses: &[&str], kinds: &[&str]) -> String {
         format!("an {phrase}")
     } else {
         format!("a {phrase}")
+    }
+}
+
+/// The words as alternatives: `a`, `a or b`, `a, b or c`.
+fn alternatives(words: &[&str]) -> String {
+    match words.split_last() {
+        None => String::new(),
+        Some((only, [])) => only.to_string(),
+        Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
     }
 }
 
