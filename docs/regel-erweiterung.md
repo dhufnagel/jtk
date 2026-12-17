@@ -60,6 +60,8 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 
 **Nachtrag 15.12.2026:** M038 (`String.format` statt `formatted`, GitHub-Issue #39) ist umgesetzt und laut Issue im Standard-Set, obwohl der Katalog sie nicht mit ★ markiert. Wie im Katalog gilt sie ab Java 15 und meldet nur Aufrufe mit einem String-Literal oder Textblock als Format: `s.formatted(a)` liest sich, als würde `s` formatiert, und Verkettungen oder Casts bräuchten Klammern. Aufrufe mit `Locale` und statisch importiertes `format(...)` bleiben ungemeldet; der Fix ist sicher.
 
+**Nachtrag 17.12.2026:** M062–M064 sind vergeben (GitHub-Issues #11 und #16), nicht im Standard-Set: `final` an Parametern (M062, auch `catch`-Parameter), an lokalen Variablen (M063, auch Schleifenvariablen, Ressourcen von try-with-resources und Pattern-Variablen) und an Instanzfeldern (M064, Option `only-annotated`), jeweils mit Fix, der das Schlüsselwort entfernt. Sie sind die Gegenstücke zu M011, M015 und M012. Abweichend von #16 ist der Fix von M064 unsicher, wenn das Feld eine Konstante sein kann (primitiver Typ oder `String` mit Wert aus Literalen, Namen und Operatoren): Ohne `final` wäre es keine Konstante mehr, `case`-Labels und Annotationswerte mit ihm kompilierten nicht. Aus demselben Grund ist der Fix von M063 unsicher, wenn ein `case`-Label im Gültigkeitsbereich eine solche Variable nennt. Neue M-Regeln beginnen bei M065.
+
 | Kategorie | Neue Regeln | Codes | ★ |
 |---|---:|---|---:|
 | B Fehlerquellen | 252 | B035–B286 | 19 |
@@ -586,6 +588,9 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | M059 | Joda-Time statt java.time | 2 | ⚠️ | modernizer:Joda-Time → java.time | `DateTime.now()` → `ZonedDateTime.now()` | ab 8; Signaturliste |
 | M060 | Schleife baut String mit Trennzeichen statt String.join | 2* | ⚠️ | eclipse-cleanup:JOIN | `for (String s : l) { if (sb.length() > 0) sb.append(","); sb.append(s); }` → `String.join(",", l)` | ab 8; nur für lokal als String-Collection oder String[] bekannte Quellen |
 | M061 | Viele Imports eines Moduls durch import module ersetzbar | 2 | ⚠️ | eclipse-cleanup:USE_MODULE_IMPORTS | `import java.util.List; import java.util.Map; …` → `import module java.base;` | ab 25; Option, nicht im Standard; Namenskonflikte (List in java.awt) möglich |
+| M062 | `final` an Parameter (Methode, Konstruktor, Lambda, `catch`) ✅ umgesetzt | 1 | ✅ | GitHub-Issue #11 | `void f(final int a)` → `void f(int a)` | Gegenstück zu M011, nie mit ihr zusammen; nicht im Standard |
+| M063 | `final` an lokaler Variable (auch `for`, try-with-resources, Pattern) ✅ umgesetzt | 1 | ✅ | GitHub-Issue #11 | `final var x = 1;` → `var x = 1;` | Gegenstück zu M015, nie mit ihr zusammen; nicht im Standard |
+| M064 | `final` an Instanzfeld ✅ umgesetzt | 1 | ✅/⚠️ | GitHub-Issue #16 | `private final Clock clock;` → `private Clock clock;` | Gegenstück zu M012, nie mit ihr zusammen; Option `only-annotated`; nicht im Standard |
 
 ### P: Performance (neu)
 

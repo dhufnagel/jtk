@@ -107,6 +107,7 @@ The other rules are the remaining Checkstyle checks, with Checkstyle's default p
 | `T007` | `test` prefix of JUnit 4/5 test method names (`testSum` → `sum`), other prefixes such as `should` configurable; the unsafe fix renames the method and its calls in the file |
 | `R002` | REST (Jakarta REST, Quarkus REST): query parameter names that do not match a pattern, such as `@RestQuery("page_size")` |
 | `R003` | REST (Jakarta REST, Quarkus REST): `@Path` segments that do not match a pattern, by default kebab-case (`/service-items`) |
+| `M062`–`M064` | from GitHub issues: `final` on parameters, local variables and instance fields, the opposites of `M011`, `M015` and `M012`, with fixes that remove it |
 
 Each module in `src/lint/` documents its rule. `scripts/compare-with-checkstyle.sh` compares the rules with their
 Checkstyle equivalents; on the Checkstyle test inputs, they report 99% of Checkstyle's violations on the same line.
@@ -136,7 +137,8 @@ Options:
   `start()` for `Thread.run()` (K001), `protected` constructors in abstract classes (A020), deleting commented-out
   code (A101), `List.of()` instead of `return null` (B174), `{}` placeholders instead of concatenated log messages
   (L008), `Stream.toList()`, whose list is unmodifiable (S155), and the lambda parameter for `field.get()` in a
-  lambda of `field.map(...)` (S165). Review their changes.
+  lambda of `field.map(...)` (S165), and removing `final` from fields and local variables that may be constants
+  (M063, M064). Review their changes.
 - `--select` and `--ignore` take comma-separated code prefixes (`--select B,S001`); `--select ALL` checks all rules,
   `--extend-select` adds rules to the selected or default set.
 - `--java VERSION` skips rules that suggest newer language features than the project's Java version.
@@ -207,6 +209,7 @@ Rules with parameters, with their defaults:
 | `R003` | `pattern = "[a-z0-9]+(-[a-z0-9]+)*"`, the regular expression that each literal `@Path` segment matches as a whole (as in `C011`); templates (`{id}`) and segments that mix text and a template (`v{version}`) are skipped; `ignore-annotated = ["org.eclipse.microprofile.rest.client.inject.RegisterRestClient"]`, the annotations by qualified name of types whose paths, and those of their methods and nested types, are skipped (a configured list replaces the default) |
 | other `C` rules | `max`: C001 10, C003 3, C005 30, C006 150, C007 2000, C008 10, C009 20, C013 1, C014–C016 1, C021 4 |
 | `A065` | `ignore-annotated = []`, the annotations by qualified name of methods to skip, as in `A002`; `visibilities = ["package-private", "private"]`, the access modifiers of the methods checked, as in `C011`, of those that can not be overridden |
+| `M064` | `only-annotated = []`, the annotations by qualified name of the classes whose fields are checked (all classes if empty), such as `"jakarta.enterprise.context.ApplicationScoped"`, matched as in `A002` |
 
 Violations are suppressed by `// jtk:ignore` or `// jtk:ignore[S001]` on their line, and by
 `@SuppressWarnings("jtk:S001")` on an enclosing declaration. Existing Checkstyle and PMD suppressions apply to the

@@ -280,6 +280,9 @@ rules! {
     TestMethodPrefix "T007" [] [],
     PathSegmentName "R003" [] [],
     QueryParamName "R002" [] [],
+    NoFinalParameters "M062" [] [],
+    NoFinalLocalVariable "M063" [] [],
+    NoFinalField "M064" [] [],
 }
 
 impl Rule {

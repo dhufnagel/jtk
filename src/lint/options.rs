@@ -83,6 +83,8 @@ pub struct RuleOptions {
     pub path_segment_name: RestNamePattern,
     #[serde(rename = "R002", deserialize_with = "query_param_name")]
     pub query_param_name: RestNamePattern,
+    #[serde(rename = "M064")]
+    pub no_final_field: NoFinalField,
 }
 
 impl Default for RuleOptions {
@@ -124,8 +126,18 @@ impl Default for RuleOptions {
             test_method_prefix: TestMethodPrefix::default(),
             path_segment_name: RestNamePattern::new(PATH_SEGMENT_NAME),
             query_param_name: RestNamePattern::new(QUERY_PARAM_NAME),
+            no_final_field: NoFinalField::default(),
         }
     }
+}
+
+/// The option `only-annotated` of M064, asked for in GitHub issue #16.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct NoFinalField {
+    /// The annotations, by qualified name, of the classes whose fields are checked, such as CDI scopes; all classes
+    /// if empty.
+    pub only_annotated: Vec<String>,
 }
 
 /// The most of something a rule allows.
