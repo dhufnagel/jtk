@@ -1,5 +1,6 @@
 //! Rules of group X: user-defined, which do nothing until configured.
 
+mod annotated_type_name;
 mod forbidden_name;
 mod restricted_call;
 
@@ -11,4 +12,5 @@ use jtk_parser::ast::Tag;
 pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::ForbiddenName, &[Tag::Method, Tag::Class, Tag::Vars], forbidden_name::check),
     (Rule::RestrictedCall, &[Tag::MethodInvocation, Tag::NewClass, Tag::MemberRef], restricted_call::check),
+    (Rule::AnnotatedTypeName, &[Tag::Class], annotated_type_name::check),
 ];

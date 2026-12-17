@@ -95,6 +95,8 @@ pub struct RuleOptions {
     pub parameterized_test_name: ParameterizedTestName,
     #[serde(rename = "X001")]
     pub restricted_call: RestrictedCall,
+    #[serde(rename = "X006")]
+    pub annotated_type_name: AnnotatedTypeName,
 }
 
 impl Default for RuleOptions {
@@ -142,6 +144,7 @@ impl Default for RuleOptions {
             no_final_field: NoFinalField::default(),
             parameterized_test_name: ParameterizedTestName::default(),
             restricted_call: RestrictedCall::default(),
+            annotated_type_name: AnnotatedTypeName::default(),
         }
     }
 }
@@ -807,6 +810,54 @@ impl DeclarationKind {
             DeclarationKind::Method => "Method",
             DeclarationKind::Type => "Type",
             DeclarationKind::Field => "Field",
+        }
+    }
+}
+
+/// The name patterns X006 requires of annotated types.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct AnnotatedTypeName {
+    pub rules: Vec<AnnotatedTypeNameEntry>,
+}
+
+/// The name pattern the types with an annotation must match, and whether the types so named must have it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AnnotatedTypeNameEntry {
+    pub annotation: AnnotationName,
+    /// The pattern the simple names of the annotated types must match as a whole.
+    pub name: NamePattern,
+    /// Whether the types whose names match must have the annotation too.
+    #[serde(default)]
+    pub reverse: bool,
+    /// Why, shown after the default message.
+    pub message: Option<String>,
+}
+
+/// An annotation as a rule option names it, by simple name (`Entity`) or qualified name
+/// (`jakarta.persistence.Entity`), without `@`; anything else is an error of the configuration.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AnnotationName(String);
+
+impl AnnotationName {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl<'de> Deserialize<'de> for AnnotationName {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        let is_identifier = |segment: &str| {
+            let mut chars = segment.chars();
+            chars.next().is_some_and(|c| c.is_alphabetic() || c == '_' || c == '$')
+                && chars.all(|c| c.is_alphanumeric() || c == '_' || c == '$')
+        };
+        if name.split('.').all(is_identifier) {
+            Ok(AnnotationName(name))
+        } else {
+            Err(de::Error::custom(format!("invalid annotation name `{name}`: expected a simple or qualified name")))
         }
     }
 }
