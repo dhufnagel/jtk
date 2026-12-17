@@ -1,0 +1,23 @@
+src/lint/logging/message_format_quote.rs
+  s_522b27a9b8706c::t_06509f7dce96fc 8-10,25-26
+src/lint/logging/shared.rs
+  s_522b27a9b8706c::t_6733b9a0c49454 289-293,314,316-317,353-361
+tests/lint_quarkus_log.rs
+  s_522b27a9b8706c::t_07049469ea03c7 162,164,167-168,173-174
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "265eec7091e7f1640b644ec2ec13d7f0af2674b5",
+  "prompts": {},
+  "sessions": {
+    "s_522b27a9b8706c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0390025d-f561-4f03-8871-72cce4785c47",
+        "model": "unknown"
+      },
+      "human_author": "Dominik Hufnagel <dominik.hufnagel@buchner.de>"
+    }
+  }
+}
