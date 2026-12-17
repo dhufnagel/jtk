@@ -301,6 +301,9 @@ rules! {
     RestrictedCall "X001" [] [],
     RequiredSupertype "X009" [] [],
     ImportControl "X011" [] [],
+    IoLibraryHelper "M055" [] [],
+    CommonsHelper "M056" [] [],
+    JoinRepeatHelper "M057" [] [],
 }
 
 impl Rule {
@@ -320,6 +323,8 @@ impl Rule {
             Rule::SealedPermits | Rule::UnnecessaryPermits => 17,
             Rule::WhenGuard | Rule::RecordPatternTypeArguments => 21,
             Rule::UnnamedVariable => 22,
+            Rule::IoLibraryHelper | Rule::CommonsHelper => 7,
+            Rule::JoinRepeatHelper => 8,
             _ => 1,
         }
     }
@@ -338,7 +343,8 @@ impl Rule {
             "T001", "T004", "T005", "T009", "T025", "T032", "T033", "T035", "T037", "T040", "T049", "T060", "T062",
             "V008", "V014", // Rules that SonarQube's default profile also reports.
             "A020", "A101", "B148", "B174", "L008", "S030", "S155", // Rules asked for in GitHub issues.
-            "S188", "S165", "S189", "R001", "A065", "M038", "R004", "L012", "J001", "E007", "E008", "T006",
+            "S188", "S165", "S189", "R001", "A065", "M038", "R004", "L012", "J001", "E007", "E008", "T006", "M055",
+            "M056", "M057",
         ];
         DEFAULT.contains(&self.code()) || self.code().starts_with('N') && self.code() <= "N012"
     }
@@ -564,6 +570,7 @@ fn lint_on_current_thread(
         .map_err(|error| FormatError::at_offset(text, error.offset, "syntax error"))?;
     let mut diagnostics = Vec::new();
     let mut context = tree::Context::new(text, &settings.options, path, settings.project.as_deref());
+    context.java_version = settings.selection.java_version;
     tree::check(&unit, &mut context, &settings.selection, &mut diagnostics);
     let suppressions = suppression::Suppressions::find(&unit, text, context.tokens());
     diagnostics.retain(|d| !suppressions.suppresses(d));

@@ -20,6 +20,8 @@ pub(super) struct Context<'t> {
     pub path: Option<&'t Path>,
     /// The names used in the whole project, if known.
     pub project: Option<&'t ProjectIndex>,
+    /// The Java version of the checked code, if configured: rules that suggest several APIs skip those it lacks.
+    pub java_version: Option<u32>,
     tokens: OnceCell<Tokens>,
 }
 
@@ -30,7 +32,7 @@ impl<'t> Context<'t> {
         path: Option<&'t Path>,
         project: Option<&'t ProjectIndex>,
     ) -> Context<'t> {
-        Context { text, ancestors: Vec::new(), options, path, project, tokens: OnceCell::new() }
+        Context { text, ancestors: Vec::new(), options, path, project, java_version: None, tokens: OnceCell::new() }
     }
 
     pub fn parent(&self) -> Option<&'t Tree> {

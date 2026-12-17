@@ -21,6 +21,8 @@ mod unnamed_variable;
 mod use_var;
 mod when_guard;
 
+mod jdk_helper_table;
+mod jdk_helpers;
 mod path_of;
 mod string_formatted;
 
@@ -55,4 +57,7 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
         no_final_local_variable::check,
     ),
     (Rule::NoFinalField, &[Tag::Vars], no_final_field::check),
+    (Rule::IoLibraryHelper, &[Tag::MethodInvocation, Tag::MemberSelect], jdk_helpers::check_io),
+    (Rule::CommonsHelper, &[Tag::MethodInvocation, Tag::MemberSelect], jdk_helpers::check_commons),
+    (Rule::JoinRepeatHelper, &[Tag::MethodInvocation], jdk_helpers::check_join_repeat),
 ];
