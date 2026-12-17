@@ -24,6 +24,9 @@ mod when_guard;
 mod path_of;
 mod string_formatted;
 
+mod file_api;
+mod read_write_string;
+
 use super::Rule;
 use jtk_parser::ast::Tag;
 
@@ -55,4 +58,6 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
         no_final_local_variable::check,
     ),
     (Rule::NoFinalField, &[Tag::Vars], no_final_field::check),
+    (Rule::FileApi, &[Tag::NewClass, Tag::MethodInvocation], file_api::check),
+    (Rule::ReadWriteString, &[Tag::NewClass, Tag::MethodInvocation], read_write_string::check),
 ];
