@@ -92,6 +92,7 @@ runs, chosen for few false alarms:
 | `M049` | from GitHub issues: `java.util.Date`, `Calendar`, `TimeZone`, `SimpleDateFormat` and the like instead of `java.time` (Java 8), in declarations, constructor calls and static factories such as `Calendar.getInstance()`, without JPA `@Temporal` mappings |
 | `M042`, `M044` | from GitHub issues (Java 11): `new String(Files.readAllBytes(p), cs)` and `Files.write(p, s.getBytes(cs))` instead of `Files.readString` and `Files.writeString` (safe fix for a known charset, unsafe without one), `java.io.File`, `FileInputStream`, `FileOutputStream`, `FileReader`, `FileWriter` and `File.createTempFile` instead of `java.nio.file` (fix only for `new File(s).toPath()` → `Path.of(s)`, unsafe for `createTempFile`) |
 | `M055`, `M056`, `M057` | from GitHub issue #38: Guava and Apache Commons helpers with an exact JDK counterpart, per the configured `java` level: IO (`IOUtils.toByteArray(in)` → `in.readAllBytes()`, `ByteStreams.copy` → `transferTo`, Guava `Files`/`FileUtils` → NIO `Files`), Commons Lang/Collections/Codec (`ObjectUtils.equals` → `Objects.equals`, `Validate.notNull` → `Objects.requireNonNull`, codec `Base64`/`Hex` → `java.util.Base64`/`HexFormat`), `Joiner`/`StringUtils.join` → `String.join` and `repeat` → `String.repeat`; helpers that accept `null` where the JDK method throws (`StringUtils.isBlank`) are reported without fix |
+| `M036` | from GitHub issues: `List.of()`, `Set.of(x)`, `Map.of(k, v)`, `List.of(a, b)` instead of `Collections.emptyList()`, `singleton(x)`, `singletonMap(k, v)`, `unmodifiableList(Arrays.asList(a, b))` and the like (Java 9; unsafe fix, the factories reject null) |
 
 The other rules are the remaining Checkstyle checks, with Checkstyle's default properties and limits, and PMD rules
 (B016–B019, B022, B028, S004, S005, S010, S019, A010, A011, C022) with PMD's defaults:
@@ -158,7 +159,8 @@ Options:
   code (A101), `List.of()` instead of `return null` (B174), `{}` placeholders (`%s` with `infof` for JBoss
   Logging and Quarkus's `Log`) instead of concatenated log messages (L008), `Stream.toList()`, whose list is
   unmodifiable (S155), the lambda parameter for `field.get()` in a lambda of `field.map(...)` (S165), and removing
-  `final` from fields and local variables that may be constants (M063, M064). Review their changes.
+  `final` from fields and local variables that may be constants (M063, M064), and `List.of(...)` and the like
+  instead of the `Collections` helpers, whose collections allow `contains(null)` (M036). Review their changes.
 - `--select` and `--ignore` take comma-separated code prefixes (`--select B,S001`); `--select ALL` checks all rules,
   `--extend-select` adds rules to the selected or default set; see also [Conflicting rules](#conflicting-rules).
 - `--java VERSION` skips rules that suggest newer language features than the project's Java version.

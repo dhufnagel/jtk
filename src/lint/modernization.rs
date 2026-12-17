@@ -33,6 +33,8 @@ pub(super) use shared_b::for_each_variable_name;
 mod file_api;
 mod read_write_string;
 
+mod collection_factory;
+
 use super::Rule;
 use jtk_parser::ast::Tag;
 
@@ -83,4 +85,5 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::IoLibraryHelper, &[Tag::MethodInvocation, Tag::MemberSelect], jdk_helpers::check_io),
     (Rule::CommonsHelper, &[Tag::MethodInvocation, Tag::MemberSelect], jdk_helpers::check_commons),
     (Rule::JoinRepeatHelper, &[Tag::MethodInvocation], jdk_helpers::check_join_repeat),
+    (Rule::CollectionFactory, &[Tag::MethodInvocation], collection_factory::check),
 ];
