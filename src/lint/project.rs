@@ -4,7 +4,9 @@
 use std::collections::{HashMap, HashSet};
 
 use super::bugs::UsedNames;
-use super::names::{declared_types, extended_class_names, qualified_name, simple_name};
+use super::names::{
+    declared_type_decls, declared_types, extended_class_names, qualified_name, simple_name, supertype_candidates,
+};
 use super::tree::for_each_descendant;
 use jtk_parser::ast::{ClassKind, K, LitKind, Tree};
 
@@ -60,6 +62,9 @@ pub struct ProjectIndex {
     /// classes its classes extend: the types that may be used outside the file declaring them, such as a test class
     /// that another one extends.
     foreign_types: HashSet<String>,
+    /// The direct supertypes of the top-level and member types declared in the project, by qualified name, each as
+    /// the qualified names it may refer to, the most likely first (see `names::type_name_candidates`).
+    supertypes: HashMap<String, Vec<Vec<String>>>,
 }
 
 impl ProjectIndex {
@@ -72,6 +77,13 @@ impl ProjectIndex {
             let mut index = ProjectIndex { used_methods, types, ..ProjectIndex::default() };
             index.visit(&unit, text);
             index.foreign_types = foreign_types(&unit, text);
+            index.supertypes = declared_type_decls(&unit)
+                .into_iter()
+                .map(|(name, class)| {
+                    let supertypes = supertype_candidates(&name, class, &unit);
+                    (name, supertypes)
+                })
+                .collect();
             index
         })
     }
@@ -93,6 +105,7 @@ impl ProjectIndex {
             merged.types.extend(index.types);
             merged.auto_converted.extend(index.auto_converted);
             merged.foreign_types.extend(index.foreign_types);
+            merged.supertypes.extend(index.supertypes);
         }
         merged
     }
@@ -129,6 +142,17 @@ impl ProjectIndex {
     /// a class of any file extends a class of that simple name.
     pub(super) fn is_type_used_elsewhere(&self, name: &str) -> bool {
         self.foreign_types.contains(name)
+    }
+
+    /// Whether the project declares a top-level or member type of the qualified name (`a.b.Outer.Inner`).
+    pub(super) fn declares_qualified_type(&self, qualified: &str) -> bool {
+        self.types.contains_key(qualified)
+    }
+
+    /// The direct supertypes of the type of the qualified name that the project declares, each as the qualified
+    /// names it may refer to, the most likely first; none if the project does not declare the type.
+    pub(super) fn supertypes(&self, qualified: &str) -> &[Vec<String>] {
+        self.supertypes.get(qualified).map_or(&[], Vec::as_slice)
     }
 
     fn visit(&mut self, unit: &Tree, text: &str) {

@@ -1547,3 +1547,74 @@ fn annotation_visibility_option_errors() {
         assert!(err.contains(error), "{options}: {err}");
     }
 }
+
+#[test]
+fn required_supertype_reads_the_project() {
+    let config = r#"[lint]
+select = ["X009"]
+
+[lint.options]
+X009 = { rules = [
+  { annotation = "QuarkusTest", extends = "com.example.testing.BaseIntegrationTest", message = "it manages the transactions" },
+] }
+"#;
+    let base = "package com.example.testing;\n\npublic abstract class BaseIntegrationTest {}\n";
+    let orders_base = "package com.example.orders;\n\nimport com.example.testing.BaseIntegrationTest;\n\nabstract class OrdersTestBase extends BaseIntegrationTest {}\n";
+    let fixtures = "package com.example.util;\n\npublic class Fixtures {}\n";
+    let source = "package com.example.orders;
+
+import com.example.util.Fixtures;
+import io.quarkus.test.junit.QuarkusTest;
+
+@QuarkusTest
+class OrderTest extends OrdersTestBase {}
+
+@QuarkusTest
+class FixtureTest extends Fixtures {}
+";
+    let d = Dir::new(
+        "required-supertype",
+        &[
+            ("jtk.toml", config),
+            ("src/test/java/com/example/testing/BaseIntegrationTest.java", base),
+            ("src/test/java/com/example/orders/OrdersTestBase.java", orders_base),
+            ("src/test/java/com/example/util/Fixtures.java", fixtures),
+            ("src/test/java/com/example/orders/OrderTest.java", source),
+        ],
+    );
+
+    let (_, out, _) = jtk(&d, &["lint", &d.path("src/test/java/com/example/orders/OrderTest.java")]);
+
+    assert!(
+        out.ends_with(
+            ":10:7: X009 Type 'FixtureTest' annotated with @QuarkusTest must extend \
+             com.example.testing.BaseIntegrationTest: it manages the transactions\n"
+        ),
+        "{out}"
+    );
+    assert_eq!(out.lines().count(), 1, "{out}");
+}
+
+#[test]
+fn required_supertype_option_errors() {
+    let d = Dir::new("required-supertype-errors", &[("A.java", "class A {}\n")]);
+    for (options, error) in [
+        ("rules = [{ annotation = \"@QuarkusTest\", extends = \"a.B\" }]", "`@QuarkusTest` is not a type name"),
+        ("rules = [{ annotation = \"QuarkusTest\", extends = \"a.B<C>\" }]", "`a.B<C>` is not a type name"),
+        ("rules = [{ annotation = \"QuarkusTest\", extends = \"\" }]", "`` is not a type name"),
+        (
+            "rules = [{ annotation = \"QuarkusTest\", extends = \"BaseTest\" }]",
+            "`BaseTest` is not a qualified type name",
+        ),
+        ("rules = [{ annotation = \"QuarkusTest\" }]", "missing field `extends`"),
+        ("rules = [{ annotation = \"A\", extends = \"a.B\", except = [] }]", "unknown field `except`"),
+    ] {
+        let config = format!("[lint]\nselect = [\"X009\"]\n\n[lint.options]\nX009 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{err}");
+    }
+}

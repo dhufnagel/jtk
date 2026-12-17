@@ -298,6 +298,7 @@ rules! {
     PublicTest "T006" [] ["JUnit5TestShouldBePackagePrivate"],
     ParameterizedTestName "T068" [] [],
     RestrictedCall "X001" [] [],
+    RequiredSupertype "X009" [] [],
 }
 
 impl Rule {
@@ -523,11 +524,13 @@ pub struct Settings {
 
 impl Settings {
     /// Whether a selected rule needs the names used in the whole project to check the file's text: J001 only for
-    /// files that may declare JPA entities, so that linting a single file need not read the whole project.
+    /// files that may declare JPA entities, X009 only for files that mention an annotation of its rules, so that
+    /// linting a single file need not read the whole project.
     pub fn needs_project(&self, text: &str) -> bool {
         self.selection.includes(Rule::UnusedMethod)
             || self.selection.includes(Rule::PublicTest)
             || self.selection.includes(Rule::OrdinalEnumAttribute) && jpa::may_declare_persistent_types(text)
+            || self.selection.includes(Rule::RequiredSupertype) && custom::may_need_supertypes(&self.options, text)
     }
 }
 
