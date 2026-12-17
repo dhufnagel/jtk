@@ -21,9 +21,8 @@ pub fn check(statement: &Tree, context: &Context, diagnostics: &mut Vec<Diagnost
     for catch in catches.iter().filter(|c| c.union.is_empty()) {
         let Some(thrown) = only_throw(catch).map(strip_parens) else { continue };
         let K::NewClass { outer: None, ident, args, body: None, .. } = &thrown.kind else { continue };
-        let [K::Ident(argument)] = args.iter().map(|a| &strip_parens(a).kind).collect::<Vec<_>>()[..] else {
-            continue;
-        };
+        let [argument] = args.as_slice() else { continue };
+        let K::Ident(argument) = &strip_parens(argument).kind else { continue };
         let Some(caught) = catch.param.ty.as_deref().and_then(qualified_name) else { continue };
         let Some(created) = qualified_name(ident) else { continue };
         if *argument != catch.param.name || simple_name(&caught) != simple_name(&created) {

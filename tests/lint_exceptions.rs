@@ -471,3 +471,98 @@ class A {
     assert_eq!(lines_of("E007", source), [8, 10]);
     assert_eq!(fixed("E007", source), expected);
 }
+
+#[test]
+fn wrapped_in_same_exception_fix_then_rethrowing_catch_fix() {
+    let source = r#"import java.io.IOException;
+
+class A {
+    void a() throws IOException {
+        try {
+            read();
+        } catch (IOException e) {
+            throw new IOException(e);
+        } finally {
+            close();
+        }
+    }
+}
+"#;
+    let expected = r#"import java.io.IOException;
+
+class A {
+    void a() throws IOException {
+        try {
+            read();
+        } finally {
+            close();
+        }
+    }
+}
+"#;
+    assert_eq!(unsafe_fixed("E00", source), expected);
+    assert_eq!(unsafe_fixed("E00", expected), expected);
+}
+
+#[test]
+fn rethrowing_catch_fix_removes_adjacent_clauses() {
+    let source = r#"import java.io.IOException;
+import java.sql.SQLException;
+
+class A {
+    void a() throws IOException, SQLException {
+        try {
+            read();
+        } catch (IOException e) {
+            throw e;
+        } catch (SQLException e) {
+            throw e;
+        } finally {
+            close();
+        }
+    }
+}
+"#;
+    let expected = r#"import java.io.IOException;
+import java.sql.SQLException;
+
+class A {
+    void a() throws IOException, SQLException {
+        try {
+            read();
+        } finally {
+            close();
+        }
+    }
+}
+"#;
+    assert_eq!(lines_of("E007", source), [8, 10]);
+    assert_eq!(fixed("E007", source), expected);
+    assert_eq!(fixed("E007", expected), expected);
+}
+
+#[test]
+fn rethrowing_catch_takes_declared_namesakes_of_java_lang_for_custom_types() {
+    let source = r#"class A {
+    void a() {
+        try {
+            read();
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            log(e);
+        }
+        try {
+            read();
+        } catch (java.lang.IllegalStateException e) {
+            throw e;
+        } catch (IllegalArgumentException e) {
+            log(e);
+        }
+    }
+
+    static class IllegalStateException extends RuntimeException {}
+}
+"#;
+    assert_eq!(lines_of("E007", source), [12]);
+}

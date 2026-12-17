@@ -9,7 +9,8 @@
 //! `IllegalStateException`, ...) of which the later one is no superclass, or only the earlier one is such a JDK
 //! exception: a type not among them, mostly one of the project, cannot be the superclass of a JDK exception. A simple
 //! name counts as the JDK type through the imports (types of `java.lang` unless the file declares or imports a type of
-//! that name); a class of the same package with the name of an exception imported on demand is mistaken for it.
+//! that name); a class of the same package declared in another file, with the name of a `java.lang` exception or of
+//! an exception imported on demand, is mistaken for it.
 //!
 //! The fix removes the clause, or, when all clauses of the `try` only rethrow and it has neither resources nor
 //! `finally`, the `try` around its block: the statements (with their lines) take the place of the `try` in a block or
@@ -22,7 +23,7 @@
 use std::ops::Range;
 
 use super::only_throw;
-use crate::lint::names::{declares_type, imports_simple_name, imports_type, qualified_name, simple_name};
+use crate::lint::names::{is_java_lang_type, names_type};
 use crate::lint::tree::{Context, span_removal_range, strip_parens};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{Catch, K, Tree};
@@ -148,19 +149,11 @@ fn may_extend(ty: &Tree, other: &Tree, unit: &Tree) -> bool {
 
 /// The qualified name of the well-known JDK exception the type names.
 fn known_exception(ty: &Tree, unit: &Tree) -> Option<&'static str> {
-    let name = qualified_name(ty)?;
-    let resolves = |qualified: &str| {
-        if name.contains('.') {
-            name == qualified
-        } else if simple_name(qualified) != name {
-            false
-        } else if qualified.strip_prefix("java.lang.").is_some_and(|rest| !rest.contains('.')) {
-            !declares_type(unit, &name) && !imports_simple_name(unit, &name)
-        } else {
-            imports_type(unit, &name, qualified)
-        }
+    let names = |qualified: &str| {
+        let in_java_lang = qualified.strip_prefix("java.lang.").is_some_and(|rest| !rest.contains('.'));
+        if in_java_lang { is_java_lang_type(ty, qualified, unit) } else { names_type(ty, qualified, unit) }
     };
-    KNOWN_EXCEPTIONS.iter().map(|(qualified, _)| *qualified).find(|qualified| resolves(qualified))
+    KNOWN_EXCEPTIONS.iter().map(|(qualified, _)| *qualified).find(|qualified| names(qualified))
 }
 
 /// Whether the known exception is the other or one of its subclasses.

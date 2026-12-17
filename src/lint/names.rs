@@ -99,9 +99,18 @@ pub(in crate::lint) fn names_type(tree: &Tree, qualified: &str, unit: &Tree) -> 
 
 /// Whether the qualifier is `String` or `java.lang.String`, and `String` is not declared or imported in the file.
 pub(in crate::lint) fn is_java_lang_string(tree: &Tree, unit: &Tree) -> bool {
+    is_java_lang_type(tree, "java.lang.String", unit)
+}
+
+/// Whether the type or qualifier names the `java.lang` type `qualified`: by its qualified name, or by its simple name
+/// when the file neither declares nor imports another type of that name.
+pub(in crate::lint) fn is_java_lang_type(tree: &Tree, qualified: &str, unit: &Tree) -> bool {
     match &tree.kind {
-        K::Ident(name) => name == "String" && !declares_type(unit, name) && !imports_simple_name(unit, name),
-        K::MemberSelect { .. } => names_type(tree, "java.lang.String", unit),
+        K::Ident(name) => {
+            simple_name(qualified) == name && !declares_type(unit, name) && !imports_simple_name(unit, name)
+        }
+        K::MemberSelect { .. } => names_type(tree, qualified, unit),
+        K::Parameterized { base, .. } | K::Annotated { base, .. } => is_java_lang_type(base, qualified, unit),
         _ => false,
     }
 }
