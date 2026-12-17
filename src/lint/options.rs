@@ -854,6 +854,8 @@ pub struct UnusedMethod {
     /// The files besides Java files, as globs relative to the directory of `jtk.toml`, whose words count as uses of
     /// methods of that name and, as in templates, of getters of that property.
     pub used_in: Vec<String>,
+    /// Whether public and protected methods of public types that only their own package uses are reported too.
+    pub report_weaker_access: bool,
 }
 
 impl Default for UnusedMethod {
@@ -888,6 +890,7 @@ impl Default for UnusedMethod {
             ]),
             entry_point_patterns: Vec::new(),
             used_in: strings(&["**/src/main/resources/**", "**/src/main/webapp/**"]),
+            report_weaker_access: false,
         }
     }
 }

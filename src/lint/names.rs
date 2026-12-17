@@ -5,7 +5,7 @@
 //! [`has_plain_or_java_lang_override`]).
 
 use crate::lint::tree::{Context, for_each_descendant};
-use jtk_parser::ast::{ClassDecl, ClassKind, K, Mods, Tree, VarDecl};
+use jtk_parser::ast::{ClassDecl, ClassKind, K, MethodDecl, Mods, Tree, VarDecl};
 
 /// The qualified name of a type, package, annotation or name expression without type arguments and annotations
 /// (`a.b.C<D>` is `a.b.C`, an import's `a.b.*` is `a.b.*`, `A.this` is `A.this`), or the name of a primitive type;
@@ -17,6 +17,16 @@ pub(in crate::lint) fn qualified_name(tree: &Tree) -> Option<String> {
         K::Parameterized { base, .. } | K::Annotated { base, .. } => qualified_name(base),
         _ => None,
     }
+}
+
+/// Whether the type extends or implements another (written; enums and records extend theirs implicitly).
+pub(in crate::lint) fn has_supertype(class: &ClassDecl) -> bool {
+    class.extends.is_some() || !class.implements.is_empty()
+}
+
+/// Whether the method is the accessor of a record component: no parameters, the component's name.
+pub(in crate::lint) fn is_record_accessor(method: &MethodDecl, record: &ClassDecl) -> bool {
+    method.ret.is_some() && method.params.is_empty() && record.record_components.iter().any(|c| c.name == method.name)
 }
 
 /// The simple names of the classes that the classes of the compilation unit, at any depth, extend.
