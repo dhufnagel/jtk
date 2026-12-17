@@ -1353,3 +1353,50 @@ fn required_and_unnecessary_permits_are_opposites() {
         jtk(&d, &["lint", "--java", "17", "--select", "M", "--extend-select", "M016", &d.path("A.java")]);
     assert_eq!(codes(&out), ["M016"], "{err}");
 }
+
+/// The configuration of GitHub issue #25.
+#[test]
+fn annotation_constraint_options() {
+    let source = "class Jobs {
+    @ClusterWide @Scheduled(every = \"1s\") void a() {}
+}
+";
+    let config = r#"[lint]
+select = ["X007"]
+
+[lint.options]
+X007 = { rules = [
+  { annotation = "Scheduled", requires-one-of = ["ClusterWide", "NodeLocal"] },
+  { annotation = "NodeLocal", forbids = ["ClusterWide"] },
+  { annotation = "Scheduled", when = "ClusterWide", requires-attributes = ["cron", "executionMaxDelay"], forbids-attributes = ["every"] },
+  { annotation = "OneToMany", forbids-attribute-values = { orphanRemoval = "true" } },
+] }
+"#;
+    let d = Dir::new("annotation-constraint", &[("jtk.toml", config), ("A.java", source)]);
+
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+
+    assert!(out.contains(":2:18: X007 @Scheduled with @ClusterWide requires the attribute 'cron'"), "{out}");
+    assert!(out.contains(":2:18: X007 @Scheduled with @ClusterWide forbids the attribute 'every'"), "{out}");
+    assert!(!out.contains("requires one of"), "{out}");
+}
+
+#[test]
+fn annotation_constraint_option_errors() {
+    let d = Dir::new("annotation-constraint-errors", &[("A.java", "class A {}\n")]);
+    for (options, error) in [
+        ("rules = [{ annotation = \"Scheduled\" }]", "the rule for `Scheduled` needs a constraint"),
+        ("rules = [{ annotation = \"Scheduled\", when = \"ClusterWide\", message = \"m\" }]", "needs a constraint"),
+        ("rules = [{ requires = [\"A\"] }]", "missing field `annotation`"),
+        ("rules = [{ annotation = \"A\", require = [\"B\"] }]", "unknown field `require`"),
+        ("rules = [{ annotation = \"A\", forbids-attribute-values = { x = [1] } }]", "forbids-attribute-values"),
+    ] {
+        let config = format!("[lint]\nselect = [\"X007\"]\n\n[lint.options]\nX007 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{options}: {err}");
+    }
+}

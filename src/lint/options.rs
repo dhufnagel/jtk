@@ -93,6 +93,8 @@ pub struct RuleOptions {
     pub no_final_field: NoFinalField,
     #[serde(rename = "T068")]
     pub parameterized_test_name: ParameterizedTestName,
+    #[serde(rename = "X007")]
+    pub annotation_constraint: AnnotationConstraints,
 }
 
 impl Default for RuleOptions {
@@ -139,6 +141,7 @@ impl Default for RuleOptions {
             entity_constructor_visibility: EntityConstructorVisibility::default(),
             no_final_field: NoFinalField::default(),
             parameterized_test_name: ParameterizedTestName::default(),
+            annotation_constraint: AnnotationConstraints::default(),
         }
     }
 }
@@ -805,6 +808,108 @@ impl DeclarationKind {
             DeclarationKind::Type => "Type",
             DeclarationKind::Field => "Field",
         }
+    }
+}
+
+/// The constraints X007 checks on annotations and the other annotations and attributes of the same element.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AnnotationConstraints {
+    pub rules: Vec<AnnotationConstraint>,
+}
+
+/// What an annotation, by simple or qualified name, requires or forbids on the element it annotates.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AnnotationConstraint {
+    pub annotation: String,
+    /// The annotation that must be present on the element too for the constraint to apply.
+    pub when: Option<String>,
+    /// Annotations of which at least one must be present.
+    pub requires_one_of: Vec<String>,
+    /// Annotations that must all be present.
+    pub requires: Vec<String>,
+    pub forbids: Vec<String>,
+    pub requires_attributes: Vec<String>,
+    pub forbids_attributes: Vec<String>,
+    /// Attribute values as written, by attribute name.
+    pub forbids_attribute_values: BTreeMap<String, String>,
+    /// Why, shown after each violation.
+    pub message: Option<String>,
+}
+
+impl<'de> Deserialize<'de> for AnnotationConstraint {
+    /// The entry, which must constrain something.
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields, rename_all = "kebab-case")]
+        struct Entry {
+            annotation: String,
+            when: Option<String>,
+            #[serde(default)]
+            requires_one_of: Vec<String>,
+            #[serde(default)]
+            requires: Vec<String>,
+            #[serde(default)]
+            forbids: Vec<String>,
+            #[serde(default)]
+            requires_attributes: Vec<String>,
+            #[serde(default)]
+            forbids_attributes: Vec<String>,
+            #[serde(default)]
+            forbids_attribute_values: BTreeMap<String, AttributeValue>,
+            message: Option<String>,
+        }
+        /// A value as TOML writes it: `"true"`, `true` and `0` stand for the Java literals.
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum AttributeValue {
+            String(String),
+            Bool(bool),
+            Integer(i64),
+            Float(f64),
+        }
+        let entry = Entry::deserialize(deserializer)?;
+        let constrains = [
+            &entry.requires_one_of,
+            &entry.requires,
+            &entry.forbids,
+            &entry.requires_attributes,
+            &entry.forbids_attributes,
+        ]
+        .iter()
+        .any(|list| !list.is_empty())
+            || !entry.forbids_attribute_values.is_empty();
+        if !constrains {
+            return Err(de::Error::custom(format!(
+                "the rule for `{}` needs a constraint: `requires-one-of`, `requires`, `forbids`, `requires-attributes`, \
+                 `forbids-attributes` or `forbids-attribute-values`",
+                entry.annotation
+            )));
+        }
+        let forbids_attribute_values = entry
+            .forbids_attribute_values
+            .into_iter()
+            .map(|(name, value)| {
+                let value = match value {
+                    AttributeValue::String(value) => value.trim().to_string(),
+                    AttributeValue::Bool(value) => value.to_string(),
+                    AttributeValue::Integer(value) => value.to_string(),
+                    AttributeValue::Float(value) => value.to_string(),
+                };
+                (name, value)
+            })
+            .collect();
+        Ok(AnnotationConstraint {
+            annotation: entry.annotation,
+            when: entry.when,
+            requires_one_of: entry.requires_one_of,
+            requires: entry.requires,
+            forbids: entry.forbids,
+            requires_attributes: entry.requires_attributes,
+            forbids_attributes: entry.forbids_attributes,
+            forbids_attribute_values,
+            message: entry.message,
+        })
     }
 }
 
