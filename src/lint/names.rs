@@ -165,35 +165,12 @@ pub(in crate::lint) fn has_annotation<S: AsRef<str>>(annotations: &[Tree], names
     })
 }
 
-/// Whether one of the annotations is the configured annotation `configured`, given by simple or qualified name: a
-/// simple name (`VisibleForTesting`) matches every annotation of that simple name, written simply or qualified; a
-/// qualified name (`com.google.common.annotations.VisibleForTesting`) matches as in [`has_annotation`].
-pub(in crate::lint) fn has_configured_annotation(annotations: &[Tree], configured: &str, unit: &Tree) -> bool {
-    annotations.iter().any(|annotation| match &annotation.kind {
-        K::Annotation { ty, .. } if configured.contains('.') => refers_to_one_of(ty, &[configured], unit),
-        K::Annotation { ty, .. } => qualified_name(ty).is_some_and(|name| simple_name(&name) == configured),
-        _ => false,
-    })
-}
-
 /// Whether the type, as written, refers to one of the names (qualified): by its qualified name, or by its simple name
 /// unless a single-type import of the compilation unit names another type so.
 pub(in crate::lint) fn refers_to_one_of<S: AsRef<str>>(ty: &Tree, names: &[S], unit: &Tree) -> bool {
     let name = qualified_name(ty).unwrap_or_default();
     is_one_of(&name, names)
         || (names.iter().any(|n| simple_name(n.as_ref()) == name) && !imports_other_type(&name, names, unit))
-}
-
-/// Whether the annotation type, as written, is the annotation that a rule option names by simple or qualified name.
-/// A simple name (`Scheduled`) matches any annotation of that simple name, qualified or not; a qualified name
-/// (`io.quarkus.scheduler.Scheduled`) matches as in [`refers_to_one_of`]: by the qualified name, or by the simple name
-/// unless a single-type import names another type so.
-pub(in crate::lint) fn is_configured_annotation(ty: &Tree, configured: &str, unit: &Tree) -> bool {
-    if configured.contains('.') {
-        refers_to_one_of(ty, &[configured], unit)
-    } else {
-        qualified_name(ty).is_some_and(|name| simple_name(&name) == configured)
-    }
 }
 
 /// The argument of the annotation named `name`, or for `value` also its single unnamed argument (`@A(x)`). `None`
@@ -286,32 +263,6 @@ pub(in crate::lint) fn declared_type_decls(unit: &Tree) -> Vec<(String, &ClassDe
 pub(in crate::lint) fn has_sibling_type_file(context: &Context, simple: &str) -> bool {
     let sibling = context.path.and_then(|p| p.parent()).map(|dir| dir.join(format!("{simple}.java")));
     sibling.is_some_and(|file| file.exists())
-}
-
-/// Whether the annotation, as written, is the annotation `configured` of a rule option, given by simple or qualified
-/// name. A simple name matches every annotation of that simple name, whatever its package (`Entity` matches
-/// `@Entity` and `@jakarta.persistence.Entity`). A qualified name matches as in [`names_type`] (written qualified, or
-/// with an imported simple name), and also with a simple name of the file's own package that no single-type import
-/// hides, or with a nested name such as `@Outer.Inner` whose first segment resolves so. A written name with a
-/// lowercase first segment is taken for a qualified one (`@b.Foo` is package `b`). Unlike [`has_annotation`], which
-/// takes qualified names only and matches a simple name unless a single-type import names another type.
-pub(in crate::lint) fn annotation_matches_configured_name(annotation: &Tree, configured: &str, unit: &Tree) -> bool {
-    let K::Annotation { ty, .. } = &annotation.kind else { return false };
-    let Some(written) = qualified_name(ty) else { return false };
-    if !configured.contains('.') {
-        return simple_name(&written) == configured;
-    }
-    if names_type(ty, configured, unit) {
-        return true;
-    }
-    let Some(prefix) = configured.strip_suffix(written.as_str()).and_then(|p| p.strip_suffix('.')) else {
-        return false;
-    };
-    let first = written.split('.').next().unwrap_or(&written);
-    let names_type_first = first.starts_with(|c: char| c.is_uppercase());
-    names_type_first
-        && (imports_type(unit, first, &format!("{prefix}.{first}"))
-            || (prefix == package_name(unit) && !imports_simple_name(unit, first)))
 }
 
 /// The qualified names that a type name written in the compilation unit (`C`, `Outer.Inner`, `a.b.C`) may refer to,

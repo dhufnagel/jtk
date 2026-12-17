@@ -31,10 +31,10 @@ interface PlainClient {}
     );
 }
 
-/// A qualified configured name matches an annotation written with its simple name only where the file resolves the
-/// simple name to it; a simple configured name matches every annotation of that name.
+/// A qualified configured name matches an annotation written with its simple name unless a single-type import names
+/// another type so; a simple configured name matches every annotation of that name.
 #[test]
-fn qualified_names_are_resolved_through_imports_and_package() {
+fn qualified_names_match_unless_an_import_names_another_type() {
     let options = r#"X006 = { rules = [{ annotation = "a.rest.Client", name = ".*Client" }, { annotation = "Mapping", name = ".*Config" }] }"#;
     let imported = "package app;
 import a.rest.Client;
@@ -55,14 +55,9 @@ import other.Client;
     let same_package = "package a.rest;
 @Client class Seven {}
 ";
-    let not_resolved = "package app;
+    let no_import = "package app;
 @Client class Eight {}
 ";
-    let nested = "package app;
-import a.Outer;
-@Outer.Inner class Nine {}
-";
-    let nested_options = r#"X006 = { rules = [{ annotation = "a.Outer.Inner", name = ".*Client" }] }"#;
 
     assert_eq!(
         violations_with_options("X006", options, imported),
@@ -78,8 +73,7 @@ import a.Outer;
         ["4:22 X006 Type 'Six' is annotated with @a.rest.Client but does not match the name pattern '.*Client'"]
     );
     assert_eq!(violations_with_options("X006", options, same_package).len(), 1);
-    assert_eq!(violations_with_options("X006", options, not_resolved), Vec::<String>::new());
-    assert_eq!(violations_with_options("X006", nested_options, nested).len(), 1);
+    assert_eq!(violations_with_options("X006", options, no_import).len(), 1);
 }
 
 /// With `reverse`, top-level and member types whose names match must have the annotation, unless an enclosing type

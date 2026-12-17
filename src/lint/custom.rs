@@ -4,10 +4,10 @@ mod annotated_type_name;
 mod annotation_constraint;
 mod annotation_visibility;
 mod forbidden_name;
-mod restricted_call;
-mod required_supertype;
-mod package_type_constraint;
 mod import_control;
+mod package_type_constraint;
+mod required_supertype;
+mod restricted_call;
 
 use super::{Rule, RuleOptions};
 

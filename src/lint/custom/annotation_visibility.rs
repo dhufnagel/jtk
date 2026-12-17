@@ -28,7 +28,7 @@
 
 use std::ops::Range;
 
-use crate::lint::names::{has_configured_annotation, has_override};
+use crate::lint::names::{has_override, refers_to_simple_or_qualified};
 use crate::lint::naming::{access_modifier, is_field, is_interface_member};
 use crate::lint::options::{AccessModifier, VisibilityRule};
 use crate::lint::tree::{Context, modifier_removal};
@@ -52,7 +52,7 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     let access = effective_access(tree, mods, context);
     let unit = context.ancestors[0];
     for rule in &context.options.annotation_visibility.rules {
-        if !rule.visibility.contains(&access) && has_configured_annotation(&mods.annotations, &rule.annotation, unit) {
+        if !rule.visibility.contains(&access) && has_annotation_named(&mods.annotations, &rule.annotation, unit) {
             let message = message(&declaration, rule, access);
             let diagnostic = Diagnostic::new(Rule::AnnotationVisibility, declaration.offset, message);
             diagnostics.push(match access_fix(tree, mods, rule, context) {
@@ -191,4 +191,11 @@ fn alternatives(levels: &[AccessModifier]) -> String {
         Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
         None => String::new(),
     }
+}
+
+/// Whether one of the annotations is the one configured by simple or qualified name.
+fn has_annotation_named(annotations: &[Tree], configured: &str, unit: &Tree) -> bool {
+    annotations
+        .iter()
+        .any(|a| matches!(&a.kind, K::Annotation { ty, .. } if refers_to_simple_or_qualified(ty, &[configured], unit)))
 }

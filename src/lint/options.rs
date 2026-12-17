@@ -556,7 +556,6 @@ pub enum AccessModifier {
 }
 
 impl AccessModifier {
-    /// The access level as options and messages spell it, such as `package-private`.
     /// The access as configured and as messages name it, such as `package-private`.
     pub fn label(self) -> &'static str {
         match self {
@@ -1319,6 +1318,13 @@ fn qualified_type_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Str
     Ok(name)
 }
 
+/// An optional list that may be written as its single element, as [`one_or_many`]: `None` if missing.
+fn some_one_or_many<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<Vec<T>>, D::Error> {
+    one_or_many(deserializer).map(Some)
+}
+
 /// A list that may be written as its single element, as `kind = "record"` for `kind = ["record"]`, with the errors of
 /// the element's type.
 fn one_or_many<'de, D: Deserializer<'de>, T: Deserialize<'de>>(deserializer: D) -> Result<Vec<T>, D::Error> {
@@ -1458,13 +1464,14 @@ fn first_match<'p>(patterns: &'p [PackageMatcher], package: &str) -> Option<&'p 
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 struct DependencyRuleFields {
     from: PackageMatcher,
-    #[serde(default)]
-    forbid: OneOrMore,
-    #[serde(default)]
-    allow_only: OneOrMore,
-    #[serde(default)]
-    except: OneOrMore,
-    within: Option<OneOrMore>,
+    #[serde(default, deserialize_with = "one_or_many")]
+    forbid: Vec<PackageMatcher>,
+    #[serde(default, deserialize_with = "one_or_many")]
+    allow_only: Vec<PackageMatcher>,
+    #[serde(default, deserialize_with = "one_or_many")]
+    except: Vec<PackageMatcher>,
+    #[serde(default, deserialize_with = "some_one_or_many")]
+    within: Option<Vec<PackageMatcher>>,
     because: Option<String>,
 }
 
@@ -1473,21 +1480,21 @@ impl TryFrom<DependencyRuleFields> for DependencyRule {
 
     fn try_from(fields: DependencyRuleFields) -> Result<Self, String> {
         let from = fields.from.as_configured();
-        if fields.forbid.0.is_empty() && fields.allow_only.0.is_empty() {
+        if fields.forbid.is_empty() && fields.allow_only.is_empty() {
             return Err(format!("the rule from `{from}` needs `forbid` or `allow-only`"));
         }
         let within = match fields.within {
-            Some(OneOrMore(within)) if within.is_empty() => {
+            Some(within) if within.is_empty() => {
                 return Err(format!("the rule from `{from}` has an empty `within`, which would check nothing"));
             }
-            Some(OneOrMore(within)) => within,
+            Some(within) => within,
             None => Vec::new(),
         };
         Ok(DependencyRule {
             from: fields.from,
-            forbid: fields.forbid.0,
-            allow_only: fields.allow_only.0,
-            except: fields.except.0,
+            forbid: fields.forbid,
+            allow_only: fields.allow_only,
+            except: fields.except,
             within,
             because: fields.because,
         })
@@ -1515,36 +1522,6 @@ impl TypeKind {
             TypeKind::Interface => "interface",
             TypeKind::Annotation => "annotation type",
         }
-    }
-}
-
-/// Package patterns given as one string or a list of them.
-#[derive(Default)]
-struct OneOrMore(Vec<PackageMatcher>);
-
-impl<'de> Deserialize<'de> for OneOrMore {
-    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        struct Visitor;
-        impl<'de> de::Visitor<'de> for Visitor {
-            type Value = OneOrMore;
-
-            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-                f.write_str("a package pattern or a list of them")
-            }
-
-            fn visit_str<E: de::Error>(self, pattern: &str) -> Result<OneOrMore, E> {
-                Ok(OneOrMore(vec![PackageMatcher::new(pattern).map_err(E::custom)?]))
-            }
-
-            fn visit_seq<A: de::SeqAccess<'de>>(self, mut seq: A) -> Result<OneOrMore, A::Error> {
-                let mut patterns = Vec::new();
-                while let Some(pattern) = seq.next_element()? {
-                    patterns.push(pattern);
-                }
-                Ok(OneOrMore(patterns))
-            }
-        }
-        deserializer.deserialize_any(Visitor)
     }
 }
 

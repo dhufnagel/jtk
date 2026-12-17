@@ -5,7 +5,7 @@
 //! reported at the type's name:
 //! - `annotation`: the annotation, by simple name (`RegisterRestClient`, matching every annotation so named) or by
 //!   qualified name (`org.eclipse.microprofile.rest.client.inject.RegisterRestClient`, matching `@RegisterRestClient`
-//!   only where an import, or the file's own package, resolves the simple name to it).
+//!   unless a single-type import names another type so, as `has_annotation` matches the annotations of other options).
 //! - `name`: a regular expression the simple name of every class, interface, enum, record or annotation type with
 //!   the annotation, local ones too, must match as a whole (`.*Client`). An invalid pattern is an error of the
 //!   configuration.
@@ -21,7 +21,7 @@
 //! Renaming a type is not a local change, so there is no fix. Without entries, the rule reports nothing; it is not in
 //! the default set.
 
-use crate::lint::names::annotation_matches_configured_name;
+use crate::lint::names::refers_to_simple_or_qualified;
 use crate::lint::options::AnnotatedTypeNameEntry;
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
@@ -32,8 +32,9 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     let unit = context.ancestors[0];
     for entry in &context.options.annotated_type_name.rules {
         let annotation = entry.annotation.as_str();
-        let has_annotation =
-            |mods: &Mods| mods.annotations.iter().any(|a| annotation_matches_configured_name(a, annotation, unit));
+        let has_annotation = |mods: &Mods| {
+            mods.annotations.iter().any(|a| matches!(&a.kind, K::Annotation { ty, .. } if refers_to_simple_or_qualified(ty, &[annotation], unit)))
+        };
         let message = if has_annotation(&class.mods) {
             (!entry.name.matches(&class.name)).then(|| misnamed(&class.name, entry))
         } else {

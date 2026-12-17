@@ -28,7 +28,7 @@
 //! values. An entry without constraint is an error of the configuration. Without entries, the rule reports nothing; it
 //! is not in the default set.
 
-use crate::lint::names::{annotation_argument, is_configured_annotation, simple_name};
+use crate::lint::names::{annotation_argument, refers_to_simple_or_qualified, simple_name};
 use crate::lint::naming::is_field;
 use crate::lint::options::AnnotationConstraint;
 use crate::lint::tree::Context;
@@ -116,7 +116,7 @@ impl Element<'_, '_> {
 }
 
 fn is_annotation(annotation: &Tree, configured: &str, unit: &Tree) -> bool {
-    matches!(&annotation.kind, K::Annotation { ty, .. } if is_configured_annotation(ty, configured, unit))
+    matches!(&annotation.kind, K::Annotation { ty, .. } if refers_to_simple_or_qualified(ty, &[configured], unit))
 }
 
 /// What the messages of the entry start with: `@Scheduled`, or `@Scheduled with @ClusterWide`.
