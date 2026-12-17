@@ -134,9 +134,9 @@ Options:
   multi-catch (M010), and among the rules from further tools `x % 2 != 0` (B090), `L` suffixes against overflow
   (B093), `throw` for exceptions created but not thrown (B219), `@Test` for JUnit 3 style methods (T001),
   `start()` for `Thread.run()` (K001), `protected` constructors in abstract classes (A020), deleting commented-out
-  code (A101), `List.of()` instead of `return null` (B174), `{}` placeholders (`%s` with `infof` for JBoss Logging and Quarkus's
-  `Log`) instead of concatenated log messages (L008), `Stream.toList()`, whose list is unmodifiable (S155), and the lambda parameter for `field.get()` in a
-  lambda of `field.map(...)` (S165). Review their changes.
+  code (A101), `List.of()` instead of `return null` (B174), `{}` placeholders (`%s` with `infof` for JBoss
+  Logging and Quarkus's `Log`) instead of concatenated log messages (L008), `Stream.toList()`, whose list is
+  unmodifiable (S155), and the lambda parameter for `field.get()` in a lambda of `field.map(...)` (S165). Review their changes.
 - `--select` and `--ignore` take comma-separated code prefixes (`--select B,S001`); `--select ALL` checks all rules,
   `--extend-select` adds rules to the selected or default set.
 - `--java VERSION` skips rules that suggest newer language features than the project's Java version.

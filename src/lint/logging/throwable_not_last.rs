@@ -1,7 +1,8 @@
 //! L006: an exception passed to a log call before other arguments, such as `log.warn("x {}", e, id)` (Baseline
 //! Slf4jThrowable): SLF4J and Log4j 2 only log the stack trace of a throwable that comes last.
 //!
-//! Checks the level methods (`info`, ...) of SLF4J and Log4j 2 loggers (see `shared::logger_api`); only arguments
+//! Checks the level methods (`info`, ...) of SLF4J and Log4j 2 loggers (see `shared::logger_api`; JBoss Logging and
+//! Quarkus below); only arguments
 //! locally known to be throwables count (see `shared::kind`): catch parameters, `new XException(...)`, variables of a
 //! type named `...Exception`. Safe fix, as in Baseline: moves the exception to the end. It is offered only where the
 //! result is surely meant: the message is a constant with one placeholder less than arguments (so the exception
@@ -12,7 +13,8 @@
 //! take the exception first instead: `Log.errorf(e, "failed %s", id)`. For their formatting methods (`infof`,
 //! `infov` and the like) it reports a throwable among the format's arguments, as they format it like any value and
 //! log no stack trace, if the format refers to one argument less than given (so the throwable took no specifier's
-//! place). Safe fix: moves the exception before the format, under the same conditions as above. Their plain
+//! place). Safe fix: moves the exception before the format, if all other values are known not to be throwables and
+//! the moved arguments are names or literals without comments between them. Their plain
 //! methods (`error(Object, Throwable)`) take the exception last and are left out.
 
 use crate::lint::logging::shared::{

@@ -7,7 +7,8 @@
 //! `shared::log_call`) with a constant pattern and at least one argument after it: without arguments, JBoss Logging
 //! logs the pattern as is. Quotes written as `''` and sections that quote braces on purpose (`'{'`) are left alone;
 //! a quoted argument element (`'{0}'`) is reported, as a value in quotation marks was surely meant and the message
-//! shows `{0}` instead (see `shared::message_format` for the details). Reported at the first such quote.
+//! shows `{0}` instead (see `shared::message_format` for the details). Reported at the first such quote, or at the
+//! pattern if there is no fix.
 //!
 //! Safe fix: doubles the quotes, so that the message shows the text as written. It is offered if the pattern is one
 //! string literal without escapes.

@@ -3,7 +3,8 @@
 //! logger, Baseline Slf4jConstantLogMessage, Picnic EagerStringFormatting, Sonar S2629/S3457): the message is built
 //! even when the level is disabled, and log aggregation cannot group the messages by their pattern.
 //!
-//! Checks the level methods (`info`, ...) of SLF4J and Log4j 2 loggers (see `shared::logger_api`); the message is the
+//! Checks the level methods (`info`, ...) of SLF4J and Log4j 2 loggers (see `shared::logger_api`; JBoss Logging and
+//! Quarkus below); the message is the
 //! first argument, or the second after an argument locally known to be a `Marker`. A concatenation counts if it has a
 //! string literal and an operand that is not a constant (a literal or an `UPPER_CASE` name); `String.format` (with
 //! `String` from `java.lang`) and `"...".formatted` count if they have arguments.
@@ -23,9 +24,10 @@
 //! for the formatting methods (`errorf(e, ...)`). Their unsafe fix writes `%s` specifiers instead of `{}`: a plain
 //! `Log.info("a " + x)` becomes `Log.infof("a %s", x)` and `Log.debug(String.format("n=%d", n))` becomes
 //! `Log.debugf("n=%d", n)` (any specifiers are kept, as `infof` formats with `String.format` too). It is offered for
-//! plain methods with the message as only argument and for `infof` and the like with no arguments after the message,
-//! under the conditions above, with `%` instead of `{}` forbidden in the literals; not for `MessageFormat` style
-//! methods (`infov`), whose `{0}` placeholders and quoting rules would need more care.
+//! plain methods with the message as only argument and for `infof` and the like with no arguments after the message.
+//! A concatenation is fixed under the conditions above, with `%` instead of `{}` forbidden in the literals; a format
+//! call is fixed if its format is a constant string (not a `Locale`), as the values are formatted the same way. No
+//! fix for `MessageFormat` style methods (`infov`), whose `{0}` placeholders and quoting rules would need more care.
 
 use crate::lint::declarations::{Declared, declaration};
 use crate::lint::logging::shared::{Api, Kind, Style, kind, log_call, message_index};
@@ -66,11 +68,12 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     let diagnostic = Diagnostic::new(Rule::ConcatenatedLogMessage, message.start, text);
     let replacement = replacement.filter(|_| !context.tokens().has_comment(message.start..message.end));
     let mut edits: Vec<Edit> = replacement.map(|r| Edit::new(message.start..message.end, r)).into_iter().collect();
-    if let (Some(Target::Printf { rename: true }), false) = (target, edits.is_empty()) {
-        let K::MethodInvocation { select, .. } = &tree.kind else { return };
-        let K::MemberSelect { name, .. } = &select.kind else { return };
-        let Some(name_range) = context.tokens().previous(select.end) else { return };
-        edits.push(Edit::new(name_range, format!("{name}f")));
+    let rename = matches!(target, Some(Target::Printf { rename: true })) && !edits.is_empty();
+    if rename && let K::MethodInvocation { select, .. } = &tree.kind {
+        match (&select.kind, context.tokens().previous(select.end)) {
+            (K::MemberSelect { name, .. }, Some(name_range)) => edits.push(Edit::new(name_range, format!("{name}f"))),
+            _ => edits.clear(),
+        }
     }
     diagnostics.push(if edits.is_empty() { diagnostic } else { diagnostic.with_unsafe_fix(edits) });
 }

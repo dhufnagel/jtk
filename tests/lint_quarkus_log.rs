@@ -95,7 +95,8 @@ fn placeholder_count_near_misses_per_format_style() {
          Log.infov(\"{0} {1}\", arr);\n    Log.info(\"x {} {0} %s\");\n    Log.info(\"x {}\", new RuntimeException());\n    \
          try {} catch (RuntimeException e) {\n      Log.errorf(e, \"x %s\", id);\n      \
          Log.errorf(\"failed %s\", id, e);\n      Log.errorv(e, \"x\");\n    }\n    \
-         Log.infov(\"Can't send {0}\", id);\n    Log.infof(\"100%\", id);\n    Log.infov(\"{0\", id);",
+         Log.infov(\"Can't send {0}\", id);\n    Log.infof(\"100%\", id);\n    Log.infov(\"{0\", id);\n    \
+         Log.infov(\"Sent {0}\");\n    Log.errorv(new RuntimeException(), \"Sent {0}\");",
     );
     assert!(lines_of("L004", &source).is_empty(), "{:?}", lines_of("L004", &source));
 }

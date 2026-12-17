@@ -125,7 +125,8 @@ pub(super) fn log_call<'t>(tree: &'t Tree, ancestors: &[&'t Tree], context: &Con
 }
 
 /// The index of the message among the arguments: JBoss Logging's `infof` and `infov` take an optional throwable
-/// first (`Log.errorf(e, "failed %s", id)`); other calls are taken to have the message first.
+/// first (`Log.errorf(e, "failed %s", id)`), recognized if it is locally known to be one (see [`kind`]); other calls
+/// are taken to have the message first.
 pub(super) fn message_index(call: &LogCall, ancestors: &[&Tree], context: &Context) -> usize {
     let throwable_first = matches!(call.style, Style::Printf | Style::MessageFormat)
         && call.args.first().is_some_and(|first| kind(first, ancestors, context) == Kind::Throwable);
