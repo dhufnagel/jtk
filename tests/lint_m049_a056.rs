@@ -244,3 +244,40 @@ class Poller extends Base {
 
     assert_eq!(violations("A056", source), ["5:18 A056"]);
 }
+
+#[test]
+fn m049_reports_creations_nested_in_reported_initializers_and_assignments_once() {
+    let source = "import java.util.Date;
+
+class A {
+    void f(boolean b) {
+        Date d1 = b ? new Date() : null;
+        Date d2 = (new Date());
+        Date[] all = {new Date()};
+        Date d3;
+        d3 = new Date();
+        Object o = new Date();
+    }
+}
+";
+
+    assert_eq!(violations("M049", source), ["5:9 M049", "6:9 M049", "7:9 M049", "8:9 M049", "10:20 M049"]);
+}
+
+#[test]
+fn a056_matches_upper_case_suffixes_in_camel_case_and_statically_imported_units() {
+    let source = "import static java.util.concurrent.TimeUnit.SECONDS;
+
+class A {
+    long timeoutMS;
+    long Ms;
+
+    void f() throws Exception {
+        long wait = 3;
+        SECONDS.sleep(wait);
+    }
+}
+";
+
+    assert_eq!(violations("A056", source), ["4:10 A056", "8:14 A056"]);
+}

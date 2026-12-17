@@ -26,6 +26,8 @@ mod string_formatted;
 
 mod legacy_date_time;
 
+pub(super) use shared_b::for_each_variable_name;
+
 use super::Rule;
 use jtk_parser::ast::Tag;
 

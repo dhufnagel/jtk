@@ -200,7 +200,7 @@ impl Default for LegacyDateTime {
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct PrimitiveTimeValue {
     /// The suffixes, in camel case, of the names of variables that hold a time value: `Ms` matches `timeoutMs`,
-    /// `TIMEOUT_MS`, `timeout_ms` and `ms`.
+    /// `timeoutMS`, `TIMEOUT_MS`, `timeout_ms` and `ms`.
     pub suffixes: Vec<String>,
 }
 

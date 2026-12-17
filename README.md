@@ -257,7 +257,7 @@ Rules with parameters, with their defaults:
 | `M064` | `only-annotated = []`, the annotations by qualified name of the classes whose fields are checked (all classes if empty), such as `"jakarta.enterprise.context.ApplicationScoped"`, matched as in `A002` |
 | `T068` | `allow-default-for-single-argument = false`; with `true`, parameterized tests with a single argument (one parameter besides an injected `TestInfo` or `TestReporter`) may keep the default name |
 | `M049` | `ignore-annotated = ["jakarta.persistence.Temporal", "javax.persistence.Temporal"]`, the annotations by qualified name, matched as in `A002`, of the classes, methods, fields and parameters skipped together with the code they enclose, such as JDBC or JPA mappings of legacy columns (`"jakarta.persistence.Entity"` skips whole entities); a configured list replaces the default |
-| `A056` | `suffixes = ["Ms", "Millis", "Seconds", "Nanos"]`, the name endings, in camel case, of numeric variables that hold a time value: `Ms` matches `timeoutMs`, `TIMEOUT_MS`, `timeout_ms`, `ms` and `MS`, not `items` |
+| `A056` | `suffixes = ["Ms", "Millis", "Seconds", "Nanos"]`, the name endings, in camel case, of numeric variables that hold a time value: `Ms` matches `timeoutMs`, `timeoutMS`, `TIMEOUT_MS`, `timeout_ms`, `ms` and `MS`, not `items` |
 
 Violations are suppressed by `// jtk:ignore` or `// jtk:ignore[S001]` on their line, and by
 `@SuppressWarnings("jtk:S001")` on an enclosing declaration. Existing Checkstyle and PMD suppressions apply to the
