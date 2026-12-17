@@ -262,10 +262,6 @@ pub(in crate::lint) fn declared_type_decls(unit: &Tree) -> Vec<(String, &ClassDe
 /// and that extend no other interface, by qualified name, with the simple names of their members (methods, fields
 /// and member types), which their implementations inherit.
 pub(in crate::lint) fn functional_interface_members(unit: &Tree) -> Vec<(String, Vec<String>)> {
-    let is_functional = |a: &Tree| {
-        matches!(&a.kind, K::Annotation { ty, .. }
-            if matches!(qualified_name(ty).as_deref(), Some("FunctionalInterface" | "java.lang.FunctionalInterface")))
-    };
     let member_names = |class: &ClassDecl| {
         let names = class.members.iter().flat_map(|member| match &member.kind {
             K::Method(method) => vec![method.name.clone()],
@@ -279,7 +275,7 @@ pub(in crate::lint) fn functional_interface_members(unit: &Tree) -> Vec<(String,
         class.kind == ClassKind::Interface
             && class.extends.is_none()
             && class.implements.is_empty()
-            && class.mods.annotations.iter().any(is_functional)
+            && has_annotation(&class.mods.annotations, &["java.lang.FunctionalInterface"], unit)
     });
     declared.map(|(name, class)| (name, member_names(class))).collect()
 }

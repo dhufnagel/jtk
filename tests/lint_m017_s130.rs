@@ -330,18 +330,18 @@ class C {
         Optional.<List<String>>empty().orElseGet(() -> new ArrayList<>());
         list.stream().map((String s) -> s.trim());
         list.forEach(s -> other.add(s));
-        list.forEach(s -> {
-            this.print(s);
+        list.stream().filter(s -> {
+            return this.accepts(s);
         });
         list.removeIf(s -> isBlank(s));
     }
-    void print(String s) {}
+    boolean accepts(String s) { return true; }
     static boolean isBlank(String s) { return s.isBlank(); }
 }
 ";
     assert_eq!(
         violations("S130", source),
-        ["4:22 S130", "5:27 S130", "6:50 S130", "7:27 S130", "8:22 S130", "9:22 S130", "12:23 S130"]
+        ["4:22 S130", "5:27 S130", "6:50 S130", "7:27 S130", "8:22 S130", "9:30 S130", "12:23 S130"]
     );
     assert_eq!(
         messages("S130", "class C { Runnable r = () -> System.gc(); }"),
@@ -357,10 +357,10 @@ class C {
         Optional.<List<String>>empty().orElseGet(ArrayList::new);
         list.stream().map(String::trim);
         list.forEach(other::add);
-        list.forEach(this::print);
+        list.stream().filter(this::accepts);
         list.removeIf(C::isBlank);
     }
-    void print(String s) {}
+    boolean accepts(String s) { return true; }
     static boolean isBlank(String s) { return s.isBlank(); }
 }
 "
@@ -388,6 +388,11 @@ class C {
         list.forEach(x -> x.equals(x));
         list.forEach(x -> /* print */ System.out.println(x));
         list.forEach(x -> System.out.<String>println(x));
+        list.stream().map(x -> Integer.toString(x));
+        list.forEach(s -> Holder.current.accept(s));
+        list.forEach(s -> {
+            instance(s);
+        });
     }
     static void g(List<String> list) {
         list.forEach(x -> instance(x));
@@ -396,7 +401,8 @@ class C {
     List<String> supplier() { return null; }
 }
 ";
-    // `constant` is a final field: reported. A comment keeps the lambda unfixed.
+    // `constant` is a final field: reported. A comment keeps the lambda unfixed. A block with an expression statement
+    // is void-compatible only, `this::instance` would not be.
     assert_eq!(violations("S130", source), ["7:22 S130", "17:22 S130"]);
     assert_eq!(
         fixed("S130", source).lines().nth(16),
@@ -417,4 +423,51 @@ class C {
 }
 ";
     assert_eq!(fixed("M017,S130", source).lines().nth(2), Some("    Consumer<String> printer = System.out::println;"));
+}
+
+#[test]
+fn m017_skips_targets_written_differently() {
+    // The lambda's parameters would get the target's type arguments: `Object` for the raw type.
+    let source = "import java.util.*;
+import java.util.function.Function;
+class C {
+    Comparator raw = new Comparator<String>() {
+        public int compare(String a, String b) {
+            return a.length() - b.length();
+        }
+    };
+    Function<?, ?> wildcard = new Function<String, Integer>() {
+        public Integer apply(String s) { return s.length(); }
+    };
+    Comparator<String> diamond = new Comparator<>() {
+        public int compare(String a, String b) { return 0; }
+    };
+}
+";
+    assert_eq!(violations("M017", source), ["12:34 M017"]);
+}
+
+#[test]
+fn m017_skips_overloaded_constructors_and_collections_of_objects() {
+    let source = "import java.util.*;
+import java.util.function.Supplier;
+class C {
+    C(Supplier<String> s) {}
+    C(java.util.concurrent.Callable<String> c) {}
+    C(int i) {
+        this(new Supplier<String>() {
+            public String get() { return \"x\"; }
+        });
+    }
+    void f(List<Object> objects) {
+        new C(new Supplier<String>() {
+            public String get() { return \"x\"; }
+        });
+        objects.add(new Runnable() {
+            public void run() { work(); }
+        });
+    }
+}
+";
+    assert!(violations("M017", source).is_empty(), "{:?}", violations("M017", source));
 }

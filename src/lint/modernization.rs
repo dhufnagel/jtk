@@ -24,7 +24,7 @@ mod when_guard;
 mod path_of;
 mod string_formatted;
 
-pub(super) mod anonymous_class_to_lambda;
+mod anonymous_class_to_lambda;
 
 use super::Rule;
 use jtk_parser::ast::Tag;

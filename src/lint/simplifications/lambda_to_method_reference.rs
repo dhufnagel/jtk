@@ -2,18 +2,22 @@
 //! method reference expresses directly (IntelliJ Convert2MethodRef, PMD LambdaCanBeMethodReference):
 //! `x -> System.out.println(x)` is `System.out::println`.
 //!
-//! The body is an expression or a block with a single expression statement or `return`. Reported are
+//! The body is an expression or a block with a single `return`; not a block with an expression statement
+//! (`x -> { f(x); }`), which is void-compatible only, while `this::f` also fits interfaces returning a value and so may
+//! select another overload (M017 writes such blocks for arguments on purpose). Reported are
 //! - `(a, b) -> recv.m(a, b)` as `recv::m`, where the receiver is evaluated once by the method reference instead of
 //!   at each call, so it must be one that does not change: `this`, `super`, `Outer.this`, a local variable or
-//!   parameter (which the lambda captures effectively final), a `final` field, or a type or static field named in
-//!   upper camel case (`Math`, `System.out`, `LOGGER`). Not a call (`supplier().add(x)`), a non-final field, or a name
-//!   that the lambda's parameters occur in;
+//!   parameter (which the lambda captures effectively final), a `final` field, a name in upper camel case taken for a
+//!   type or constant (`Math`, `LOGGER`), or a static field named like a constant (`Holder.INSTANCE`) and
+//!   `System.out` and `System.err`. Not a call (`supplier().add(x)`), a non-final field, or a receiver that the
+//!   lambda's parameters occur in. Not `Integer.toString(x)` and the like, see below;
 //! - `(a, b) -> m(a, b)` as `this::m` or `C::m`, if the innermost class declares methods of that name that are all
 //!   instance methods (and the lambda is not in a static context) or all static (and the class is named); a method
 //!   the class does not declare may be inherited or belong to an outer class;
 //! - `(T a, b) -> a.m(b)` as `T::m`, only if the first parameter is explicitly typed (no primitive, no `var`): without
-//!   types the parameter's type is unknown. Not for `toString`, `hashCode`, `isNaN` and `isInfinite` of the boxed
-//!   primitive types, whose static overloads make the reference ambiguous (`Integer::toString`);
+//!   types the parameter's type is unknown (the target type is not known either). Neither here nor with the type as
+//!   receiver for `toString`, `hashCode`, `isNaN` and `isInfinite` of the boxed primitive types, whose static and
+//!   instance overloads make the reference ambiguous (`Integer::toString`);
 //! - `(a, b) -> new T(a, b)` as `T::new` (a diamond is left out: `ArrayList::new`), not for anonymous classes.
 //!
 //! Calls with explicit type arguments (`x -> c.<T>m(x)`) and lambdas with an unnamed parameter are not reported. A
@@ -26,7 +30,7 @@
 
 use super::shared_batch3::is_local_variable;
 use crate::lint::declarations::{Declared, declaration};
-use crate::lint::tree::{Context, strip_parens};
+use crate::lint::tree::{Context, occurs_as_word, strip_parens};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, Modifier, Tree, VarDecl};
 
@@ -52,12 +56,13 @@ pub fn check(lambda: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>
     });
 }
 
-/// The expression of a lambda body: the body itself, or the expression of a block's single expression statement or
-/// `return`.
+/// The expression of a lambda body: the body itself, or the expression of a block's single `return`. A block with an
+/// expression statement is void-compatible only, while a method reference may also fit a functional interface that
+/// returns a value, which can select another overload (M017 keeps such blocks on purpose).
 fn single_expression(body: &Tree) -> Option<&Tree> {
     match &body.kind {
         K::Block { stmts, .. } => match &stmts[..] {
-            [Tree { kind: K::ExprStmt(expression) | K::Return(Some(expression)), .. }] => Some(expression),
+            [Tree { kind: K::Return(Some(expression)), .. }] => Some(expression),
             _ => None,
         },
         _ => Some(body),
@@ -85,7 +90,8 @@ fn method_reference(lambda: &Tree, params: &[VarDecl], expression: &Tree, contex
                 }
                 let receiver = context.source(expr);
                 let fixed = passes_through(args, params)
-                    && !params.iter().any(|p| mentions(expr, &p.name))
+                    && !params.iter().any(|p| occurs_as_word(&p.name, receiver))
+                    && !is_ambiguous_boxed_method(receiver, name)
                     && is_fixed_receiver(lambda, expr, context);
                 fixed.then(|| format!("{receiver}::{name}"))
             }
@@ -102,16 +108,6 @@ fn passes_through(args: &[Tree], params: &[VarDecl]) -> bool {
             .iter()
             .zip(params)
             .all(|(arg, param)| matches!(&strip_parens(arg).kind, K::Ident(n) if *n == param.name))
-}
-
-/// Whether the name occurs as an identifier in the tree.
-fn mentions(tree: &Tree, name: &str) -> bool {
-    let mut found = matches!(&tree.kind, K::Ident(n) if n == name);
-    crate::lint::tree::for_each_descendant(tree, &mut |child, _| {
-        found |= matches!(&child.kind, K::Ident(n) if n == name);
-        !found
-    });
-    found
 }
 
 /// `this::m` or `C::m` for a call of `m` without receiver, if the innermost class declares `m` as only instance
@@ -154,14 +150,24 @@ fn parameter_type_reference(param: &VarDecl, method: &str, context: &Context) ->
         ty = base;
     }
     let written = context.source(ty);
-    let simple = written.strip_prefix("java.lang.").unwrap_or(written);
-    let ambiguous = BOXED_TYPES.contains(&simple) && AMBIGUOUS_BOXED_METHODS.contains(&method);
-    let usable = !matches!(ty.kind, K::Primitive(_)) && written != "var" && !ambiguous;
+    let usable = !matches!(ty.kind, K::Primitive(_)) && written != "var" && !is_ambiguous_boxed_method(written, method);
     usable.then(|| format!("{written}::{method}"))
 }
 
+/// Whether the type is a boxed primitive type whose static overloads of the method make `Type::method` ambiguous.
+fn is_ambiguous_boxed_method(ty: &str, method: &str) -> bool {
+    let simple = ty.strip_prefix("java.lang.").unwrap_or(ty);
+    BOXED_TYPES.contains(&simple) && AMBIGUOUS_BOXED_METHODS.contains(&method)
+}
+
+/// Whether the name is written like a constant: upper case letters, digits and underscores (`INSTANCE`).
+fn is_constant_name(name: &str) -> bool {
+    name.starts_with(|c: char| c.is_ascii_uppercase())
+        && name.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+}
+
 /// Whether the receiver has the same value whenever the lambda is called: `this`, `super`, `Outer.this`, a local
-/// variable or parameter, a `final` field, or a type or static field named in upper camel case.
+/// variable or parameter, a `final` field, a type or constant, or a constant or `System.out`/`System.err` of a type.
 fn is_fixed_receiver(lambda: &Tree, receiver: &Tree, context: &Context) -> bool {
     let is_upper = |name: &str| name.starts_with(|c: char| c.is_ascii_uppercase());
     match &receiver.kind {
@@ -179,7 +185,10 @@ fn is_fixed_receiver(lambda: &Tree, receiver: &Tree, context: &Context) -> bool 
         }
         K::MemberSelect { expr, name } => match &expr.kind {
             K::Ident(outer) if name == "this" => is_upper(outer),
-            K::Ident(class) => is_upper(class) && declaration(lambda, &context.ancestors, class, context).is_none(),
+            K::Ident(class) => {
+                let is_constant = is_constant_name(name) || class == "System" && matches!(name.as_str(), "out" | "err");
+                is_constant && is_upper(class) && declaration(lambda, &context.ancestors, class, context).is_none()
+            }
             _ => false,
         },
         _ => false,

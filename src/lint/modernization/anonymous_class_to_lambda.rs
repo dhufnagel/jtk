@@ -19,13 +19,15 @@
 //! enclosing member counts).
 //!
 //! The lambda needs a functional interface as target type, which is not known without types, so the class is only
-//! reported where its interface is the target: as the initializer of a variable declared with that interface (not
-//! `var`), assigned to such a variable, returned from a method returning it, or as an argument of a method or
+//! reported where its interface is the target: as the initializer of a variable declared with that interface, written
+//! the same way with the same type arguments (a diamond class fits any), assigned to such a variable, returned from a
+//! method returning it, or as an argument of a method or
 //! constructor call. Arguments are not reported to methods that commonly take `Object` or a type variable, where a
-//! lambda does not compile ([`GENERIC_PARAMETER_METHODS`]: `List.of`, `requireNonNull`, `assertEquals`, ...), nor to
-//! a method that the file declares more than once with that number of parameters, where a lambda can make the call
-//! ambiguous. Overloads outside the file are not seen: a lambda passed to a method overloaded for two functional
-//! interfaces of the same shape may not compile.
+//! lambda does not compile ([`GENERIC_PARAMETER_METHODS`]: `List.of`, `requireNonNull`, `assertEquals`, `add` and
+//! `put` of collections that may hold `Object`, ...), nor to a method or to the constructors of a class that the file
+//! declares more than once with that number of parameters, where a lambda can make the call ambiguous, nor to
+//! `this(...)` and `super(...)`. Overloads outside the file are not seen: a lambda passed to a method overloaded for
+//! two functional interfaces of the same shape may not compile.
 //!
 //! Safe fix: the lambda. Its body is the expression of a single `return e;`, or of a single expression statement in a
 //! `void` method, otherwise the method's block. As an argument, the lambda keeps the parameter declarations
@@ -38,10 +40,10 @@ use std::collections::HashSet;
 
 use crate::lint::declarations::{Declared, declaration};
 use crate::lint::names::{
-    functional_interface_members, is_java_lang_type, names_type, package_name, qualified_name, simple_name,
-    type_name_candidates,
+    functional_interface_members, has_annotation, is_java_lang_type, names_type, package_name, qualified_name,
+    simple_name, type_name_candidates,
 };
-use crate::lint::tree::{Context, for_each_descendant};
+use crate::lint::tree::{Context, for_each_descendant, line_indentation};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, MethodDecl, Modifier, Tree, VarDecl};
 
@@ -139,10 +141,15 @@ const GENERIC_PARAMETER_METHODS: &[&str] = &[
     "assertSame",
     "assertNotSame",
     "assertNotNull",
+    "add",
+    "put",
+    "putIfAbsent",
+    "set",
+    "offer",
+    "push",
 ];
 
 /// Where the anonymous class is, with its interface as the target type.
-#[derive(PartialEq)]
 enum Target<'t> {
     /// The initializer of the variable or the value assigned to it.
     Variable(&'t str),
@@ -154,12 +161,13 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     let K::NewClass { outer: None, type_args, ident, args, body: Some(body) } = &tree.kind else { return };
     let [member] = &body[..] else { return };
     let K::Method(method) = &member.kind else { return };
-    if !args.is_empty() || !type_args.is_empty() || !is_plain_method(method) {
+    let Some(unit) = context.ancestors.first() else { return };
+    if !args.is_empty() || !type_args.is_empty() || !is_plain_method(method, unit) {
         return;
     }
     let Some(written) = qualified_name(ident) else { return };
     let Some(interface_members) = interface_members(ident, &written, context) else { return };
-    let Some(target) = target(tree, &written, context) else { return };
+    let Some(target) = target(tree, ident, context) else { return };
     let Some(block) = method.body.as_deref() else { return };
     let mut forbidden: HashSet<&str> = interface_members.iter().map(String::as_str).collect();
     forbidden.extend(OBJECT_METHODS);
@@ -172,7 +180,7 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     }
     let message = format!("Anonymous class of {}: use a lambda", simple_name(&written));
     let diagnostic = Diagnostic::new(Rule::AnonymousClassToLambda, tree.start, message);
-    let lambda = lambda(tree, member, method, block, target == Target::Argument, context);
+    let lambda = lambda_text(tree, member, method, matches!(target, Target::Argument), context);
     diagnostics.push(match lambda {
         Some(lambda) => diagnostic.with_fix(vec![Edit::new(tree.start..tree.end, lambda)]),
         None => diagnostic,
@@ -181,11 +189,8 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
 
 /// Whether the method is one a lambda can stand for: with a body, without type parameters, `synchronized` and
 /// annotations other than `@Override`.
-fn is_plain_method(method: &MethodDecl) -> bool {
-    let is_override = |a: &Tree| {
-        matches!(&a.kind, K::Annotation { ty, .. }
-            if matches!(qualified_name(ty).as_deref(), Some("Override" | "java.lang.Override")))
-    };
+fn is_plain_method(method: &MethodDecl, unit: &Tree) -> bool {
+    let is_override = |a: &Tree| has_annotation(std::slice::from_ref(a), &["java.lang.Override"], unit);
     method.ret.is_some()
         && method.body.is_some()
         && method.type_params.is_empty()
@@ -232,9 +237,12 @@ fn scope(context: &Context) -> String {
 }
 
 /// Where the anonymous class is, if its interface is the target type there.
-fn target<'t>(tree: &'t Tree, written: &str, context: &Context<'t>) -> Option<Target<'t>> {
+fn target<'t>(tree: &'t Tree, ident: &Tree, context: &Context<'t>) -> Option<Target<'t>> {
+    let compact = |tree: &Tree| context.source(tree).split_whitespace().collect::<String>();
+    let is_diamond = matches!(&ident.kind, K::Parameterized { args, .. } if args.is_empty());
     let is_interface = |ty: &Tree| {
-        context.source(ty) != "var" && qualified_name(ty).is_some_and(|t| simple_name(&t) == simple_name(written))
+        compact(ty) == compact(ident)
+            || is_diamond && qualified_name(ty).is_some_and(|t| Some(t) == qualified_name(ident))
     };
     let initializes = |var: &'t VarDecl| var.init.as_deref().is_some_and(|i| std::ptr::eq(i, tree));
     let is_arg = |args: &[Tree]| args.iter().any(|a| std::ptr::eq(a, tree));
@@ -260,13 +268,19 @@ fn target<'t>(tree: &'t Tree, written: &str, context: &Context<'t>) -> Option<Ta
         }
         K::MethodInvocation { select, args, .. } if is_arg(args) => {
             let name = match &select.kind {
+                // The overloads of `this(...)` and `super(...)` are not looked up.
+                K::Ident(name) if name == "this" || name == "super" => return None,
                 K::Ident(name) | K::MemberSelect { name, .. } => name,
                 _ => return None,
             };
             let overloaded = || declared_method_count(context.ancestors[0], name, args.len()) > 1;
             (!GENERIC_PARAMETER_METHODS.contains(&name.as_str()) && !overloaded()).then_some(Target::Argument)
         }
-        K::NewClass { args, .. } if is_arg(args) => Some(Target::Argument),
+        K::NewClass { ident: class, args, .. } if is_arg(args) => {
+            let class = qualified_name(class)?;
+            let constructors = declared_constructor_count(context.ancestors[0], simple_name(&class), args.len());
+            (constructors <= 1).then_some(Target::Argument)
+        }
         _ => None,
     }
 }
@@ -275,7 +289,24 @@ fn target<'t>(tree: &'t Tree, written: &str, context: &Context<'t>) -> Option<Ta
 fn declared_method_count(unit: &Tree, name: &str, params: usize) -> usize {
     let mut count = 0;
     for_each_descendant(unit, &mut |tree, _| {
-        count += matches!(&tree.kind, K::Method(m) if m.name == name && m.params.len() == params) as usize;
+        count += matches!(&tree.kind, K::Method(m) if m.ret.is_some() && m.name == name && m.params.len() == params)
+            as usize;
+        true
+    });
+    count
+}
+
+/// The number of constructors with the number of parameters that the classes of the simple name in the file declare.
+fn declared_constructor_count(unit: &Tree, class: &str, params: usize) -> usize {
+    let mut count = 0;
+    for_each_descendant(unit, &mut |tree, _| {
+        if let K::Class(decl) = &tree.kind
+            && decl.name == class
+        {
+            let is_constructor =
+                |m: &&Tree| matches!(&m.kind, K::Method(m) if m.ret.is_none() && m.params.len() == params);
+            count += decl.members.iter().filter(is_constructor).count();
+        }
         true
     });
     count
@@ -337,15 +368,16 @@ fn declared_names(root: &Tree, skip: Option<&Tree>) -> HashSet<String> {
     names
 }
 
-/// The lambda for the anonymous class; `None` if a comment outside the method's body would be lost.
-fn lambda(
+/// The lambda for the anonymous class `tree` with the method `member`, with typed parameters and a single expression
+/// statement kept as a block in an argument; `None` if a comment outside the method's body would be lost.
+fn lambda_text(
     tree: &Tree,
     member: &Tree,
     method: &MethodDecl,
-    block: &Tree,
     is_argument: bool,
     context: &Context,
 ) -> Option<String> {
+    let block = method.body.as_deref()?;
     let outside_body =
         context.tokens().comments_in(tree.start..tree.end).any(|c| c.start < block.start || c.end > block.end);
     if outside_body {
@@ -371,18 +403,11 @@ fn lambda(
         Some(expression) => context.source(expression).to_string(),
         None => dedented(
             context.source(block),
-            indentation(member.start, context.text),
-            indentation(tree.start, context.text),
+            line_indentation(member.start, context.text),
+            line_indentation(tree.start, context.text),
         ),
     };
     Some(format!("{params} -> {body}"))
-}
-
-/// The whitespace at the start of the line containing the offset.
-fn indentation(offset: usize, text: &str) -> &str {
-    let line_start = text[..offset].rfind('\n').map_or(0, |i| i + 1);
-    let line = &text[line_start..];
-    &line[..line.len() - line.trim_start_matches([' ', '\t']).len()]
 }
 
 /// The block with the lines after the first moved from the member's indentation to the anonymous class's, unless a
