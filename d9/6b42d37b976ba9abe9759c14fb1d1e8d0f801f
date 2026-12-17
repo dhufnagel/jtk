@@ -1,0 +1,56 @@
+src/lint/design.rs
+  s_522b27a9b8706c::t_ccffc52a51e14f 29-30,56
+src/lint/modernization.rs
+  s_522b27a9b8706c::t_41fe14d956e145 27-28,60-61,72-73
+  s_522b27a9b8706c::t_54156c2359b808 62-71
+README.md
+  s_522b27a9b8706c::t_436c4e55b35bae 92,122,259-260
+docs/regel-erweiterung.md
+  s_522b27a9b8706c::t_dd6570c8b47206 598,711
+tests/config.rs
+  s_522b27a9b8706c::t_54156c2359b808 1730
+  s_522b27a9b8706c::t_dfa8c976d41172 1714-1729,1731-1743
+src/lint/mod.rs
+  s_522b27a9b8706c::t_41fe14d956e145 304-305,325
+  s_522b27a9b8706c::t_54156c2359b808 344
+tests/lint_m049_a056.rs
+  s_522b27a9b8706c::t_cfe111ac435793 189-217,219,221-224,246
+  s_522b27a9b8706c::t_97e9f02cffa7cd 218,225-245
+  s_522b27a9b8706c::t_edf9cc49db7a7d 23-67
+  s_522b27a9b8706c::t_c3df00b1d27c7c 220
+  s_522b27a9b8706c::t_846379d00dc8b3 1-20,22
+  s_522b27a9b8706c::t_ccffc52a51e14f 119-188
+  s_522b27a9b8706c::t_446a9bc65237fd 68-118
+  s_522b27a9b8706c::t_a8c3550893dfa1 21
+src/lint/options.rs
+  s_522b27a9b8706c::t_54156c2359b808 194
+  s_522b27a9b8706c::t_54cc5fe842f359 111-114,168-169,183-193,195-211
+  s_522b27a9b8706c::t_277e22ed87f145 212
+src/lint/design/primitive_time_value.rs
+  s_522b27a9b8706c::t_54156c2359b808 1-21,45-49
+  s_522b27a9b8706c::t_846b792c66b1cb 22,26,28-35,43,56,66-68,73,75-77,85,147,152-175
+  s_522b27a9b8706c::t_17114db0ad119d 23-25,27,36-42,44,50-55,57-65,69-72,74,78-84,86-146,148-151
+src/lint/modernization/legacy_date_time.rs
+  s_522b27a9b8706c::t_54156c2359b808 2-24,129-131
+  s_522b27a9b8706c::t_11f7bd75309bcc 69-74,76,91-96,98-117,125,141-145
+  s_522b27a9b8706c::t_da400340d5fb9e 97
+  s_522b27a9b8706c::t_bedca2c893bd79 26,29,44-49,51,58-62,64-68,77-90
+  s_522b27a9b8706c::t_c575c9f72a22ef 1,25,27-28,30-43,50,52-57,63,75,118-124,126-128,132-133,138-140,146
+  s_522b27a9b8706c::t_ab8da6a08b798c 134-137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d96b42d37b976ba9abe9759c14fb1d1e8d0f801f",
+  "prompts": {},
+  "sessions": {
+    "s_522b27a9b8706c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0390025d-f561-4f03-8871-72cce4785c47",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Dominik Hufnagel <dominik.hufnagel@buchner.de>"
+    }
+  }
+}
