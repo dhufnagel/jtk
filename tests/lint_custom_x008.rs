@@ -2,14 +2,18 @@
 
 mod common;
 use common::{fixed_with_options, violations_with_options};
-use jtk::lint::{RuleOptions, Selection, Settings, fix_with};
+use jtk::lint::{RuleOptions, Selection, Settings, fix_with, lint_file};
 
 /// The source after applying the safe and unsafe fixes of X008 with the options.
 fn unsafe_fixed(options: &str, source: &str) -> String {
+    fix_with(source, &settings(options), true).unwrap()
+}
+
+/// The settings that select X008 with the options.
+fn settings(options: &str) -> Settings {
     let options: RuleOptions = toml::from_str(options).unwrap();
     let selection = Selection::new(vec!["X008".to_string()], vec![]).unwrap();
-    let settings = Settings { options, ..selection.into() };
-    fix_with(source, &settings, true).unwrap()
+    Settings { options, ..selection.into() }
 }
 
 /// The example of GitHub issue #26.
@@ -157,4 +161,36 @@ fn annotation_visibility_no_fix_where_not_allowed() {
 
     assert_eq!(violations_with_options("X008", options, source).len(), 9);
     assert_eq!(unsafe_fixed(options, source), source);
+}
+
+/// Record constructors must be as visible as the record, accessors public; a public top-level type needs its own
+/// file. The fix leaves them alone.
+#[test]
+fn annotation_visibility_no_fix_for_records_and_other_files() {
+    let options = r#"X008 = { rules = [
+    { annotation = "Priv", visibility = "private" },
+    { annotation = "Pkg", visibility = "package-private" },
+    { annotation = "Pub", visibility = "public" },
+] }"#;
+    let source = "record R(int x) {
+    @Priv R(int x) { this.x = x; }
+    @Pkg public int x() { return x; }
+    @Priv R() { this(0); }
+    @Pkg public int twice() { return 2 * x; }
+}
+@Pub class D {}
+";
+
+    let settings = settings(options);
+    let diagnostics = lint_file(source, Some(std::path::Path::new("src/R.java")), &settings).unwrap();
+    let fixable: Vec<&str> = diagnostics.iter().filter(|d| !d.fix.is_empty()).map(|d| d.message.as_str()).collect();
+
+    assert_eq!(diagnostics.len(), 5);
+    assert_eq!(
+        fixable,
+        [
+            "Constructor 'R' is annotated with @Priv and must be private, not package-private",
+            "Method 'twice' is annotated with @Pkg and must be package-private, not public",
+        ]
+    );
 }

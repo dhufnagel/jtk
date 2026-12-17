@@ -536,6 +536,18 @@ pub enum AccessModifier {
     Private,
 }
 
+impl AccessModifier {
+    /// The access level as options and messages spell it, such as `package-private`.
+    pub fn label(self) -> &'static str {
+        match self {
+            AccessModifier::Public => "public",
+            AccessModifier::Protected => "protected",
+            AccessModifier::PackagePrivate => "package-private",
+            AccessModifier::Private => "private",
+        }
+    }
+}
+
 /// A regular expression that a name matches as a whole, as `.*Request` matches `OrderRequest` but not
 /// `OrderRequestRow`. Keeps the pattern as configured, for messages.
 #[derive(Debug, Clone)]
@@ -846,11 +858,11 @@ fn allowed_visibilities<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Ve
     if names.is_empty() {
         return Err(de::Error::custom("`visibility` must name at least one visibility"));
     }
-    names.iter().map(|name| access_modifier(name).map_err(de::Error::custom)).collect()
+    names.iter().map(|name| parse_visibility(name).map_err(de::Error::custom)).collect()
 }
 
-/// The access level spelt as in the options, such as `package-private`.
-fn access_modifier(name: &str) -> Result<AccessModifier, String> {
+/// The access level spelt as in the options, such as `package-private`, with an error that lists the valid ones.
+fn parse_visibility(name: &str) -> Result<AccessModifier, String> {
     match name {
         "public" => Ok(AccessModifier::Public),
         "protected" => Ok(AccessModifier::Protected),

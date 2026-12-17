@@ -18,7 +18,8 @@ use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{ClassKind, K, Modifier, Tree};
 
-use super::shared_b::{final_keywords, may_be_constant, modifier_removal};
+use super::shared_b::{final_keywords, may_be_constant};
+use crate::lint::tree::modifier_removal;
 
 pub fn check<'t>(tree: &'t Tree, context: &Context<'t>, diagnostics: &mut Vec<Diagnostic>) {
     let K::Vars(vars) = &tree.kind else { return };

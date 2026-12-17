@@ -22,30 +22,33 @@
 //! visibility: replace the access modifier, remove it for package-private, or write it before the other modifiers
 //! (after the annotations); annotations and comments stay where they are. No fix where Java does not allow the change:
 //! members of interfaces and annotation types, enum constructors, local classes, top-level types made protected or
-//! private, abstract methods made private, methods with `@Override` (their visibility depends on the supertype) and
-//! compact constructors. Without `rules` entries, the rule reports nothing; it is not in the default set.
+//! private or made public in a file of another name, abstract methods made private, methods with `@Override` (their
+//! visibility depends on the supertype), record accessors (always public) and canonical record constructors (as
+//! visible as the record). Without `rules` entries, the rule reports nothing; it is not in the default set.
 
 use std::ops::Range;
 
 use crate::lint::names::{has_configured_annotation, has_override};
 use crate::lint::naming::{access_modifier, is_field, is_interface_member};
 use crate::lint::options::{AccessModifier, VisibilityRule};
-use crate::lint::tree::{Context, span_removal_range};
+use crate::lint::tree::{Context, modifier_removal};
 use crate::lint::{Diagnostic, Edit, Rule};
-use jtk_parser::ast::{ClassKind, K, Modifier, Mods, Tree};
+use jtk_parser::ast::{ClassDecl, ClassKind, K, MethodDecl, Modifier, Mods, Tree};
 
 pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
-    let declaration = match &tree.kind {
-        K::Method(method) if method.ret.is_none() => Declaration::new("Constructor", &method.name, method.name_pos),
-        K::Method(method) => Declaration::new("Method", &method.name, method.name_pos),
-        K::Class(class) => Declaration::new("Type", &class.name, class.name_pos),
+    let (declaration, mods) = match &tree.kind {
+        K::Method(method) if method.ret.is_none() => {
+            (Declaration::of("Constructor", &method.name, method.name_pos), &method.mods)
+        }
+        K::Method(method) => (Declaration::of("Method", &method.name, method.name_pos), &method.mods),
+        K::Class(class) => (Declaration::of("Type", &class.name, class.name_pos), &class.mods),
+        // The variables of one declaration share its modifiers: one report for all.
         K::Vars(vars) if is_field(context) => match vars.first() {
-            Some(var) => Declaration::new("Field", &var.name, var.name_pos),
+            Some(var) => (Declaration::of("Field", &var.name, var.name_pos), &var.mods),
             None => return,
         },
         _ => return,
     };
-    let Some(mods) = modifiers(tree) else { return };
     let access = effective_access(tree, mods, context);
     let unit = context.ancestors[0];
     for rule in &context.options.annotation_visibility.rules {
@@ -68,18 +71,8 @@ struct Declaration<'t> {
 }
 
 impl<'t> Declaration<'t> {
-    fn new(kind: &'static str, name: &'t str, offset: usize) -> Self {
+    fn of(kind: &'static str, name: &'t str, offset: usize) -> Self {
         Declaration { kind, name, offset }
-    }
-}
-
-/// The modifiers of a type, method or field declaration; those of the first variable for `K::Vars`, which all share.
-fn modifiers(tree: &Tree) -> Option<&Mods> {
-    match &tree.kind {
-        K::Method(method) => Some(&method.mods),
-        K::Class(class) => Some(&class.mods),
-        K::Vars(vars) => vars.first().map(|var| &var.mods),
-        _ => None,
     }
 }
 
@@ -106,8 +99,8 @@ fn access_fix(tree: &Tree, mods: &Mods, rule: &VisibilityRule, context: &Context
         return None;
     }
     let edit = match (access_keyword(mods), target) {
-        (Some(keyword), AccessModifier::PackagePrivate) => keyword_removal(keyword, context.text),
-        (Some(keyword), _) => Edit::new(keyword, label(target)),
+        (Some(keyword), AccessModifier::PackagePrivate) => modifier_removal(keyword, context.text),
+        (Some(keyword), _) => Edit::new(keyword, target.label()),
         (None, _) => {
             let before = match mods.keywords.first() {
                 Some((_, first)) => first.start,
@@ -116,7 +109,7 @@ fn access_fix(tree: &Tree, mods: &Mods, rule: &VisibilityRule, context: &Context
                     context.tokens().next(after_annotations)?.start
                 }
             };
-            Edit::new(before..before, format!("{} ", label(target)))
+            Edit::new(before..before, format!("{} ", target.label()))
         }
     };
     Some(vec![edit])
@@ -124,27 +117,52 @@ fn access_fix(tree: &Tree, mods: &Mods, rule: &VisibilityRule, context: &Context
 
 /// Whether Java allows the declaration the visibility `target` once its access modifier changes: not for members of
 /// interfaces and annotation types (whose access only `private` methods with a body could change), local classes,
-/// enum constructors, top-level types other than public or package-private ones, private abstract methods, methods
-/// with `@Override` (which may not reduce the visibility they inherit) and compact constructors (which keep the
-/// record's).
+/// enum constructors, top-level types other than public or package-private ones or made public in a file of another
+/// name, private abstract methods, methods with `@Override` (which may not reduce the visibility they inherit), record
+/// accessors and canonical record constructors.
 fn can_have(tree: &Tree, mods: &Mods, target: AccessModifier, context: &Context) -> bool {
     if is_interface_member(context) || is_enum_constructor(tree, context) {
         return false;
     }
     match (&tree.kind, context.parent().map(|p| &p.kind)) {
-        (_, Some(K::CompilationUnit { .. })) => {
-            matches!(target, AccessModifier::Public | AccessModifier::PackagePrivate)
-        }
-        (_, Some(K::Class(_) | K::NewClass { .. })) => match &tree.kind {
-            K::Method(method) => {
-                !method.compact_ctor
-                    && !has_override(mods)
-                    && !(target == AccessModifier::Private && mods.has(Modifier::Abstract))
+        (K::Class(class), Some(K::CompilationUnit { .. })) => match target {
+            AccessModifier::Public => {
+                context.path.and_then(|path| path.file_stem()).is_none_or(|stem| stem == class.name.as_str())
             }
-            _ => true,
+            AccessModifier::PackagePrivate => true,
+            _ => false,
         },
+        (K::Method(method), Some(K::Class(class))) if class.kind == ClassKind::Record => {
+            !is_record_accessor(method, class)
+                && !is_canonical_constructor(method, class, context)
+                && can_change_method(method, mods, target)
+        }
+        (K::Method(method), Some(K::Class(_) | K::NewClass { .. })) => can_change_method(method, mods, target),
+        (_, Some(K::Class(_) | K::NewClass { .. })) => true,
         _ => false,
     }
+}
+
+fn can_change_method(method: &MethodDecl, mods: &Mods, target: AccessModifier) -> bool {
+    !method.compact_ctor && !has_override(mods) && !(target == AccessModifier::Private && mods.has(Modifier::Abstract))
+}
+
+/// Whether the method is the accessor of a record component: no parameters, the component's name.
+fn is_record_accessor(method: &MethodDecl, record: &ClassDecl) -> bool {
+    method.ret.is_some() && method.params.is_empty() && record.record_components.iter().any(|c| c.name == method.name)
+}
+
+/// Whether the constructor is the canonical one of the record: compact, or with the component types, as written.
+fn is_canonical_constructor(method: &MethodDecl, record: &ClassDecl, context: &Context) -> bool {
+    let type_text = |ty: Option<&Tree>| ty.map(|ty| context.source(ty));
+    method.ret.is_none()
+        && (method.compact_ctor
+            || method.params.len() == record.record_components.len()
+                && method
+                    .params
+                    .iter()
+                    .zip(&record.record_components)
+                    .all(|(param, component)| type_text(param.ty.as_deref()) == type_text(component.ty.as_deref())))
 }
 
 /// The range of the access modifier keyword, if any.
@@ -153,21 +171,11 @@ fn access_keyword(mods: &Mods) -> Option<Range<usize>> {
     mods.keywords.iter().find(|(modifier, _)| access.contains(modifier)).map(|(_, range)| range.clone())
 }
 
-/// The edit that removes the keyword: its whole line if nothing else is on it, otherwise with the spaces after it,
-/// or the spaces before it if it ends the line.
-fn keyword_removal(keyword: Range<usize>, text: &str) -> Edit {
-    let mut range = span_removal_range(keyword.clone(), text);
-    if range.end == keyword.end && text[keyword.end..].starts_with(['\n', '\r']) {
-        range.start = text[..keyword.start].trim_end_matches([' ', '\t']).len();
-    }
-    Edit::new(range, "")
-}
-
 fn message(declaration: &Declaration, rule: &VisibilityRule, access: AccessModifier) -> String {
     let Declaration { kind, name, .. } = declaration;
     let allowed = alternatives(&rule.visibility);
     let mut message =
-        format!("{kind} '{name}' is annotated with @{} and must be {allowed}, not {}", rule.annotation, label(access));
+        format!("{kind} '{name}' is annotated with @{} and must be {allowed}, not {}", rule.annotation, access.label());
     if let Some(reason) = &rule.message {
         message.push_str(": ");
         message.push_str(reason);
@@ -177,19 +185,10 @@ fn message(declaration: &Declaration, rule: &VisibilityRule, access: AccessModif
 
 /// The access levels as in "public, protected or package-private".
 fn alternatives(levels: &[AccessModifier]) -> String {
-    let labels: Vec<&str> = levels.iter().map(|level| label(*level)).collect();
+    let labels: Vec<&str> = levels.iter().map(|level| level.label()).collect();
     match labels.split_last() {
         Some((last, [])) => last.to_string(),
         Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
         None => String::new(),
-    }
-}
-
-fn label(access: AccessModifier) -> &'static str {
-    match access {
-        AccessModifier::Public => "public",
-        AccessModifier::Protected => "protected",
-        AccessModifier::PackagePrivate => "package-private",
-        AccessModifier::Private => "private",
     }
 }
