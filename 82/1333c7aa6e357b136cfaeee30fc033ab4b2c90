@@ -1,0 +1,25 @@
+src/lint/jpa/entity_constructor_visibility.rs
+  s_522b27a9b8706c::t_4d37ed7a40e47d 23-24,29,38-39,42-46,58,70
+src/lint/jpa/ordinal_enum_attribute.rs
+  s_522b27a9b8706c::t_2dfac0eb6549a0 22-24,26-27,36-38,81-84,87-88,91-95,100,105-123,148-150,161-162,247-248,255,257,263,273,277,284-286,288-292,304
+src/lint/jpa/shared.rs
+  s_522b27a9b8706c::t_91cf727dae35b4 10-18,24,70
+tests/lint_jpa.rs
+  s_522b27a9b8706c::t_0a175ec3eab7b8 132-159,383-387
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "821333c7aa6e357b136cfaeee30fc033ab4b2c90",
+  "prompts": {},
+  "sessions": {
+    "s_522b27a9b8706c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0390025d-f561-4f03-8871-72cce4785c47",
+        "model": "unknown"
+      },
+      "human_author": "Dominik Hufnagel <dominik.hufnagel@buchner.de>"
+    }
+  }
+}
