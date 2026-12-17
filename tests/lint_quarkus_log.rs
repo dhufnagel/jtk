@@ -159,18 +159,19 @@ fn exception_not_first_near_misses() {
 fn unescaped_quote_in_message_format_is_reported_and_fixed() {
     let source = quarkus(
         "    Log.infov(\"Can't send {0}\", id);\n    Log.warnv(\"Don't retry {0}, won't work\", id);\n    \
-         Log.infov(\"'{0}' is 'odd' {0}\", id);",
+         Log.infov(\"'{0}' is 'odd' {0}\", id);\n    Log.infov(\"Recalculating contract '{0}'\", id);",
     );
-    assert_eq!(violations("L012", &source), ["4:19 L012", "5:19 L012", "6:25 L012"]);
+    assert_eq!(violations("L012", &source), ["4:19 L012", "5:19 L012", "6:16 L012", "7:39 L012"]);
     assert_eq!(
         messages("L012", &source)[0],
-        "single quote in MessageFormat pattern is dropped and quotes the text up to the next one; write '' for an \
-         apostrophe"
+        "single quote in MessageFormat pattern is dropped and quotes the text up to the next one; write '' to print \
+         it"
     );
     let fixed = fixed("L012", &source);
     assert!(fixed.contains("Log.infov(\"Can''t send {0}\", id);"), "{fixed}");
     assert!(fixed.contains("Log.warnv(\"Don''t retry {0}, won''t work\", id);"), "{fixed}");
-    assert!(fixed.contains("Log.infov(\"'{0}' is ''odd'' {0}\", id);"), "{fixed}");
+    assert!(fixed.contains("Log.infov(\"''{0}'' is ''odd'' {0}\", id);"), "{fixed}");
+    assert!(fixed.contains("Log.infov(\"Recalculating contract ''{0}''\", id);"), "{fixed}");
     assert!(violations("L012", &fixed).is_empty());
 }
 

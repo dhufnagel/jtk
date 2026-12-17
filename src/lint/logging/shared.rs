@@ -286,10 +286,11 @@ fn printf_arguments(format: &str) -> Option<usize> {
 pub(super) struct MessageFormatPattern {
     /// The number of arguments it refers to: the highest argument index plus one.
     pub arguments: usize,
-    /// The byte offsets of single quotes that were probably meant as apostrophes: `MessageFormat` drops them and
-    /// takes the text up to the next single quote literally (`Can't send {0}` prints `Cant send {0}`). Those are
-    /// the quotes not written as `''`, except the two of a section that quotes a brace on purpose (`'{'`, `'{0}'`):
-    /// one that is closed, has a brace, and neither of whose quotes is between two letters (as in `can't`).
+    /// The byte offsets of single quotes that were probably meant as apostrophes or quotation marks: `MessageFormat`
+    /// drops them and takes the text up to the next single quote literally (`Can't send {0}` prints `Cant send {0}`,
+    /// `'{0}'` prints `{0}`). Those are the quotes not written as `''`, except the two of a section that quotes a
+    /// brace on purpose (`'{'`, `'{}'`): one that is closed, has a brace but no argument element (`{0}`, `{0,number}`:
+    /// a value was meant to be shown in quotes), and neither of whose quotes is between two letters (as in `can't`).
     pub stray_quotes: Vec<usize>,
 }
 
@@ -310,8 +311,10 @@ pub(super) fn message_format(pattern: &str) -> Option<MessageFormatPattern> {
                     let letter = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
                     letter(pattern[..at].chars().next_back()) && letter(pattern[at + 1..].chars().next())
                 };
+                let section = &pattern[i + 1..end];
                 let on_purpose = end < bytes.len()
-                    && pattern[i + 1..end].contains(['{', '}'])
+                    && section.contains(['{', '}'])
+                    && !has_argument_element(section)
                     && !is_apostrophe(i)
                     && !is_apostrophe(end);
                 if !on_purpose {
@@ -346,4 +349,13 @@ pub(super) fn message_format(pattern: &str) -> Option<MessageFormatPattern> {
         }
     }
     Some(MessageFormatPattern { arguments, stray_quotes })
+}
+
+/// Whether the text has a `MessageFormat` argument element: `{`, digits, then `}` or `,`.
+fn has_argument_element(text: &str) -> bool {
+    text.match_indices('{').any(|(i, _)| {
+        let rest = &text[i + 1..];
+        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+        digits > 0 && matches!(rest.as_bytes().get(digits), Some(b'}' | b','))
+    })
 }

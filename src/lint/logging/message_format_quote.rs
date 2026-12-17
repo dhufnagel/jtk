@@ -5,8 +5,9 @@
 //!
 //! Checks the `MessageFormat` style methods of JBoss Logging's `Logger` and Quarkus's `Log` (`infov` and the like, see
 //! `shared::log_call`) with a constant pattern and at least one argument after it: without arguments, JBoss Logging
-//! logs the pattern as is. Quotes written as `''` and sections that quote braces on purpose (`'{'`, `'{0}'`) are
-//! left alone (see `shared::message_format` for the details). Reported at the first such quote.
+//! logs the pattern as is. Quotes written as `''` and sections that quote braces on purpose (`'{'`) are left alone;
+//! a quoted argument element (`'{0}'`) is reported, as a value in quotation marks was surely meant and the message
+//! shows `{0}` instead (see `shared::message_format` for the details). Reported at the first such quote.
 //!
 //! Safe fix: doubles the quotes, so that the message shows the text as written. It is offered if the pattern is one
 //! string literal without escapes.
@@ -21,8 +22,8 @@ use crate::lint::tree::{Context, constant_string, strip_parens};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, LitKind, Tree};
 
-const MESSAGE: &str = "single quote in MessageFormat pattern is dropped and quotes the text up to the next one; write '' \
-                       for an apostrophe";
+const MESSAGE: &str = "single quote in MessageFormat pattern is dropped and quotes the text up to the next one; write '' to \
+                       print it";
 
 pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
     let Some(call) = log_call(tree, &context.ancestors, context) else { return };
