@@ -194,7 +194,7 @@ fn rule_labels(labels: &[&Case], context: &Context) -> Option<String> {
 }
 
 /// Whether a `break` in the statement ends the switch (not a loop or switch inside it).
-fn breaks_switch(statement: &Tree) -> bool {
+pub(super) fn breaks_switch(statement: &Tree) -> bool {
     match &statement.kind {
         K::Break(label) => label.is_none(),
         K::Lambda { .. } | K::Class(_) | K::NewClass { .. } => false,
