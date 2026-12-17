@@ -24,6 +24,8 @@ mod when_guard;
 mod path_of;
 mod string_formatted;
 
+mod class_can_be_record;
+
 use super::Rule;
 use jtk_parser::ast::Tag;
 
@@ -55,4 +57,5 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
         no_final_local_variable::check,
     ),
     (Rule::NoFinalField, &[Tag::Vars], no_final_field::check),
+    (Rule::ClassCanBeRecord, &[Tag::Class], class_can_be_record::check),
 ];

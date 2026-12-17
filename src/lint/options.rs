@@ -108,6 +108,8 @@ pub struct RuleOptions {
     pub package_type_constraint: PackageTypeConstraint,
     #[serde(rename = "X011")]
     pub import_control: ImportControl,
+    #[serde(rename = "M019")]
+    pub class_can_be_record: ClassCanBeRecord,
 }
 
 impl Default for RuleOptions {
@@ -161,7 +163,28 @@ impl Default for RuleOptions {
             required_supertype: RequiredSupertype::default(),
             package_type_constraint: PackageTypeConstraint::default(),
             import_control: ImportControl::default(),
+            class_can_be_record: ClassCanBeRecord::default(),
         }
+    }
+}
+
+/// The option `ignore-annotated` of M019, which GitHub issue #46 asks for: classes that a framework needs as classes.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct ClassCanBeRecord {
+    /// The annotations, by qualified name, of the classes to skip. A configured list replaces the default.
+    pub ignore_annotated: Vec<String>,
+}
+
+impl Default for ClassCanBeRecord {
+    /// JPA entities, embeddables and mapped superclasses, which cannot be records.
+    fn default() -> Self {
+        let jpa = ["Entity", "Embeddable", "MappedSuperclass"];
+        let ignore_annotated = ["jakarta.persistence", "javax.persistence"]
+            .iter()
+            .flat_map(|package| jpa.iter().map(move |name| format!("{package}.{name}")))
+            .collect();
+        ClassCanBeRecord { ignore_annotated }
     }
 }
 

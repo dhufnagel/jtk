@@ -89,6 +89,7 @@ runs, chosen for few false alarms:
 | `V008`, `V014` | hard-coded crypto keys, Unicode bidi control characters |
 | `A020`, `A101`, `B148`, `B174`, `L008`, `S030`, `S155` | issues SonarQube also reports: public constructors of abstract classes, commented-out code, `now()` without time zone, `return null` for collections, concatenated log messages, unnecessary default constructors, `collect(Collectors.toList())` (Java 16) |
 | `A065`, `E007`, `E008`, `J001`, `L012`, `M038`, `R001`, `R004`, `S165`, `S188`, `S189`, `T006` | from GitHub issues: methods that always return the same constant, `catch` clauses that only rethrow the caught exception (fix removes them), exceptions wrapped in a new instance of the same type, JPA enum attributes persisted by their ordinal (without `@Enumerated(EnumType.STRING)`), unescaped `'` in `MessageFormat` patterns of JBoss Logging and Quarkus `Log.infov(...)` calls, `"...".formatted` instead of `String.format` (Java 15), `@NotNull`/`@NotEmpty` on REST path parameters, `@QueryParam`, `@PathParam`, `@HeaderParam` and the like instead of `@RestQuery`, `@RestPath`, `@RestHeader`, ... in files that import from Quarkus REST, `opt.get()` in a lambda of `opt.map(...)` and the like, record accessors that only return their component, `Stream.of(a, b)` instead of `Arrays.stream(new T[] {a, b})` or `Arrays.asList(a, b).stream()`, `public` or `protected` JUnit 5 test classes, `@Nested` classes, test and lifecycle methods, which JUnit runs package-private |
+| `M019`, `B236` | from GitHub issues: classes that can be records (Java 16), raw uses of generic types (`List list = new ArrayList();`), of the JDK's and the project's |
 
 The other rules are the remaining Checkstyle checks, with Checkstyle's default properties and limits, and PMD rules
 (B016–B019, B022, B028, S004, S005, S010, S019, A010, A011, C022) with PMD's defaults:
@@ -254,11 +255,12 @@ Rules with parameters, with their defaults:
 | `J002` | `no-arg-visibility = "protected"`, the most visible access of the no-arg constructor of entities, embeddables and mapped superclasses (`public`, `protected`, `package-private` or `private`; Hibernate also works with `private`), not checked in abstract classes; `forbid-public = false`, whether all other public constructors are reported too |
 | `M064` | `only-annotated = []`, the annotations by qualified name of the classes whose fields are checked (all classes if empty), such as `"jakarta.enterprise.context.ApplicationScoped"`, matched as in `A002` |
 | `T068` | `allow-default-for-single-argument = false`; with `true`, parameterized tests with a single argument (one parameter besides an injected `TestInfo` or `TestReporter`) may keep the default name |
+| `M019` | `ignore-annotated = ["jakarta.persistence.Entity", "jakarta.persistence.Embeddable", "jakarta.persistence.MappedSuperclass", "javax.persistence.Entity", "javax.persistence.Embeddable", "javax.persistence.MappedSuperclass"]`, the annotations by qualified name of classes to skip, as in `A002` (a configured list replaces the default) |
 
 Violations are suppressed by `// jtk:ignore` or `// jtk:ignore[S001]` on their line, and by
 `@SuppressWarnings("jtk:S001")` on an enclosing declaration. Existing Checkstyle and PMD suppressions apply to the
 equivalent rules: `@SuppressWarnings` with `"checkstyle:needbraces"`, `"NeedBraces"`, `"PMD.ControlStatementBraces"`,
-`"PMD"` or `"unused"`, and `// NOPMD`.
+`"PMD"` or `"unused"`, and `// NOPMD`; `"rawtypes"` (B236) and `"ClassCanBeRecord"` (M019) as in javac and IntelliJ.
 
 `jtk check` lints each file on the formatter's thread, sharing the parse of the file with the formatter. With the rules
 that Checkstyle and PMD also have, `jtk lint` is 17 to 23 times faster than Checkstyle and 2.6 to 16 times faster than

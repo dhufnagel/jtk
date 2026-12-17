@@ -79,3 +79,12 @@ pub fn file_violations_with_options(code: &str, options: &str, path: &str, sourc
     let diagnostics = lint_file(source, Some(Path::new(path)), &settings).unwrap();
     diagnostics.iter().map(|d| format!("{} {}", located(source, d), d.message)).collect()
 }
+
+/// The violations of the rules whose code starts with `code`, as `line:column CODE`, linted with the project-wide
+/// index of the project's files `others` and `source` itself.
+pub fn violations_in_project(code: &str, source: &str, others: &[&str]) -> Vec<String> {
+    let indexes = others.iter().chain([&source]).map(|text| jtk::lint::ProjectIndex::of_file(text));
+    let project = Some(std::sync::Arc::new(jtk::lint::ProjectIndex::merge(indexes)));
+    let settings = Settings { project, ..selection(code).into() };
+    lint_file(source, None, &settings).unwrap().iter().map(|d| located(source, d)).collect()
+}

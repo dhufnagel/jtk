@@ -301,6 +301,8 @@ rules! {
     RestrictedCall "X001" [] [],
     RequiredSupertype "X009" [] [],
     ImportControl "X011" [] [],
+    ClassCanBeRecord "M019" [] [],
+    RawType "B236" [] [],
 }
 
 impl Rule {
@@ -308,6 +310,7 @@ impl Rule {
     fn java_version(self) -> u32 {
         match self {
             Rule::InstanceofPattern => 16,
+            Rule::ClassCanBeRecord => 16,
             Rule::PathOf => 11,
             Rule::CollectorToList => 16,
             Rule::ReturnNullCollection => 9,
@@ -338,7 +341,8 @@ impl Rule {
             "T001", "T004", "T005", "T009", "T025", "T032", "T033", "T035", "T037", "T040", "T049", "T060", "T062",
             "V008", "V014", // Rules that SonarQube's default profile also reports.
             "A020", "A101", "B148", "B174", "L008", "S030", "S155", // Rules asked for in GitHub issues.
-            "S188", "S165", "S189", "R001", "A065", "M038", "R004", "L012", "J001", "E007", "E008", "T006",
+            "S188", "S165", "S189", "R001", "A065", "M038", "R004", "L012", "J001", "E007", "E008", "T006", "M019",
+            "B236",
         ];
         DEFAULT.contains(&self.code()) || self.code().starts_with('N') && self.code() <= "N012"
     }
@@ -527,12 +531,14 @@ pub struct Settings {
 impl Settings {
     /// Whether a selected rule needs the names used in the whole project to check the file's text: J001 only for
     /// files that may declare JPA entities, X009 only for files that mention an annotation of its rules, so that
-    /// linting a single file need not read the whole project.
+    /// linting a single file need not read the whole project. B236 needs it for the generic types of the project,
+    /// which any file may use; the default set reads the project for T006 anyway.
     pub fn needs_project(&self, text: &str) -> bool {
         self.selection.includes(Rule::UnusedMethod)
             || self.selection.includes(Rule::PublicTest)
             || self.selection.includes(Rule::OrdinalEnumAttribute) && jpa::may_declare_persistent_types(text)
             || self.selection.includes(Rule::RequiredSupertype) && custom::may_need_supertypes(&self.options, text)
+            || self.selection.includes(Rule::RawType)
     }
 }
 
