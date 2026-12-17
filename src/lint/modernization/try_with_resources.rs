@@ -11,12 +11,16 @@
 //! the single variable with an initializer directly precedes the `try`, the `finally` block does nothing but close
 //! it, the variable is neither assigned in the `try` block nor named in a `catch` clause or after the `try`, and no
 //! comment is in the declaration, between it and the `try` or in the removed `finally`. Safe without `catch`
-//! clauses, as the issue asks; with them unsafe (they stay), as they would then also catch the exceptions of opening
-//! and closing the resource, and run after it is closed. In both cases an exception of `close()` no longer replaces
-//! one of the `try` block but is added to it as suppressed, which is the point of the construct.
+//! clauses and with a declared type known to be `AutoCloseable` (common JDK streams, readers, writers, channels,
+//! JDBC resources and a few more, by simple name), as the issue asks; unsafe otherwise: other types may only have a
+//! `close()` method (StAX's `XMLStreamReader`), which does not compile as a resource, and `catch` clauses (they stay)
+//! would also catch the exceptions of opening and closing the resource, and run after it is closed. In both cases an
+//! exception of `close()` no longer replaces one of the `try` block but is added to it as suppressed, which is the
+//! point of the construct.
 
-use std::ops::Range;
-
+use crate::lint::modernization::enhanced_switch::statements;
+use crate::lint::modernization::identical_catch::assigns;
+use crate::lint::names::{qualified_name, simple_name};
 use crate::lint::tree::{Context, occurs_as_word, strip_parens};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, LitKind, Tree, VarDecl};
@@ -44,24 +48,25 @@ pub fn check(statement: &Tree, context: &Context, diagnostics: &mut Vec<Diagnost
     let fixable = before.last().is_some_and(|d| std::ptr::eq(d, declaration))
         && declared(declaration, name).is_some_and(|v| v.init.is_some())
         && matches!(&declaration.kind, K::Vars(vars) if vars.len() == 1)
-        && matches!(non_empty(finally_statements).as_slice(), [only] if closed_variable(only) == Some(name))
+        && matches!(statements(finally_statements).as_slice(), [only] if closed_variable(only) == Some(name))
         && !assigns(block, name)
         && !catches.iter().any(|c| occurs_as_word(name, &text[c.start..c.block.end]))
         && !occurs_as_word(name, &text[statement.end..parent.end])
-        && !has_comment(context, declaration.start..statement.start)
-        && !has_comment(context, removed_finally.clone());
+        && !context.tokens().has_comment(declaration.start..statement.start)
+        && !context.tokens().has_comment(removed_finally.clone());
     if !fixable {
         diagnostics.push(diagnostic);
         return;
     }
-    let resource = text[declaration.start..declaration.end].trim_end().trim_end_matches(';').trim_end();
+    let resource = context.source(declaration).trim_end_matches(';').trim_end();
     let try_end = statement.start + "try".len();
     let edits = vec![
         Edit::new(declaration.start..statement.start, ""),
         Edit::new(try_end..try_end, format!(" ({resource})")),
         Edit::new(removed_finally, ""),
     ];
-    diagnostics.push(if catches.is_empty() { diagnostic.with_fix(edits) } else { diagnostic.with_unsafe_fix(edits) });
+    let is_safe = catches.is_empty() && declared(declaration, name).is_some_and(is_known_auto_closeable);
+    diagnostics.push(if is_safe { diagnostic.with_fix(edits) } else { diagnostic.with_unsafe_fix(edits) });
 }
 
 /// The variable a statement of a `finally` block closes: `r.close();` or `if (r != null) r.close();`, also with
@@ -83,7 +88,7 @@ fn closed_variable(statement: &Tree) -> Option<&str> {
                 _ => return None,
             };
             let closed = match &then.kind {
-                K::Block { stmts, .. } => match non_empty(stmts).as_slice() {
+                K::Block { stmts, .. } => match statements(stmts).as_slice() {
                     [only] => closed_variable(only)?,
                     _ => return None,
                 },
@@ -101,22 +106,33 @@ fn declared<'t>(statement: &'t Tree, name: &str) -> Option<&'t VarDecl> {
     vars.iter().find(|v| v.name == name)
 }
 
-fn non_empty(statements: &[Tree]) -> Vec<&Tree> {
-    statements.iter().filter(|s| !matches!(s.kind, K::Empty)).collect()
-}
-
-/// Whether the tree assigns the variable (`r = ...`, `r += ...`, `r++`): a resource variable is final.
-fn assigns(tree: &Tree, name: &str) -> bool {
-    let is_variable = |t: &Tree| matches!(&strip_parens(t).kind, K::Ident(n) if n == name);
-    let mut found = match &tree.kind {
-        K::Assign { lhs, .. } => is_variable(lhs),
-        K::Unary { op, expr, .. } => (op == "++" || op == "--") && is_variable(expr),
-        _ => false,
-    };
-    tree.for_each_child(&mut |child| found = found || assigns(child, name));
-    found
-}
-
-fn has_comment(context: &Context, range: Range<usize>) -> bool {
-    context.tokens().has_comment(range)
+/// Whether the variable's declared type is one of the common JDK types that are `AutoCloseable`, by simple name:
+/// streams, readers and writers (but not StAX's `XMLStreamReader` and the like, which only have a `close()`), channels,
+/// JDBC resources and a few more. Other types, and `var`, are unknown without a classpath.
+fn is_known_auto_closeable(variable: &VarDecl) -> bool {
+    const TYPES: &[&str] = &[
+        "AutoCloseable",
+        "Closeable",
+        "Connection",
+        "Statement",
+        "PreparedStatement",
+        "CallableStatement",
+        "ResultSet",
+        "Scanner",
+        "Socket",
+        "ServerSocket",
+        "ZipFile",
+        "JarFile",
+        "RandomAccessFile",
+        "Formatter",
+        "PrintStream",
+        "Stream",
+        "DirectoryStream",
+        "FileSystem",
+        "WatchService",
+    ];
+    const SUFFIXES: &[&str] = &["InputStream", "OutputStream", "Reader", "Writer", "Channel"];
+    let Some(name) = variable.ty.as_deref().and_then(qualified_name) else { return false };
+    let name = simple_name(&name);
+    !name.starts_with("XML") && (TYPES.contains(&name) || SUFFIXES.iter().any(|suffix| name.ends_with(suffix)))
 }

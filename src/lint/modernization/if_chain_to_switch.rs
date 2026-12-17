@@ -26,35 +26,35 @@
 //! written (empty) where the chain has no `else` but `null` must not throw or a pattern switch must be exhaustive.
 //! Unsafe because the types are unknown: the selector may not be a `String` or the enum (`Object o` with
 //! `"a".equals(o)`), and a type may dominate a later one (`CharSequence` before `String`), which does not compile.
-//! No fix with comments outside the bodies, duplicate labels, or a body with a `break` that would end the switch
-//! or a `yield`.
+//! No fix with comments outside the bodies, duplicate labels, a body with a `break` that would end the switch or a
+//! `yield`, or a pattern variable named after the chain (flow scoping can keep it in scope after an `if`).
 //!
 //! Option `min-branches`: the number of matching conditions that makes a chain reported.
 
 use crate::lint::modernization::enhanced_switch::breaks_switch;
 use crate::lint::modernization::instanceof_pattern::is_name_or_field;
+use crate::lint::modernization::text_block::line_indentation;
 use crate::lint::names::declared_type_decls;
-use crate::lint::tree::{Context, strip_parens};
+use crate::lint::tree::{Context, for_each_descendant, occurs_as_word, strip_parens};
 use crate::lint::{Diagnostic, Edit, Rule};
-use jtk_parser::ast::{ClassKind, K, LitKind, Tree};
+use jtk_parser::ast::{ClassDecl, ClassKind, K, LitKind, Tree};
 
 pub fn check(statement: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
-    let K::If { cond, .. } = &statement.kind else { return };
-    let Some(first) = test(cond, context) else { return };
+    let K::If { cond, then, else_ } = &statement.kind else { return };
+    let Some(first) = case_test(cond, context) else { return };
     if continues_chain(statement, &first, context) {
         return;
     }
-    let mut cases = vec![(first, statement)];
-    let mut current = statement;
+    let mut cases = vec![(first, &**then)];
+    let mut rest = else_.as_deref();
     let default = loop {
-        let K::If { else_, .. } = &current.kind else { unreachable!() };
-        let Some(next) = else_.as_deref() else { break None };
-        let K::If { cond, .. } = &next.kind else { break Some(next) };
-        match test(cond, context) {
-            Some(test) if test.joins(&cases[0].0) => cases.push((test, next)),
+        let Some(next) = rest else { break None };
+        let K::If { cond, then, else_ } = &next.kind else { break Some(next) };
+        match case_test(cond, context) {
+            Some(test) if test.joins(&cases[0].0) => cases.push((test, then)),
             _ => break Some(next),
         }
-        current = next;
+        rest = else_.as_deref();
     };
     if cases.len() < context.options.if_chain_to_switch.min_branches {
         return;
@@ -62,48 +62,51 @@ pub fn check(statement: &Tree, context: &Context, diagnostics: &mut Vec<Diagnost
     let selector = cases[0].0.selector;
     let message = format!("if-else chain over {selector} can be a switch");
     let diagnostic = Diagnostic::new(Rule::IfChainToSwitch, statement.start, message);
-    diagnostics.push(match switch(statement, &cases, default, context) {
+    diagnostics.push(match switch_edit(statement, &cases, default, context) {
         Some(edit) => diagnostic.with_unsafe_fix(vec![edit]),
         None => diagnostic,
     });
 }
 
 /// What a condition tests.
-struct Test<'t> {
+struct CaseTest<'t> {
     /// The source of the tested name or field.
     selector: &'t str,
-    kind: Kind<'t>,
+    kind: LabelKind<'t>,
     /// The sources of the case labels.
     labels: Vec<&'t str>,
     /// Whether the test throws when the selector is `null` (`s.equals("a")`).
     throws_on_null: bool,
+    /// The names of the pattern variables the test declares.
+    bindings: Vec<&'t str>,
 }
 
 #[derive(PartialEq)]
-enum Kind<'t> {
+enum LabelKind<'t> {
     String,
     /// The enum's simple name.
     Enum(&'t str),
     Pattern,
 }
 
-impl Test<'_> {
-    fn joins(&self, other: &Test) -> bool {
+impl CaseTest<'_> {
+    fn joins(&self, other: &CaseTest) -> bool {
         self.selector == other.selector && self.kind == other.kind
     }
 }
 
 /// What the condition tests, if it can be a case label.
-fn test<'t>(condition: &'t Tree, context: &Context<'t>) -> Option<Test<'t>> {
+fn case_test<'t>(condition: &'t Tree, context: &Context<'t>) -> Option<CaseTest<'t>> {
     let condition = strip_parens(condition);
     match &condition.kind {
         K::Binary { op, lhs, rhs } if op == "||" => {
-            let (mut left, right) = (test(lhs, context)?, test(rhs, context)?);
-            if !left.joins(&right) || left.kind == Kind::Pattern {
+            let (mut left, right) = (case_test(lhs, context)?, case_test(rhs, context)?);
+            if !left.joins(&right) || left.kind == LabelKind::Pattern {
                 return None;
             }
             left.labels.extend(right.labels);
             left.throws_on_null |= right.throws_on_null;
+            left.bindings.extend(right.bindings);
             Some(left)
         }
         K::Binary { op, lhs, rhs } if op == "==" => {
@@ -112,11 +115,12 @@ fn test<'t>(condition: &'t Tree, context: &Context<'t>) -> Option<Test<'t>> {
                 Some(constant) => (lhs, constant),
                 None => (rhs, enum_constant(lhs, context)?),
             };
-            is_name_or_field(selector).then(|| Test {
+            is_name_or_field(selector).then(|| CaseTest {
                 selector: context.source(selector),
-                kind: Kind::Enum(enum_name),
+                kind: LabelKind::Enum(enum_name),
                 labels: vec![constant],
                 throws_on_null: false,
+                bindings: Vec::new(),
             })
         }
         K::MethodInvocation { select, args, .. } => {
@@ -133,21 +137,23 @@ fn test<'t>(condition: &'t Tree, context: &Context<'t>) -> Option<Test<'t>> {
             } else {
                 return None;
             };
-            is_name_or_field(selector).then(|| Test {
+            is_name_or_field(selector).then(|| CaseTest {
                 selector: context.source(selector),
-                kind: Kind::String,
+                kind: LabelKind::String,
                 labels: vec![context.source(literal)],
                 throws_on_null,
+                bindings: Vec::new(),
             })
         }
         K::InstanceOf { expr, target } => {
             let expr = strip_parens(expr);
             let is_pattern = matches!(target.kind, K::BindingPattern { .. } | K::RecordPattern { .. });
-            (is_pattern && is_name_or_field(expr)).then(|| Test {
+            (is_pattern && is_name_or_field(expr)).then(|| CaseTest {
                 selector: context.source(expr),
-                kind: Kind::Pattern,
+                kind: LabelKind::Pattern,
                 labels: vec![context.source(target)],
                 throws_on_null: false,
+                bindings: bindings(target),
             })
         }
         _ => None,
@@ -155,23 +161,21 @@ fn test<'t>(condition: &'t Tree, context: &Context<'t>) -> Option<Test<'t>> {
 }
 
 /// Whether the `if` is the `else` of an `if` whose condition belongs to the same chain, which is reported there.
-fn continues_chain(statement: &Tree, first: &Test, context: &Context) -> bool {
+fn continues_chain(statement: &Tree, first: &CaseTest, context: &Context) -> bool {
     let Some(parent) = context.parent() else { return false };
     let K::If { cond, else_: Some(else_), .. } = &parent.kind else { return false };
-    std::ptr::eq(&**else_, statement) && test(cond, context).is_some_and(|t| t.joins(first))
+    std::ptr::eq(&**else_, statement) && case_test(cond, context).is_some_and(|t| t.joins(first))
 }
 
 /// `Color.RED` or `RED` naming a constant of an enum declared in the file: the enum's simple name and the constant.
 fn enum_constant<'t>(tree: &'t Tree, context: &Context<'t>) -> Option<(&'t str, &'t str)> {
     let unit: &'t Tree = context.ancestors.first()?;
     let enums = declared_type_decls(unit).into_iter().filter(|(_, class)| class.kind == ClassKind::Enum);
-    let has_constant =
-        |class: &jtk_parser::ast::ClassDecl, name: &str| class.enum_constants.iter().any(|c| c.name == name);
+    let has_constant = |class: &ClassDecl, name: &str| class.enum_constants.iter().any(|c| c.name == name);
     match &tree.kind {
         K::MemberSelect { expr, name } => {
             let K::Ident(type_name) = &expr.kind else { return None };
-            let mut enums = enums;
-            let found = enums.any(|(_, class)| class.name == *type_name && has_constant(class, name));
+            let found = enums.into_iter().any(|(_, class)| class.name == *type_name && has_constant(class, name));
             found.then_some((type_name.as_str(), name.as_str()))
         }
         K::Ident(name) => context.ancestors.iter().rev().find_map(|ancestor| match &ancestor.kind {
@@ -189,16 +193,14 @@ fn is_string_literal(tree: &Tree) -> bool {
 }
 
 /// The edit that writes the chain as a switch, if that keeps the code valid apart from the types.
-fn switch(statement: &Tree, cases: &[(Test, &Tree)], default: Option<&Tree>, context: &Context) -> Option<Edit> {
+fn switch_edit(
+    statement: &Tree,
+    cases: &[(CaseTest, &Tree)],
+    default: Option<&Tree>,
+    context: &Context,
+) -> Option<Edit> {
     let text = context.text;
-    let bodies: Vec<&Tree> = cases
-        .iter()
-        .map(|(_, branch)| match &branch.kind {
-            K::If { then, .. } => &**then,
-            _ => unreachable!(),
-        })
-        .chain(default)
-        .collect();
+    let bodies: Vec<&Tree> = cases.iter().map(|(_, body)| *body).chain(default).collect();
     let in_body = |offset: usize| bodies.iter().any(|b| b.start <= offset && offset < b.end);
     if context.tokens().comments_in(statement.start..statement.end).any(|c| !in_body(c.start))
         || bodies.iter().any(|b| breaks_switch(b) || has_yield(b))
@@ -209,16 +211,24 @@ fn switch(statement: &Tree, cases: &[(Test, &Tree)], default: Option<&Tree>, con
     if labels.iter().enumerate().any(|(i, label)| labels[..i].contains(label)) {
         return None;
     }
-    let indent = line_indent(statement.start, text);
+    // A pattern variable of a branch that cannot complete normally while the others can is in scope after the
+    // chain (`if (!(o instanceof A a)) ...`-like flow scoping), but not after a switch.
+    let block_end =
+        context.ancestors.iter().rev().find(|a| matches!(a.kind, K::Block { .. })).map_or(text.len(), |b| b.end);
+    let after = &text[statement.end..block_end];
+    if cases.iter().flat_map(|(test, _)| &test.bindings).any(|name| occurs_as_word(name, after)) {
+        return None;
+    }
+    let indent = line_indentation(statement.start, text);
     let mut code = format!("switch ({}) {{\n", cases[0].0.selector);
-    for ((test, _), body) in cases.iter().zip(&bodies) {
+    for (test, body) in cases {
         code.push_str(&format!("{indent}case {} -> {}\n", test.labels.join(", "), arm(body, context)));
     }
     let throws_on_null = cases.iter().any(|(test, _)| test.throws_on_null);
     let default_label = if throws_on_null { "default" } else { "case null, default" };
     match default {
         Some(body) => code.push_str(&format!("{indent}{default_label} -> {}\n", arm(body, context))),
-        None if !throws_on_null || cases[0].0.kind == Kind::Pattern => {
+        None if !throws_on_null || cases[0].0.kind == LabelKind::Pattern => {
             code.push_str(&format!("{indent}{default_label} -> {{}}\n"));
         }
         None => {}
@@ -236,15 +246,24 @@ fn arm(body: &Tree, context: &Context) -> String {
     }
 }
 
+/// The names of the variables a pattern declares, nested ones included.
+fn bindings<'t>(pattern: &'t Tree) -> Vec<&'t str> {
+    let mut names = Vec::new();
+    let mut add = |tree: &'t Tree| {
+        if let K::BindingPattern { var } = &tree.kind {
+            names.push(var.name.as_str());
+        }
+    };
+    add(pattern);
+    for_each_descendant(pattern, &mut |tree, _| {
+        add(tree);
+        true
+    });
+    names
+}
+
 fn has_yield(tree: &Tree) -> bool {
     let mut found = matches!(tree.kind, K::Yield(_));
     tree.for_each_child(&mut |child| found = found || has_yield(child));
     found
-}
-
-/// The whitespace before the first non-blank character on the offset's line.
-fn line_indent(offset: usize, text: &str) -> &str {
-    let line_start = text[..offset].rfind('\n').map_or(0, |i| i + 1);
-    let line = &text[line_start..];
-    &line[..line.len() - line.trim_start_matches([' ', '\t']).len()]
 }

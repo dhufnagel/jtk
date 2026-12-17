@@ -520,3 +520,64 @@ fn try_with_resources_needs_java_7() {
     assert!(violations_in_java("M023", 6, source).is_empty());
     assert_eq!(violations_in_java("M023", 7, source), ["4:9 M023"]);
 }
+
+/// Flow scoping keeps `i` in scope after the `if` chain, as the other branches cannot complete normally; not after a
+/// switch.
+#[test]
+fn no_fix_when_a_pattern_variable_is_used_after_the_chain() {
+    let source = r#"class A {
+    int f(Object o) {
+        if (o instanceof Integer i) {
+        } else if (o instanceof String t) {
+            throw new IllegalStateException(t);
+        } else if (o instanceof Long l) {
+            throw new IllegalStateException();
+        } else {
+            throw new IllegalStateException();
+        }
+        return i;
+    }
+}
+"#;
+
+    assert_eq!(violations("M021", source), ["3:9 M021"]);
+    assert_eq!(unsafe_fixed("M021", source), source);
+}
+
+/// A type with a `close()` method need not be `AutoCloseable`, as StAX's `XMLStreamReader`: the fix is unsafe for
+/// types other than the common JDK resources and for `var`.
+#[test]
+fn unknown_resource_type_has_unsafe_fix() {
+    let source = r#"class A {
+    void f(XMLInputFactory factory, Reader input) throws Exception {
+        XMLStreamReader xml = factory.createXMLStreamReader(input);
+        try {
+            xml.next();
+        } finally {
+            xml.close();
+        }
+        var in = open();
+        try {
+            use(in);
+        } finally {
+            in.close();
+        }
+    }
+}
+"#;
+    let expected = r#"class A {
+    void f(XMLInputFactory factory, Reader input) throws Exception {
+        try (XMLStreamReader xml = factory.createXMLStreamReader(input)) {
+            xml.next();
+        }
+        try (var in = open()) {
+            use(in);
+        }
+    }
+}
+"#;
+
+    assert_eq!(violations("M023", source), ["4:9 M023", "10:9 M023"]);
+    assert_eq!(fixed("M023", source), source);
+    assert_eq!(unsafe_fixed("M023", source), expected);
+}

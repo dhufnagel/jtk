@@ -76,7 +76,7 @@ fn last_case(group: &[Case]) -> &Case {
 }
 
 /// The statements of a group or block without empty statements.
-fn statements(statements: &[Tree]) -> Vec<&Tree> {
+pub(super) fn statements(statements: &[Tree]) -> Vec<&Tree> {
     statements.iter().filter(|s| !matches!(s.kind, K::Empty)).collect()
 }
 

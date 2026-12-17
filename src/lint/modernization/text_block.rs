@@ -71,7 +71,7 @@ fn ends_with_newline_escape(content: &str) -> bool {
     backslashes % 2 == 0
 }
 
-fn line_indentation(offset: usize, text: &str) -> &str {
+pub(super) fn line_indentation(offset: usize, text: &str) -> &str {
     let line_start = text[..offset].rfind('\n').map_or(0, |i| i + 1);
     let line = &text[line_start..];
     &line[..line.len() - line.trim_start_matches([' ', '\t']).len()]
