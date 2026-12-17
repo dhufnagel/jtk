@@ -1353,3 +1353,50 @@ fn required_and_unnecessary_permits_are_opposites() {
         jtk(&d, &["lint", "--java", "17", "--select", "M", "--extend-select", "M016", &d.path("A.java")]);
     assert_eq!(codes(&out), ["M016"], "{err}");
 }
+
+/// The configuration of GitHub issue #28.
+#[test]
+fn package_type_constraint_options() {
+    let source = "package com.acme.api;\n\npublic class OrderService {}\n";
+    let config = r#"[lint]
+select = ["X010"]
+
+[lint.options]
+X010 = { rules = [
+  { packages = "**.api", kind = "record", visibility = "public",
+    except-extends = ["AttributeConverter"], except-annotated = ["Path", "ApplicationScoped"] },
+] }
+"#;
+    let d = Dir::new("package-type-constraint", &[("jtk.toml", config), ("A.java", source)]);
+
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+
+    assert!(
+        out.contains(
+            ":3:14: X010 Type 'OrderService' in package 'com.acme.api' must be a public record (rule for '**.api'), \
+             not a public class"
+        ),
+        "{out}"
+    );
+}
+
+#[test]
+fn package_type_constraint_option_errors() {
+    let d = Dir::new("package-type-constraint-errors", &[("A.java", "class A {}\n")]);
+    for (options, error) in [
+        ("rules = [{ packages = \"**.api\" }]", "needs `kind` or `visibility`"),
+        ("rules = [{ packages = \"**.api\", kind = \"dto\" }]", "unknown variant `dto`"),
+        ("rules = [{ packages = \"**.api\", visibility = [\"package\"] }]", "unknown variant `package`"),
+        ("rules = [{ packages = \"**.[api\", kind = \"record\" }]", "**/[api"),
+        ("rules = [{ kind = \"record\" }]", "missing field `packages`"),
+        ("rules = [{ packages = \"**.api\", kind = \"record\", except = [] }]", "unknown field `except`"),
+    ] {
+        let config = format!("[lint]\nselect = [\"X010\"]\n\n[lint.options]\nX010 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{options}: {err}");
+    }
+}

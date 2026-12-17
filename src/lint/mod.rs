@@ -277,6 +277,7 @@ rules! {
     UnnecessaryOptionalGet "S165" [] [],
     StreamOf "S189" [] [],
     ForbiddenName "X005" [] [],
+    PackageTypeConstraint "X010" [] [],
     RedundantPathParamConstraint "R001" [] [],
     SameReturnValue "A065" [] [],
     TestMethodPrefix "T007" [] [],
