@@ -83,6 +83,8 @@ pub struct RuleOptions {
     pub path_segment_name: RestNamePattern,
     #[serde(rename = "R002", deserialize_with = "query_param_name")]
     pub query_param_name: RestNamePattern,
+    #[serde(rename = "T068")]
+    pub parameterized_test_name: ParameterizedTestName,
 }
 
 impl Default for RuleOptions {
@@ -124,6 +126,7 @@ impl Default for RuleOptions {
             test_method_prefix: TestMethodPrefix::default(),
             path_segment_name: RestNamePattern::new(PATH_SEGMENT_NAME),
             query_param_name: RestNamePattern::new(QUERY_PARAM_NAME),
+            parameterized_test_name: ParameterizedTestName::default(),
         }
     }
 }
@@ -291,6 +294,14 @@ impl Default for TestMethodPrefix {
     fn default() -> Self {
         TestMethodPrefix { prefixes: strings(&["test"]) }
     }
+}
+
+/// Whether T068 allows the default display name for parameterized tests with a single argument, as GitHub issue #56
+/// asks.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct ParameterizedTestName {
+    pub allow_default_for_single_argument: bool,
 }
 
 /// The option `ignore-annotated` of A002, which has no counterpart in Checkstyle FinalClass or PMD

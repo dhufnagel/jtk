@@ -8,6 +8,7 @@ mod incomplete_mockito_call;
 mod malformed_test;
 mod mixed_junit_versions;
 mod non_static_class_fixture;
+mod parameterized_test_name;
 mod self_assertion;
 mod shared;
 mod simplifiable_assertion;
@@ -36,4 +37,5 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::StaticMock, &[Tag::Vars], static_mock::check),
     (Rule::IncompleteMockitoCall, &[Tag::MethodInvocation], incomplete_mockito_call::check),
     (Rule::TestMethodPrefix, &[Tag::Method], test_method_prefix::check),
+    (Rule::ParameterizedTestName, &[Tag::Method], parameterized_test_name::check),
 ];

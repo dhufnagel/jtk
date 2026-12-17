@@ -280,6 +280,7 @@ rules! {
     TestMethodPrefix "T007" [] [],
     PathSegmentName "R003" [] [],
     QueryParamName "R002" [] [],
+    ParameterizedTestName "T068" [] [],
 }
 
 impl Rule {

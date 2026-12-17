@@ -1116,3 +1116,27 @@ fn query_param_name_options() {
         assert!(err.contains(error), "{err}");
     }
 }
+
+#[test]
+fn parameterized_test_name_options() {
+    let source = r#"import org.junit.jupiter.params.ParameterizedTest;
+
+class DueDateTest {
+    @ParameterizedTest void one(String invoice) {}
+    @ParameterizedTest void two(String invoice, int days) {}
+}
+"#;
+    let d = Dir::new("parameterized-test-name", &[("jtk.toml", "[lint]\nselect = [\"T068\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["4", "5"], "{out}");
+
+    let config = "[lint]\nselect = [\"T068\"]\n\n[lint.options]\nT068 = { allow-default-for-single-argument = true }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["5"], "{out}");
+
+    std::fs::write(d.path("jtk.toml"), "[lint.options.T068]\nallow-default = true\n").unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown field `allow-default`"), "{err}");
+}

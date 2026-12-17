@@ -60,6 +60,8 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 
 **Nachtrag 15.12.2026:** M038 (`String.format` statt `formatted`, GitHub-Issue #39) ist umgesetzt und laut Issue im Standard-Set, obwohl der Katalog sie nicht mit ★ markiert. Wie im Katalog gilt sie ab Java 15 und meldet nur Aufrufe mit einem String-Literal oder Textblock als Format: `s.formatted(a)` liest sich, als würde `s` formatiert, und Verkettungen oder Casts bräuchten Klammern. Aufrufe mit `Locale` und statisch importiertes `format(...)` bleiben ungemeldet; der Fix ist sicher.
 
+**Nachtrag 17.12.2026:** T068 ist vergeben und umgesetzt (GitHub-Issue #56), nicht im Standard-Set: `@ParameterizedTest` ohne `name`, deren Fälle JUnit als `[1] a, b, c` meldet. Als fehlend gilt auch ein leerer oder blanker `name`, JUnits Standardmuster `[{index}] {argumentsWithNames}` (vor 5.6 `[{index}] {arguments}`) und `ParameterizedTest.DEFAULT_DISPLAY_NAME`; ein `name` aus einer anderen Konstante wird nicht gemeldet. Die Option `allow-default-for-single-argument` (Standard `false`) erlaubt den Standardnamen bei genau einem Argument, gezählt als Parameter ohne die von JUnit injizierten `TestInfo` und `TestReporter`. Kein Fix, weil sich ein guter Name nicht erzeugen lässt. Neue T-Regeln beginnen bei T069.
+
 | Kategorie | Neue Regeln | Codes | ★ |
 |---|---:|---|---:|
 | B Fehlerquellen | 252 | B035–B286 | 19 |
@@ -900,6 +902,7 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | T065 | Überflüssiges Class-Argument bei mock()/spy() | 2 | ✅ | picnic:MockitoMockClassReference | `Foo f = mock(Foo.class);` → `Foo f = mock();` | Mockito ab 4.10 |
 | T066 | Überflüssiges eq() wenn alle Argumente eq() sind | 2 | ✅ | picnic:MockitoStubbing | `when(m.f(eq(1), eq(2)))` → `when(m.f(1, 2))` | Mockito |
 | T067 | times(1)/times(0)/getArguments()[i] statt verify/never/getArgument | 2 | ✅ | picnic:MockitoRules.Never+Verify+InvocationOnMockGetArgument | `verify(m, times(1))` → `verify(m)` | Mockito |
+| T068 | @ParameterizedTest ohne name ✅ umgesetzt | 1 | – | jtk (GitHub-Issue #56) | `@ParameterizedTest void f(String a, int b)` → `@ParameterizedTest(name = "{0} is due on {1}")` | JUnit 5; leerer oder Standard-name zählt als fehlend; Option `allow-default-for-single-argument` |
 
 ### L: Logging (neu)
 
