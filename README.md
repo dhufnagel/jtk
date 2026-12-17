@@ -90,6 +90,7 @@ runs, chosen for few false alarms:
 | `A020`, `A101`, `B148`, `B174`, `L008`, `S030`, `S155` | issues SonarQube also reports: public constructors of abstract classes, commented-out code, `now()` without time zone, `return null` for collections, concatenated log messages, unnecessary default constructors, `collect(Collectors.toList())` (Java 16) |
 | `R004` | from GitHub issues, in files that import from Quarkus REST: `@QueryParam`, `@PathParam`, `@HeaderParam` and the like instead of `@RestQuery`, `@RestPath`, `@RestHeader`, ... |
 | `A065`, `M038`, `R001`, `S165`, `S188`, `S189`, `L012` | from GitHub issues: methods that always return the same constant, `"...".formatted` instead of `String.format` (Java 15), `@NotNull`/`@NotEmpty` on REST path parameters, `opt.get()` in a lambda of `opt.map(...)` and the like, record accessors that only return their component, `Stream.of(a, b)` instead of `Arrays.stream(new T[] {a, b})` or `Arrays.asList(a, b).stream()`, unescaped `'` in `MessageFormat` patterns of JBoss Logging and Quarkus `Log.infov(...)` calls |
+| `J001` | JPA (Jakarta Persistence, `javax.persistence`): enum attributes of entities persisted by their ordinal, without `@Enumerated(EnumType.STRING)` |
 
 The other rules are the remaining Checkstyle checks, with Checkstyle's default properties and limits, and PMD rules
 (B016–B019, B022, B028, S004, S005, S010, S019, A010, A011, C022) with PMD's defaults:
@@ -109,6 +110,7 @@ The other rules are the remaining Checkstyle checks, with Checkstyle's default p
 | `R002` | REST (Jakarta REST, Quarkus REST): query parameter names that do not match a pattern, such as `@RestQuery("page_size")` |
 | `R003` | REST (Jakarta REST, Quarkus REST): `@Path` segments that do not match a pattern, by default kebab-case (`/service-items`) |
 | `R005` | REST (Jakarta REST, Quarkus REST): implicitly nullable query parameters, such as `@RestQuery String filter` instead of `Optional<String>` or `@NotNull String`, and optionally the components of records in configured packages |
+| `J002` | JPA (Jakarta Persistence, `javax.persistence`): no-arg constructors of entities more visible than `protected`, optionally all public constructors |
 
 Each module in `src/lint/` documents its rule. `scripts/compare-with-checkstyle.sh` compares the rules with their
 Checkstyle equivalents; on the Checkstyle test inputs, they report 99% of Checkstyle's violations on the same line.
@@ -122,6 +124,9 @@ given if there is none), and the templates and resources of the option `used-in`
 only. Annotated methods and the entry points of Jakarta EE and Quarkus are not reported: CDI observers, JAX-RS
 providers, JPA converters, servlets, `@RegisterForReflection` and `@TemplateData` classes, implementations of
 `@Path` interfaces, and getters and setters of the types that JSON-B or Jackson bind in REST resources.
+
+`J001` also reads the whole project, to know which attribute types are enums, when a checked file may declare a JPA
+entity; the language server knows only the enums of the file and of the JDK.
 
 `jtk`, `jtk lint` and `jtk check` take files and directories; in directories they check the `.java` files that no
 `.gitignore` file ignores. `jtk check` changes no files and so takes no fix options.
@@ -211,6 +216,7 @@ Rules with parameters, with their defaults:
 | `R005` | `record-packages = []`, globs of the packages whose records' components are checked like query parameters, such as `["**.api"]`: segments separated by dots, `*` matches within a segment and `**` any segments, otherwise as in `exclude`; collection components of these records are reported too, as a JSON body without the property binds null |
 | other `C` rules | `max`: C001 10, C003 3, C005 30, C006 150, C007 2000, C008 10, C009 20, C013 1, C014–C016 1, C021 4 |
 | `A065` | `ignore-annotated = []`, the annotations by qualified name of methods to skip, as in `A002`; `visibilities = ["package-private", "private"]`, the access modifiers of the methods checked, as in `C011`, of those that can not be overridden |
+| `J002` | `no-arg-visibility = "protected"`, the most visible access of the no-arg constructor of entities, embeddables and mapped superclasses (`public`, `protected`, `package-private` or `private`; Hibernate also works with `private`), not checked in abstract classes; `forbid-public = false`, whether all other public constructors are reported too |
 
 Violations are suppressed by `// jtk:ignore` or `// jtk:ignore[S001]` on their line, and by
 `@SuppressWarnings("jtk:S001")` on an enclosing declaration. Existing Checkstyle and PMD suppressions apply to the

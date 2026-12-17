@@ -87,6 +87,8 @@ pub struct RuleOptions {
     pub jax_rs_param_annotation: JaxRsParamAnnotation,
     #[serde(rename = "R005")]
     pub implicitly_nullable: ImplicitlyNullable,
+    #[serde(rename = "J002")]
+    pub entity_constructor_visibility: EntityConstructorVisibility,
 }
 
 impl Default for RuleOptions {
@@ -130,6 +132,7 @@ impl Default for RuleOptions {
             query_param_name: RestNamePattern::new(QUERY_PARAM_NAME),
             jax_rs_param_annotation: JaxRsParamAnnotation::default(),
             implicitly_nullable: ImplicitlyNullable::default(),
+            entity_constructor_visibility: EntityConstructorVisibility::default(),
         }
     }
 }
@@ -886,5 +889,20 @@ impl<'de> Deserialize<'de> for PackagePatterns {
         let paths: Vec<String> = configured.iter().map(|pattern| pattern.replace('.', "/")).collect();
         let globs = crate::config::glob_set(&paths).map_err(de::Error::custom)?;
         Ok(PackagePatterns { globs, configured })
+    }
+}
+
+/// The options of J002: the most visible access the no-arg constructor of an entity may have, by default `protected`
+/// as the JPA specification requires, and whether public constructors are forbidden altogether.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct EntityConstructorVisibility {
+    pub no_arg_visibility: AccessModifier,
+    pub forbid_public: bool,
+}
+
+impl Default for EntityConstructorVisibility {
+    fn default() -> Self {
+        EntityConstructorVisibility { no_arg_visibility: AccessModifier::Protected, forbid_public: false }
     }
 }

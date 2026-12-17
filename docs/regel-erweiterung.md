@@ -66,6 +66,8 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 
 **Nachtrag 17.12.2026:** L012 ist vergeben (GitHub-Issue #60): ein einzelnes `'` im `MessageFormat`-Muster von `Log.infov(…)` (Quarkus, `io.quarkus.logging.Log`) und den gleichnamigen Methoden von JBoss Loggings `Logger`, im Standard-Set. `MessageFormat` verschluckt das Zeichen und gibt den Text bis zum nächsten `'` wörtlich aus, `"Can't send {0}"` loggt `Cant send {0}`; der sichere Fix verdoppelt die Anführungszeichen. Das Issue verlangt die Regel für Dateien, die `io.quarkus.logging.Log` importieren; da sie nur Aufrufe von JBoss Logging und Quarkus prüft, genügt das Standard-Set ohne eigene Bedingung pro Datei. Mit dem Issue kennen L004 (Platzhalter je Formatstil: `{}`, `%s` bei `infof`, `{0}` bei `infov`), L006 (bei JBoss Logging und Quarkus gehört die Exception an den Anfang) und L008 (Fix mit `infof` und `%s`) dieselben Logger. Überschneidung mit B129/B130: Diese Katalogzeilen gelten `MessageFormat.format` und `String.format` außerhalb von Log-Aufrufen. B129 (Verkettung im Muster) entspricht für Log-Aufrufe L008, B130 (ungültiges Muster, bei IntelliJ samt unmaskiertem `'`) für Log-Aufrufe L004 und L012. Werden sie umgesetzt, sollten sie `message_format` und `printf_arguments` aus `src/lint/logging/shared.rs` mitnutzen und Log-Aufrufe den L-Regeln überlassen, damit nichts doppelt gemeldet wird. Neue L-Regeln beginnen bei L013.
 
+**Nachtrag 17.12.2026:** Neue Kategorie **J** JPA (Jakarta Persistence und `javax.persistence`, Hibernate), Modul `src/lint/jpa.rs`. J001 (Enum-Attribut wird über seine Ordinalzahl gespeichert, GitHub-Issue #31) ist umgesetzt und laut Issue im Standard-Set: gemeldet werden `@Enumerated` ohne Argument oder mit `ORDINAL` und Felder von Entities, Embeddables und Mapped Superclasses ohne `@Enumerated`, deren Typ ein Enum ist. Ob ein Typ ein Enum ist, weiß die Regel aus der Datei, aus den Typen des ganzen Projekts (Stufe 3, wie B285; der Language Server kennt nur die Datei) und für gängige JDK-Enums (`DayOfWeek`, `TimeUnit`, …); unbekannte Typen meldet sie nicht. Ausgenommen sind `@Transient`, `@Convert`, Hibernates `@Type`/`@JdbcType`/`@JdbcTypeCode`, Typen eines Konverters mit `@Converter(autoApply = true)` und Klassen mit Property-Zugriff. Der Fix ist unsicher, weil er das gespeicherte Format ändert. J002 (Sichtbarkeit der Konstruktoren von Entities, GitHub-Issue #29) ist umgesetzt, nicht im Standard-Set, mit den Optionen `no-arg-visibility` (Standard `protected`) und `forbid-public` (Standard `false`). Abweichend vom Issue prüft sie auch Embeddables und Mapped Superclasses, für die die Spezifikation denselben Konstruktor verlangt, und meldet den impliziten Standardkonstruktor einer Klasse ohne Konstruktoren nicht. Der unsichere Fix gibt dem parameterlosen Konstruktor die Sichtbarkeit der Option. Neue J-Regeln beginnen bei J003.
+
 | Kategorie | Neue Regeln | Codes | ★ |
 |---|---:|---|---:|
 | B Fehlerquellen | 252 | B035–B286 | 19 |
@@ -84,13 +86,14 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 | K Nebenläufigkeit (neu) | 64 | K001–K064 | 13 |
 | V Sicherheit (neu) | 14 | V001–V014 | 2 |
 | R REST (neu) | 3 | R001–R003 | 1 |
+| J JPA (neu) | 2 | J001–J002 | 1 |
 | **Summe** | **845** | | **70** |
 
 Regeln je Quelle (eine Regel zählt bei jedem Tool, aus dem sie stammt): IntelliJ IDEA Community 491, Error Prone 323, PMD 7 144, Apache NetBeans java.hints 92, Picnic Error Prone Support 79, Palantir baseline-error-prone 52, Modernizer Maven Plugin 19, forbidden-apis 4, javac `-Xlint` 20, Eclipse JDT Compiler 21, Eclipse JDT Clean-Ups 11.
 
 Legende: **Stufe** 1 = rein syntaktisch, 2 = Symboltabelle der Datei bzw. Import-Auflösung, 3 = Namen aller Dateien des Projekts (nur `jtk lint`, `jtk check` und `jtk`, nicht der Language Server), 2* = nur für Ausdrücke mit lokal bekanntem Typ (Literal, `new X()`, lokal deklarierte Variable, Feld, Parameter), also mit geringerer Trefferquote als im Original, aber ohne Fehlalarme. **Fix** ✅ sicher, ⚠️ unsicher (nur mit `--unsafe-fixes`), – keiner. **★** Kandidat für das Standard-Regelset. **Herkunft** nennt alle Tools und Regelnamen, aus denen die Regel zusammengeführt ist.
 
-Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T** Tests (JUnit 4/5, TestNG, AssertJ, Hamcrest, Mockito), **L** Logging (SLF4J, Log4j 2, java.util.logging), **K** Nebenläufigkeit, **V** Sicherheit, **R** REST (Jakarta REST, Quarkus REST).
+Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T** Tests (JUnit 4/5, TestNG, AssertJ, Hamcrest, Mockito), **L** Logging (SLF4J, Log4j 2, java.util.logging), **K** Nebenläufigkeit, **V** Sicherheit, **R** REST (Jakarta REST, Quarkus REST), **J** JPA (Jakarta Persistence, `javax.persistence`, Hibernate).
 
 ## 3. Regeln
 
@@ -1021,6 +1024,13 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | R003 | Pfadsegment passt nicht auf das Muster ✅ umgesetzt | 1 | – | GitHub-Issue #61 | `@Path("/serviceItems/{itemId}")` → `/service-items/{itemId}` | Optionen `pattern` (Standard kebab-case) und `ignore-annotated` (Standard `@RegisterRestClient`); Templates und gemischte Segmente (`v{version}`) übersprungen, `}` ohne `{` ist Text; auch Text-Blöcke; nicht im Standard-Set |
 | R004 | Jakarta-REST-Parameterannotation statt `@RestQuery`/`@RestPath`/… ★ ✅ umgesetzt | 1 | ✅ | GitHub-Issue #18 | `list(@QueryParam("page") int page)` → `list(@RestQuery int page)` | nur in Dateien mit Import aus `org.jboss.resteasy.reactive` oder mit Option `quarkus-rest`; auch `@MatrixParam`; Parameter, Felder, Record-Komponenten, keine Setter; `ignore-annotated` (Standard `@RegisterRestClient`); Fix lässt den Wert weg, wenn der Variablenname denselben Namen ergibt (bei `@RestHeader` in Header-Schreibweise) |
 | R005 | Implizit nullbarer Query-Parameter oder Komponente eines Request-Records ✅ umgesetzt | 2 | – | GitHub-Issue #21 | `List<Item> list(@RestQuery String filter)` → `Optional<String>` oder `@NotNull` | Primitive, `Optional*`, `@NotNull`/`@NotBlank`/`@NotEmpty`, `@DefaultValue` und `@Nullable` ausgenommen, bei Query-Parametern auch `List`/`Set`/`SortedSet` und Arrays (leer statt null); auch Felder und Record-Komponenten mit `@RestQuery` (Bean-Parameter); Option `record-packages` (z. B. `**.api`); nicht in REST-Clients; nicht im Standard-Set |
+
+### J: JPA (neu)
+
+| Code | Regel | Stufe | Fix | Herkunft | Beispiel | Hinweis |
+|---|---|---|---|---|---|---|
+| J001 | Enum-Attribut wird über seine Ordinalzahl gespeichert ★ ✅ umgesetzt | 3 | ⚠️ | GitHub-Issue #31 | `@Entity class Payment { PaymentType type; }` | `@Enumerated` ohne Argument oder mit `ORDINAL` immer; ohne `@Enumerated` nur, wenn der Typ als Enum bekannt ist (Datei, Projekt, JDK-Enums), auch `@ElementCollection` von Enums; nicht `@Transient`, `@Convert`, Hibernate-`@Type`/`@JdbcType(Code)`, Auto-Apply-Konverter, Property-Zugriff; Fix ergänzt `@Enumerated(EnumType.STRING)` |
+| J002 | Konstruktor einer Entity ist zu sichtbar ✅ umgesetzt | 1 | ⚠️ | GitHub-Issue #29 | `@Entity public class Invoice { public Invoice() {} }` | Parameterloser Konstruktor sichtbarer als `no-arg-visibility` (Standard `protected`), nicht in abstrakten Klassen; mit `forbid-public` jeder public Konstruktor; auch Embeddables und Mapped Superclasses; impliziter Standardkonstruktor nicht; Fix nur für den parameterlosen; nicht im Standard-Set |
 
 ## 4. Durch bestehende jtk-Regeln abgedeckt
 
