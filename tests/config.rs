@@ -1019,6 +1019,7 @@ fn import_control_option_errors() {
         ("rules = [{ from = \"app\", forbid = [\"[a|b]\"] }]", "invalid package pattern `[a|b]`: unexpected `[`"),
         ("rules = [{ from = \"app\", allow-only = [\"lib\"], within = \"a b\" }]", "invalid package pattern `a b`"),
         ("rules = [{ from = \"app\", forbid = [\"lib\"], message = \"m\" }]", "unknown field `message`"),
+        ("rules = [{ from = \"app\", allow-only = [\"lib\"], within = [] }]", "empty `within`"),
     ] {
         let config = format!("[lint]\nselect = [\"X011\"]\n\n[lint.options]\nX011 = {{ {options} }}\n");
         std::fs::write(d.path("jtk.toml"), config).unwrap();

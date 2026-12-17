@@ -3,10 +3,10 @@
 //! ImportControl check them.
 //!
 //! The option `rules` lists entries `{ from, forbid, allow-only, except, within, because }`, whose packages are
-//! patterns in ArchUnit's syntax: segments separated by `.`, where `*` matches any characters within one segment
-//! (`api*` matches `api` and `apiv2`) and `..` any number of whole segments, none included, so `com.example..api..`
-//! matches `com.example.api`, `com.example.orders.api` and `com.example.api.dto`, and `..internal..` every package
-//! with a segment `internal`. A pattern without `..` matches exactly that package, not its subpackages. ArchUnit's
+//! patterns in ArchUnit's syntax: segments separated by `.`, where `*` matches one or more characters within a segment
+//! (`api*` matches `apiv2` but not `api`) and `..` any number of whole segments, none included, so `com.example..api..`
+//! matches `com.example.api`, `com.example.orders.api` and `com.example.api.dto`, and `..internal..` every package with
+//! a segment `internal`. A pattern without `..` matches exactly that package, not its subpackages. ArchUnit's
 //! alternatives `[a|b]` and capture groups `(*)` are not supported; a pattern with them, or with an empty segment, is
 //! an error of the configuration.
 //! - `from`: the files the rule checks, by the package they declare (files without package declaration have the
@@ -14,9 +14,11 @@
 //! - `forbid`: the referenced packages that are forbidden.
 //! - `allow-only`: the only referenced packages that are allowed.
 //! - `except`: referenced packages that are allowed even so, for both `forbid` and `allow-only`.
-//! - `within`: one pattern or a list; the rule checks only referenced packages that match one, so with
-//!   `within = "com.example.."`, `allow-only` leaves `java.*`, `jakarta.*` and other libraries allowed. All if missing.
+//! - `within`: the rule checks only referenced packages that match one of these, so with `within = "com.example.."`,
+//!   `allow-only` leaves `java.*`, `jakarta.*` and other libraries allowed. All if missing; empty is an error.
 //! - `because`: why the rule exists, appended to the message.
+//!
+//! `forbid`, `allow-only`, `except` and `within` take one pattern or a list.
 //!
 //! A rule needs `forbid` or `allow-only` (or both: a package is then reported if either forbids it). References to
 //! the file's own package are always allowed. Each reference is reported once, at its name, for the first rule that
@@ -28,17 +30,19 @@
 //!   `com.x`), static imports (`import static com.x.Util.max;` and `import static com.x.Util.*;`, the package of the
 //!   type, `com.x`);
 //! - fully qualified type names in code, in the places I005 checks them (declarations, casts, `instanceof`, `new`,
-//!   `extends`, `implements`, `throws`, type arguments, class literals). Not found: qualified names in expressions
-//!   (`com.x.Util.max(a, b)`), annotation names, bounds of type parameters, method references and `permits`.
+//!   `extends`, `implements`, `throws`, type arguments, class literals), where the identifier before the simple
+//!   name starts with a lowercase letter. Not found: qualified names of member types (`com.x.Outer.Inner`) and in
+//!   expressions (`com.x.Util.max(a, b)`), annotation names, bounds of type parameters, method references and
+//!   `permits`.
 //!
-//! As in I005, the package of a name is its segments before the first one that starts with an uppercase letter, so
-//! `com.x.Outer.Inner` is in `com.x`. Without classpath, references through the simple names of types of the same
-//! package or of `java.lang` are not checked: they need no import. Without `rules` entries, the rule reports nothing;
-//! it is not in the default set. No fix.
+//! The package of an imported name is its segments before the first one that starts with an uppercase letter, so
+//! `import com.x.Outer.Inner;` references `com.x`. Without classpath, references through the simple names of types of
+//! the same package or of `java.lang` are not checked: they need no import. Without `rules` entries, the rule reports
+//! nothing; it is not in the default set. No fix.
 
 use crate::lint::imports::package_qualified_types;
 use crate::lint::names::{package_name, qualified_name};
-use crate::lint::options::{DependencyRule, PackagePattern};
+use crate::lint::options::{DependencyRule, DependencyViolation};
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{K, Tree};
@@ -90,23 +94,14 @@ fn package_of(name: &str, is_package: bool) -> String {
 
 /// The message if the rule forbids referencing the package.
 fn violation(rule: &DependencyRule, referenced: &str) -> Option<String> {
-    let checked = rule.within.is_empty() || first_match(&rule.within, referenced).is_some();
-    if !checked || first_match(&rule.except, referenced).is_some() {
-        return None;
-    }
-    let reason = match first_match(&rule.forbid, referenced) {
-        Some(forbidden) => format!("matches '{}'", forbidden.as_configured()),
-        None if !rule.allow_only.is_empty() && first_match(&rule.allow_only, referenced).is_none() => {
+    let reason = match rule.forbids(referenced)? {
+        DependencyViolation::Forbidden(forbidden) => format!("matches '{}'", forbidden.as_configured()),
+        DependencyViolation::NotAllowed => {
             let allowed: Vec<String> = rule.allow_only.iter().map(|p| format!("'{}'", p.as_configured())).collect();
             format!("not in {}", allowed.join(", "))
         }
-        None => return None,
     };
     let from = rule.from.as_configured();
     let because = rule.because.as_ref().map(|because| format!(": {because}")).unwrap_or_default();
     Some(format!("Forbidden dependency '{from}' -> '{referenced}' ({reason}){because}"))
-}
-
-fn first_match<'p>(patterns: &'p [PackagePattern], package: &str) -> Option<&'p PackagePattern> {
-    patterns.iter().find(|pattern| pattern.matches(package))
 }

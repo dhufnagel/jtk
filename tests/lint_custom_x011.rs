@@ -131,7 +131,7 @@ fn import_control_without_rules_reports_nothing() {
     assert_eq!(violations_with_options("X011", "", source), Vec::<String>::new());
 }
 
-/// ArchUnit's syntax: `..` matches any number of segments, none included, `*` any characters within one segment,
+/// ArchUnit's syntax: `..` matches any number of segments, none included, `*` one or more characters within a segment,
 /// and a pattern without wildcards exactly one package.
 #[test]
 fn import_control_package_patterns() {
@@ -156,5 +156,15 @@ class A {}
         .map(|v| v.split_once(" X011").unwrap().0.to_string())
         .collect();
 
-    assert_eq!(violations, ["3:8", "4:8", "7:8", "8:8", "10:8"]);
+    assert_eq!(violations, ["3:8", "4:8", "8:8", "10:8"]);
+}
+
+#[test]
+fn import_control_takes_one_pattern_or_a_list() {
+    let options = r#"X011 = { rules = [{ from = "app", forbid = "lib..", except = "lib.ok", within = ["lib.."] }] }"#;
+    let source = "package app;\n\nimport lib.ok.A;\nimport lib.bad.B;\n\nclass A {}\n";
+
+    let violations = violations_with_options("X011", options, source);
+
+    assert_eq!(violations, ["4:8 X011 Forbidden dependency 'app' -> 'lib.bad' (matches 'lib..')"]);
 }
