@@ -21,8 +21,26 @@ mod unnamed_variable;
 mod use_var;
 mod when_guard;
 
+mod jdk_helper_table;
+mod jdk_helpers;
 mod path_of;
 mod string_formatted;
+mod written_types;
+
+mod legacy_date_time;
+
+pub(super) use shared_b::for_each_variable_name;
+mod file_api;
+mod read_write_string;
+
+mod collection_factory;
+
+mod anonymous_class_to_lambda;
+
+mod if_chain_to_switch;
+mod try_with_resources;
+
+mod class_can_be_record;
 
 use super::Rule;
 use jtk_parser::ast::Tag;
@@ -55,4 +73,28 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
         no_final_local_variable::check,
     ),
     (Rule::NoFinalField, &[Tag::Vars], no_final_field::check),
+    (
+        Rule::LegacyDateTime,
+        &[
+            Tag::Vars,
+            Tag::Var,
+            Tag::Method,
+            Tag::ForEach,
+            Tag::Lambda,
+            Tag::Class,
+            Tag::NewClass,
+            Tag::MethodInvocation,
+        ],
+        legacy_date_time::check,
+    ),
+    (Rule::FileApi, &[Tag::NewClass, Tag::MethodInvocation], file_api::check),
+    (Rule::ReadWriteString, &[Tag::NewClass, Tag::MethodInvocation], read_write_string::check),
+    (Rule::IoLibraryHelper, &[Tag::MethodInvocation, Tag::MemberSelect], jdk_helpers::check_io),
+    (Rule::CommonsHelper, &[Tag::MethodInvocation, Tag::MemberSelect], jdk_helpers::check_commons),
+    (Rule::JoinRepeatHelper, &[Tag::MethodInvocation], jdk_helpers::check_join_repeat),
+    (Rule::CollectionFactory, &[Tag::MethodInvocation], collection_factory::check),
+    (Rule::AnonymousClassToLambda, &[Tag::NewClass], anonymous_class_to_lambda::check),
+    (Rule::IfChainToSwitch, &[Tag::If], if_chain_to_switch::check),
+    (Rule::TryWithResources, &[Tag::Try], try_with_resources::check),
+    (Rule::ClassCanBeRecord, &[Tag::Class], class_can_be_record::check),
 ];

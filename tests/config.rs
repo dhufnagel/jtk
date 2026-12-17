@@ -631,6 +631,24 @@ src/main/java/OrderResource.java:5:39: B285 Unused public method 'listOrders'
     );
 }
 
+#[test]
+fn weaker_access_reads_the_packages_of_the_whole_project() {
+    let mailer = "package mail;\npublic class Mailer {\n    public void send() {}\n    public void sendLater() {}\n}\n";
+    let outbox = "package mail;\nclass Outbox { void f(Mailer m) { m.send(); m.sendLater(); } }\n";
+    let app = "package app;\nclass App { void f(mail.Mailer m) { m.sendLater(); } }\n";
+    let config = "[lint]\nselect = [\"B285\"]\n\n[lint.options.B285]\nreport-weaker-access = true\n";
+    let files = [
+        ("jtk.toml", config),
+        ("src/main/java/mail/Mailer.java", mailer),
+        ("src/main/java/mail/Outbox.java", outbox),
+        ("src/main/java/app/App.java", app),
+    ];
+    let d = Dir::new("weaker-access", &files);
+    let (code, out, _) = jtk(&d, &["lint", &d.path("src/main/java/mail/Mailer.java")]);
+    let expected = "src/main/java/mail/Mailer.java:3:17: B285 Public method 'send' is only used in its own package\n";
+    assert_eq!((code, out.as_str()), (1, expected));
+}
+
 /// Records with more than the 8 components C011 allows.
 const RECORDS: &str = r#"import io.quarkus.qute.TemplateData;
 import other.RegisterForReflection;
@@ -1710,4 +1728,105 @@ fn package_type_constraint_option_errors() {
         assert_eq!(code, 2, "{options}");
         assert!(err.contains(error), "{options}: {err}");
     }
+}
+
+#[test]
+fn legacy_date_time_ignore_annotated() {
+    let source = r#"import jakarta.persistence.Entity;
+import jakarta.persistence.Temporal;
+import java.util.Date;
+
+@Entity
+class Order {
+    Date created;
+}
+
+class Dto {
+    @Temporal Date created;
+}
+"#;
+    let config = "[lint]\nselect = [\"M049\"]\n\n[lint.options]\nM049 = { ignore-annotated = [\"jakarta.persistence.Entity\"] }\n";
+    let d = Dir::new("legacy-date-time", &[("jtk.toml", config), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["11"], "{out}");
+}
+
+#[test]
+fn primitive_time_value_suffixes() {
+    let source = "class A {\n    long timeoutMs;\n    long delayMinutes;\n}\n";
+    let config = "[lint]\nselect = [\"A056\"]\n\n[lint.options]\nA056 = { suffixes = [\"Minutes\"] }\n";
+    let d = Dir::new("primitive-time-value", &[("jtk.toml", config), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["3"], "{out}");
+}
+
+#[test]
+fn if_chain_to_switch_options() {
+    let source = r#"class A {
+    void f(String s) {
+        if ("a".equals(s)) g(1);
+        else if ("b".equals(s)) g(2);
+    }
+}
+"#;
+    let d = Dir::new("if-chain-to-switch", &[("jtk.toml", "[lint]\nselect = [\"M021\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert!(line_numbers(&out).is_empty(), "{out}");
+
+    let config = "[lint]\nselect = [\"M021\"]\n\n[lint.options]\nM021 = { min-branches = 2 }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["3"], "{out}");
+
+    std::fs::write(d.path("jtk.toml"), "[lint.options.M021]\nmin = 2\n").unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown field `min`"), "{err}");
+}
+
+#[test]
+fn class_can_be_record_ignore_annotated() {
+    let source = r#"@javax.persistence.Embeddable
+final class A {
+    private final int x;
+    A(int x) { this.x = x; }
+    int x() { return x; }
+}
+
+@com.acme.Value
+final class B {
+    private final int x;
+    B(int x) { this.x = x; }
+    int x() { return x; }
+}
+"#;
+    let d = Dir::new("class-can-be-record", &[("jtk.toml", "[lint]\nselect = [\"M019\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["9"], "{out}");
+
+    let config = "[lint]\nselect = [\"M019\"]\n\n[lint.options]\nM019 = { ignore-annotated = [\"com.acme.Value\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["2"], "{out}");
+}
+
+#[test]
+fn non_final_static_field_options() {
+    let config = "[lint]\nselect = [\"A048\"]\n\n[lint.options.A048]\nignore-annotated = [\"com.acme.Managed\"]\n";
+    let source = r#"import jakarta.inject.Inject;
+
+class A {
+    @Inject static Object injected;
+    @com.acme.Managed static Object managed;
+    static int counter;
+}
+"#;
+    let d = Dir::new("non-final-static-field", &[("jtk.toml", config), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["4", "6"], "{out}");
+
+    std::fs::write(d.path("jtk.toml"), format!("{config}unknown = 1\n")).unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown field `unknown`"), "{err}");
 }

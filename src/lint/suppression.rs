@@ -7,6 +7,8 @@
 //! - `@SuppressWarnings` with `"jtk:S001"`, `"checkstyle:needbraces"` or `"NeedBraces"` (case-insensitive, as in
 //!   Checkstyle's `SuppressWarningsHolder`), `"PMD.ControlStatementBraces"` or `"PMD"` (all rules with a PMD
 //!   equivalent)
+//! - `@SuppressWarnings` with the tokens of javac and IntelliJ: `"unused"` (unused code), `"rawtypes"` (B236) and
+//!   `"ClassCanBeRecord"` (M019)
 
 use std::ops::Range;
 
@@ -166,6 +168,13 @@ fn warning_suppresses(warning: &str, rule: Rule) -> bool {
             rule,
             Rule::UnusedLocalVariable | Rule::UnusedPrivateMember | Rule::UnusedParameter | Rule::UnusedMethod
         );
+    }
+    // The tokens of javac and IntelliJ for raw types, and IntelliJ's for classes that can be records.
+    if warning == "rawtypes" {
+        return rule == Rule::RawType;
+    }
+    if warning == "ClassCanBeRecord" {
+        return rule == Rule::ClassCanBeRecord;
     }
     if warning == "PMD" {
         return !rule.pmd_names().is_empty();

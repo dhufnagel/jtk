@@ -400,7 +400,7 @@ impl<'t> Names<'t> {
     }
 
     /// Whether the file imports the static member of the class (fully qualified), by name or on demand.
-    pub fn imports_static_member(&self, class: &str, member: &str) -> bool {
+    pub fn imports_member_statically(&self, class: &str, member: &str) -> bool {
         self.members.iter().any(|(c, m)| c == class && m == member) || self.classes.iter().any(|c| c == class)
     }
 

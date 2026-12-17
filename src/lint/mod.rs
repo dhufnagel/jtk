@@ -298,9 +298,26 @@ rules! {
     WrappedInSameException "E008" [] ["AvoidThrowingNewInstanceOfSameException"],
     PublicTest "T006" [] ["JUnit5TestShouldBePackagePrivate"],
     ParameterizedTestName "T068" [] [],
+    PublicMemberInNonPublicType "A043" [] ["PublicMemberInNonPublicType"],
     RestrictedCall "X001" [] [],
     RequiredSupertype "X009" [] [],
     ImportControl "X011" [] [],
+    LegacyDateTime "M049" [] ["ReplaceJavaUtilDate", "ReplaceJavaUtilCalendar"],
+    PrimitiveTimeValue "A056" [] [],
+    FileApi "M044" [] [],
+    ReadWriteString "M042" [] [],
+    IoLibraryHelper "M055" [] [],
+    CommonsHelper "M056" [] [],
+    JoinRepeatHelper "M057" [] [],
+    CollectionFactory "M036" [] [],
+    AnonymousClassToLambda "M017" [] [],
+    LambdaToMethodReference "S130" [] ["LambdaCanBeMethodReference"],
+    IfChainToSwitch "M021" [] [],
+    TryWithResources "M023" [] ["UseTryWithResources"],
+    ClassCanBeRecord "M019" [] [],
+    RawType "B236" [] [],
+    NonFinalStaticField "A048" [] [],
+    StaticCollection "A051" [] [],
 }
 
 impl Rule {
@@ -308,6 +325,7 @@ impl Rule {
     fn java_version(self) -> u32 {
         match self {
             Rule::InstanceofPattern => 16,
+            Rule::ClassCanBeRecord => 16,
             Rule::PathOf => 11,
             Rule::CollectorToList => 16,
             Rule::ReturnNullCollection => 9,
@@ -320,6 +338,14 @@ impl Rule {
             Rule::SealedPermits | Rule::UnnecessaryPermits => 17,
             Rule::WhenGuard | Rule::RecordPatternTypeArguments => 21,
             Rule::UnnamedVariable => 22,
+            Rule::LegacyDateTime | Rule::PrimitiveTimeValue => 8,
+            Rule::FileApi | Rule::ReadWriteString => 11,
+            Rule::IoLibraryHelper | Rule::CommonsHelper => 7,
+            Rule::JoinRepeatHelper => 8,
+            Rule::CollectionFactory => 9,
+            Rule::AnonymousClassToLambda | Rule::LambdaToMethodReference => 8,
+            Rule::IfChainToSwitch => 21,
+            Rule::TryWithResources => 7,
             _ => 1,
         }
     }
@@ -338,7 +364,9 @@ impl Rule {
             "T001", "T004", "T005", "T009", "T025", "T032", "T033", "T035", "T037", "T040", "T049", "T060", "T062",
             "V008", "V014", // Rules that SonarQube's default profile also reports.
             "A020", "A101", "B148", "B174", "L008", "S030", "S155", // Rules asked for in GitHub issues.
-            "S188", "S165", "S189", "R001", "A065", "M038", "R004", "L012", "J001", "E007", "E008", "T006",
+            "S188", "S165", "S189", "R001", "A065", "M038", "R004", "L012", "J001", "E007", "E008", "T006", "M049",
+            "M044", "M042", "M055", "M056", "M057", "M036", "M017", "S130", "M021", "M023", "M019", "B236", "A048",
+            "A051", "A043",
         ];
         DEFAULT.contains(&self.code()) || self.code().starts_with('N') && self.code() <= "N012"
     }
@@ -526,13 +554,18 @@ pub struct Settings {
 
 impl Settings {
     /// Whether a selected rule needs the names used in the whole project to check the file's text: J001 only for
+    /// files that may declare JPA entities, X009 only for files that mention an annotation of its rules, M017 only for
+    /// files that may create anonymous classes, so that linting a single file need not read the whole project.
     /// files that may declare JPA entities, X009 only for files that mention an annotation of its rules, so that
-    /// linting a single file need not read the whole project.
+    /// linting a single file need not read the whole project. B236 needs it for the generic types of the project,
+    /// which any file may use; the default set reads the project for T006 anyway.
     pub fn needs_project(&self, text: &str) -> bool {
         self.selection.includes(Rule::UnusedMethod)
             || self.selection.includes(Rule::PublicTest)
             || self.selection.includes(Rule::OrdinalEnumAttribute) && jpa::may_declare_persistent_types(text)
             || self.selection.includes(Rule::RequiredSupertype) && custom::may_need_supertypes(&self.options, text)
+            || self.selection.includes(Rule::AnonymousClassToLambda) && text.contains("new ")
+            || self.selection.includes(Rule::RawType)
     }
 }
 
@@ -564,6 +597,7 @@ fn lint_on_current_thread(
         .map_err(|error| FormatError::at_offset(text, error.offset, "syntax error"))?;
     let mut diagnostics = Vec::new();
     let mut context = tree::Context::new(text, &settings.options, path, settings.project.as_deref());
+    context.java_version = settings.selection.java_version;
     tree::check(&unit, &mut context, &settings.selection, &mut diagnostics);
     let suppressions = suppression::Suppressions::find(&unit, text, context.tokens());
     diagnostics.retain(|d| !suppressions.suppresses(d));

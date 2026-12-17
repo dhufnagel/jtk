@@ -28,7 +28,7 @@
 
 use std::ops::Range;
 
-use crate::lint::names::{has_override, refers_to_simple_or_qualified};
+use crate::lint::names::{has_override, is_record_accessor, refers_to_simple_or_qualified};
 use crate::lint::naming::{access_modifier, is_field, is_interface_member};
 use crate::lint::options::{AccessModifier, VisibilityRule};
 use crate::lint::tree::{Context, modifier_removal};
@@ -145,11 +145,6 @@ fn can_have(tree: &Tree, mods: &Mods, target: AccessModifier, context: &Context)
 
 fn can_change_method(method: &MethodDecl, mods: &Mods, target: AccessModifier) -> bool {
     !method.compact_ctor && !has_override(mods) && !(target == AccessModifier::Private && mods.has(Modifier::Abstract))
-}
-
-/// Whether the method is the accessor of a record component: no parameters, the component's name.
-fn is_record_accessor(method: &MethodDecl, record: &ClassDecl) -> bool {
-    method.ret.is_some() && method.params.is_empty() && record.record_components.iter().any(|c| c.name == method.name)
 }
 
 /// Whether the constructor is the canonical one of the record: compact, or with the component types, as written.

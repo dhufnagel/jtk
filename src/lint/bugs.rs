@@ -65,6 +65,8 @@ pub(super) mod default_time_zone;
 mod raw_exception_thrown;
 mod return_null_collection;
 
+mod raw_type;
+
 use super::Rule;
 
 use jtk_parser::ast::Tag;
@@ -129,4 +131,5 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     // Batch 7.
     (Rule::DefaultTimeZone, &[Tag::MethodInvocation], default_time_zone::check),
     (Rule::ReturnNullCollection, &[Tag::Return], return_null_collection::check),
+    (Rule::RawType, &[Tag::CompilationUnit], raw_type::check),
 ];

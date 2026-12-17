@@ -17,7 +17,7 @@ pub(super) fn is_variable_name(tree: &Tree, parent: &Tree) -> bool {
 /// Calls `f` on each name of a variable below `tree` (see [`is_variable_name`]) in source order, with the trees from
 /// `tree` down to its parent. Types, the names of annotation elements and names stored as strings (declarations,
 /// labels, members of a `MemberSelect`) are left out.
-pub(super) fn for_each_variable_name<'t>(tree: &'t Tree, f: &mut impl FnMut(&'t Tree, &[&'t Tree])) {
+pub(in crate::lint) fn for_each_variable_name<'t>(tree: &'t Tree, f: &mut impl FnMut(&'t Tree, &[&'t Tree])) {
     fn walk<'t>(tree: &'t Tree, ancestors: &mut Vec<&'t Tree>, f: &mut impl FnMut(&'t Tree, &[&'t Tree])) {
         if let Some(parent) = ancestors.last()
             && is_variable_name(tree, parent)

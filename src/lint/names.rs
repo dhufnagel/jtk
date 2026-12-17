@@ -5,7 +5,7 @@
 //! [`has_plain_or_java_lang_override`]).
 
 use crate::lint::tree::{Context, for_each_descendant};
-use jtk_parser::ast::{ClassDecl, ClassKind, K, Mods, Tree, VarDecl};
+use jtk_parser::ast::{ClassDecl, ClassKind, K, MethodDecl, Mods, Tree, VarDecl};
 
 /// The qualified name of a type, package, annotation or name expression without type arguments and annotations
 /// (`a.b.C<D>` is `a.b.C`, an import's `a.b.*` is `a.b.*`, `A.this` is `A.this`), or the name of a primitive type;
@@ -17,6 +17,16 @@ pub(in crate::lint) fn qualified_name(tree: &Tree) -> Option<String> {
         K::Parameterized { base, .. } | K::Annotated { base, .. } => qualified_name(base),
         _ => None,
     }
+}
+
+/// Whether the type extends or implements another (written; enums and records extend theirs implicitly).
+pub(in crate::lint) fn has_supertype(class: &ClassDecl) -> bool {
+    class.extends.is_some() || !class.implements.is_empty()
+}
+
+/// Whether the method is the accessor of a record component: no parameters, the component's name.
+pub(in crate::lint) fn is_record_accessor(method: &MethodDecl, record: &ClassDecl) -> bool {
+    method.ret.is_some() && method.params.is_empty() && record.record_components.iter().any(|c| c.name == method.name)
 }
 
 /// The simple names of the classes that the classes of the compilation unit, at any depth, extend.
@@ -151,6 +161,26 @@ pub(in crate::lint) fn single_type_imports(unit: &Tree) -> impl Iterator<Item = 
     })
 }
 
+/// Whether a static import imports the member `member` of the class `class` (qualified): by name, or on demand
+/// (`import static java.util.Collections.*;`) unless a static import by name imports a member so named of another
+/// class. Members of the file that hide it are not looked at.
+pub(in crate::lint) fn imports_member_statically(unit: &Tree, class: &str, member: &str) -> bool {
+    let static_imports = || {
+        imports(unit).iter().filter_map(|import| match &import.kind {
+            K::Import { is_static: true, name } => match &name.kind {
+                K::MemberSelect { expr, name } => Some((qualified_name(expr)?, name.as_str())),
+                _ => None,
+            },
+            _ => None,
+        })
+    };
+    let mut by_name = static_imports().filter(|(_, name)| *name == member).peekable();
+    if by_name.peek().is_some() {
+        return by_name.any(|(imported, _)| imported == class);
+    }
+    static_imports().any(|(imported, name)| name == "*" && imported == class)
+}
+
 /// Whether one of the annotations is one of the names, qualified (`jakarta.persistence.Entity`). As in Checkstyle, an
 /// annotation matches by its qualified name, or by its simple name unless a single-type import of the compilation
 /// unit names another type so.
@@ -258,6 +288,28 @@ pub(in crate::lint) fn declared_type_decls(unit: &Tree) -> Vec<(String, &ClassDe
     found
 }
 
+/// The interfaces annotated `@FunctionalInterface` that the compilation unit declares (top-level and member types)
+/// and that extend no other interface, by qualified name, with the simple names of their members (methods, fields
+/// and member types), which their implementations inherit.
+pub(in crate::lint) fn functional_interface_members(unit: &Tree) -> Vec<(String, Vec<String>)> {
+    let member_names = |class: &ClassDecl| {
+        let names = class.members.iter().flat_map(|member| match &member.kind {
+            K::Method(method) => vec![method.name.clone()],
+            K::Vars(vars) => vars.iter().map(|v| v.name.clone()).collect(),
+            K::Class(class) => vec![class.name.clone()],
+            _ => vec![],
+        });
+        names.collect()
+    };
+    let declared = declared_type_decls(unit).into_iter().filter(|(_, class)| {
+        class.kind == ClassKind::Interface
+            && class.extends.is_none()
+            && class.implements.is_empty()
+            && has_annotation(&class.mods.annotations, &["java.lang.FunctionalInterface"], unit)
+    });
+    declared.map(|(name, class)| (name, member_names(class))).collect()
+}
+
 /// Whether a file named after the simple type name is next to the checked file, so that the name may refer to a type
 /// of the file's package, which takes precedence over on-demand imports and `java.lang`.
 pub(in crate::lint) fn has_sibling_type_file(context: &Context, simple: &str) -> bool {
@@ -309,4 +361,14 @@ pub(in crate::lint) fn type_name_candidates(written: &str, scope: &str, unit: &T
 pub(in crate::lint) fn supertype_candidates(name: &str, class: &ClassDecl, unit: &Tree) -> Vec<Vec<String>> {
     let supertypes = class.extends.as_deref().into_iter().chain(&class.implements);
     supertypes.filter_map(qualified_name).map(|written| type_name_candidates(&written, name, unit)).collect()
+}
+
+/// Whether the file declares a method named `name` anywhere: it shadows a statically imported method.
+pub(in crate::lint) fn declares_method(unit: &Tree, name: &str) -> bool {
+    let mut found = false;
+    for_each_descendant(unit, &mut |tree, _| {
+        found |= matches!(&tree.kind, K::Method(method) if method.name == name);
+        !found
+    });
+    found
 }

@@ -108,6 +108,16 @@ pub struct RuleOptions {
     pub package_type_constraint: PackageTypeConstraint,
     #[serde(rename = "X011")]
     pub import_control: ImportControl,
+    #[serde(rename = "M049")]
+    pub legacy_date_time: LegacyDateTime,
+    #[serde(rename = "A056")]
+    pub primitive_time_value: PrimitiveTimeValue,
+    #[serde(rename = "M021")]
+    pub if_chain_to_switch: IfChainToSwitch,
+    #[serde(rename = "M019")]
+    pub class_can_be_record: ClassCanBeRecord,
+    #[serde(rename = "A048")]
+    pub non_final_static_field: NonFinalStaticField,
 }
 
 impl Default for RuleOptions {
@@ -161,7 +171,35 @@ impl Default for RuleOptions {
             required_supertype: RequiredSupertype::default(),
             package_type_constraint: PackageTypeConstraint::default(),
             import_control: ImportControl::default(),
+            legacy_date_time: LegacyDateTime::default(),
+            primitive_time_value: PrimitiveTimeValue::default(),
+            if_chain_to_switch: IfChainToSwitch::default(),
+            class_can_be_record: ClassCanBeRecord::default(),
+            non_final_static_field: NonFinalStaticField::default(),
         }
+    }
+}
+
+/// The option `ignore-annotated` of M019, which GitHub issue #46 asks for: classes that a framework needs as classes.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct ClassCanBeRecord {
+    /// The annotations, by qualified name, of the classes to skip. A configured list replaces the default.
+    pub ignore_annotated: Vec<String>,
+}
+
+impl Default for ClassCanBeRecord {
+    /// JPA entities, embeddables and mapped superclasses, which cannot be records.
+    fn default() -> Self {
+        let ignore_annotated = strings(&[
+            "jakarta.persistence.Entity",
+            "jakarta.persistence.Embeddable",
+            "jakarta.persistence.MappedSuperclass",
+            "javax.persistence.Entity",
+            "javax.persistence.Embeddable",
+            "javax.persistence.MappedSuperclass",
+        ]);
+        ClassCanBeRecord { ignore_annotated }
     }
 }
 
@@ -172,6 +210,80 @@ pub struct NoFinalField {
     /// The annotations, by qualified name, of the classes whose fields are checked, such as CDI scopes; all classes
     /// if empty.
     pub only_annotated: Vec<String>,
+}
+
+/// The option `ignore-annotated` of M049, asked for in GitHub issue #36.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct LegacyDateTime {
+    /// The annotations, by qualified name, of the declarations to skip together with what they enclose, such as JPA
+    /// mappings of legacy columns. A configured list replaces the default.
+    pub ignore_annotated: Vec<String>,
+}
+
+impl Default for LegacyDateTime {
+    fn default() -> Self {
+        LegacyDateTime { ignore_annotated: strings(&["jakarta.persistence.Temporal", "javax.persistence.Temporal"]) }
+    }
+}
+
+/// The option `suffixes` of A056, asked for in GitHub issue #36.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct PrimitiveTimeValue {
+    /// The suffixes, in camel case, of the names of variables that hold a time value: `Ms` matches `timeoutMs`,
+    /// `timeoutMS`, `TIMEOUT_MS`, `timeout_ms` and `ms`.
+    pub suffixes: Vec<String>,
+}
+
+impl Default for PrimitiveTimeValue {
+    fn default() -> Self {
+        PrimitiveTimeValue { suffixes: strings(&["Ms", "Millis", "Seconds", "Nanos"]) }
+    }
+}
+
+/// The option `min-branches` of M021, asked for in GitHub issue #45.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct IfChainToSwitch {
+    /// The number of conditions over the same variable that make an `if`-`else if` chain reported.
+    pub min_branches: usize,
+}
+
+impl Default for IfChainToSwitch {
+    fn default() -> Self {
+        IfChainToSwitch { min_branches: 3 }
+    }
+}
+
+/// The option `ignore-annotated` of A048: the annotations, by qualified name, of static fields that a framework or
+/// test runner sets, which cannot be final. A configured list replaces the default.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct NonFinalStaticField {
+    pub ignore_annotated: Vec<String>,
+}
+
+impl Default for NonFinalStaticField {
+    /// Error Prone's list (`@Inject`, Mockito's `@Mock` and `@Captor`, `@LazyInit`, `@TestParameter`), qualified, with
+    /// Spring's `@Autowired` and `@Value`, JUnit's `@TempDir` (which must not be final) and Lombok's `@Setter`.
+    fn default() -> Self {
+        NonFinalStaticField {
+            ignore_annotated: strings(&[
+                "jakarta.inject.Inject",
+                "javax.inject.Inject",
+                "com.google.inject.Inject",
+                "org.springframework.beans.factory.annotation.Autowired",
+                "org.springframework.beans.factory.annotation.Value",
+                "org.mockito.Mock",
+                "org.mockito.Captor",
+                "com.google.errorprone.annotations.concurrent.LazyInit",
+                "com.google.testing.junit.testparameterinjector.TestParameter",
+                "org.junit.jupiter.api.io.TempDir",
+                "lombok.Setter",
+            ]),
+        }
+    }
 }
 
 /// The most of something a rule allows.
@@ -742,6 +854,8 @@ pub struct UnusedMethod {
     /// The files besides Java files, as globs relative to the directory of `jtk.toml`, whose words count as uses of
     /// methods of that name and, as in templates, of getters of that property.
     pub used_in: Vec<String>,
+    /// Whether public and protected methods of public types that only their own package uses are reported too.
+    pub report_weaker_access: bool,
 }
 
 impl Default for UnusedMethod {
@@ -776,6 +890,7 @@ impl Default for UnusedMethod {
             ]),
             entry_point_patterns: Vec::new(),
             used_in: strings(&["**/src/main/resources/**", "**/src/main/webapp/**"]),
+            report_weaker_access: false,
         }
     }
 }

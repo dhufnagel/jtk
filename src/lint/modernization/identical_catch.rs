@@ -153,7 +153,7 @@ fn overloaded_methods(unit: &Tree) -> Vec<&str> {
 }
 
 /// Whether the body assigns the variable (`e = ...`, `e++`).
-fn assigns(body: &Tree, name: &str) -> bool {
+pub(super) fn assigns(body: &Tree, name: &str) -> bool {
     let mut found = false;
     for_each_descendant(body, &mut |tree, _| {
         let target = match &tree.kind {
