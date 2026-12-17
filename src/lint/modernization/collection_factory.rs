@@ -30,8 +30,8 @@
 //! elements of the array instead of the array itself; other expressions of an array type are left to the review of
 //! the unsafe fix. Also no fix with comments in the replaced code outside the elements. `List`, `Set` and `Map` are
 //! written by their simple name if it refers to them, else imported like S189 imports `Stream`, or written qualified
-//! where the simple name may refer to another type (`java.awt.List`). Imports of `Collections`, `Arrays`, `ArrayList` or
-//! `HashSet` that become unused are left to the formatter, which removes unused imports.
+//! where the simple name may refer to another type (`java.awt.List`). Imports of `Collections`, `Arrays`,
+//! `ArrayList` or `HashSet` that become unused are left to the formatter, which removes unused imports.
 //!
 //! B174 (`return null` instead of an empty collection) also writes `List.of()` and the like; it reports `null`, not the
 //! helpers, so the rules do not overlap.
