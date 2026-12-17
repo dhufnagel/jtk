@@ -1711,3 +1711,24 @@ fn package_type_constraint_option_errors() {
         assert!(err.contains(error), "{options}: {err}");
     }
 }
+
+#[test]
+fn non_final_static_field_options() {
+    let config = "[lint]\nselect = [\"A048\"]\n\n[lint.options.A048]\nignore-annotated = [\"com.acme.Managed\"]\n";
+    let source = r#"import jakarta.inject.Inject;
+
+class A {
+    @Inject static Object injected;
+    @com.acme.Managed static Object managed;
+    static int counter;
+}
+"#;
+    let d = Dir::new("non-final-static-field", &[("jtk.toml", config), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["4", "6"], "{out}");
+
+    std::fs::write(d.path("jtk.toml"), format!("{config}unknown = 1\n")).unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown field `unknown`"), "{err}");
+}

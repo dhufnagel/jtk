@@ -263,13 +263,13 @@ fn declares_in(tree: &Tree, name: &str) -> bool {
 }
 
 /// Whether the variable `name` is assigned, incremented or decremented in the tree.
-pub(super) fn is_assigned_in(tree: &Tree, name: &str) -> bool {
+pub(in crate::lint) fn is_assigned_in(tree: &Tree, name: &str) -> bool {
     is_target_assigned_in(tree, &|t| matches!(&t.kind, K::Ident(n) if n == name))
 }
 
 /// Whether a field named `name` is assigned, incremented or decremented in the tree by a qualified name
 /// (`this.name`, `C.this.name`, `C.name` or `other.name`); a bare `name` is covered by [`is_assigned_in`].
-pub(super) fn is_member_assigned_in(tree: &Tree, name: &str) -> bool {
+pub(in crate::lint) fn is_member_assigned_in(tree: &Tree, name: &str) -> bool {
     is_target_assigned_in(tree, &|t| matches!(&t.kind, K::MemberSelect { name: n, .. } if n == name))
 }
 

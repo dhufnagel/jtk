@@ -108,6 +108,8 @@ pub struct RuleOptions {
     pub package_type_constraint: PackageTypeConstraint,
     #[serde(rename = "X011")]
     pub import_control: ImportControl,
+    #[serde(rename = "A048")]
+    pub non_final_static_field: NonFinalStaticField,
 }
 
 impl Default for RuleOptions {
@@ -161,6 +163,7 @@ impl Default for RuleOptions {
             required_supertype: RequiredSupertype::default(),
             package_type_constraint: PackageTypeConstraint::default(),
             import_control: ImportControl::default(),
+            non_final_static_field: NonFinalStaticField::default(),
         }
     }
 }
@@ -172,6 +175,36 @@ pub struct NoFinalField {
     /// The annotations, by qualified name, of the classes whose fields are checked, such as CDI scopes; all classes
     /// if empty.
     pub only_annotated: Vec<String>,
+}
+
+/// The option `ignore-annotated` of A048: the annotations, by qualified name, of static fields that a framework or
+/// test runner sets, which cannot be final. A configured list replaces the default.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct NonFinalStaticField {
+    pub ignore_annotated: Vec<String>,
+}
+
+impl Default for NonFinalStaticField {
+    /// Error Prone's list (`@Inject`, Mockito's `@Mock` and `@Captor`, `@LazyInit`, `@TestParameter`), qualified, with
+    /// Spring's `@Autowired` and `@Value`, JUnit's `@TempDir` (which must not be final) and Lombok's `@Setter`.
+    fn default() -> Self {
+        NonFinalStaticField {
+            ignore_annotated: strings(&[
+                "jakarta.inject.Inject",
+                "javax.inject.Inject",
+                "com.google.inject.Inject",
+                "org.springframework.beans.factory.annotation.Autowired",
+                "org.springframework.beans.factory.annotation.Value",
+                "org.mockito.Mock",
+                "org.mockito.Captor",
+                "com.google.errorprone.annotations.concurrent.LazyInit",
+                "com.google.testing.junit.testparameterinjector.TestParameter",
+                "org.junit.jupiter.api.io.TempDir",
+                "lombok.Setter",
+            ]),
+        }
+    }
 }
 
 /// The most of something a rule allows.
