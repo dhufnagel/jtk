@@ -1,7 +1,7 @@
 //! The rules of group T: test code (JUnit, TestNG, AssertJ, Mockito).
 
 mod common;
-use common::{fixed, lines_of, messages, unsafe_fixed, violations};
+use common::{fixed, lines_of, messages, unsafe_fixed, violations, violations_with_options};
 
 #[test]
 fn test_without_annotation() {
@@ -1206,4 +1206,147 @@ class SubTest extends BaseTest {
     assert_eq!(fixed("T006", source), source);
     let expected = source.replace("public ", "");
     assert_eq!(unsafe_fixed("T006", source), expected);
+}
+
+#[test]
+fn parameterized_test_name() {
+    let source = r#"import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+class DueDateTest {
+    @ParameterizedTest
+    @CsvSource({"a, 1", "b, 2"})
+    void unnamed(String invoice, int days) {}
+
+    @ParameterizedTest(name = "{0} is due on {1}")
+    @CsvSource({"a, 1"})
+    void named(String invoice, int days) {}
+
+    @ParameterizedTest(name = "")
+    void empty(String invoice, int days) {}
+
+    @ParameterizedTest(name = "  ")
+    void blank(String invoice, int days) {}
+
+    @ParameterizedTest(name = "[{index}] {argumentsWithNames}")
+    void defaultPattern(String invoice, int days) {}
+
+    @ParameterizedTest(name = "[{index}] " + "{arguments}")
+    void oldDefaultPattern(String invoice, int days) {}
+
+    @ParameterizedTest(name = ParameterizedTest.DEFAULT_DISPLAY_NAME)
+    void defaultConstant(String invoice, int days) {}
+
+    @ParameterizedTest(name = NAME)
+    void constant(String invoice, int days) {}
+
+    @ParameterizedTest(allowZeroInvocations = true)
+    void otherElement(String invoice) {}
+
+    @org.junit.jupiter.params.ParameterizedTest
+    void qualified(String invoice) {}
+
+    @org.junit.jupiter.api.Test
+    void plain() {}
+}
+"#;
+    assert_eq!(lines_of("T068", source), [5, 13, 16, 19, 22, 25, 31, 34]);
+    assert_eq!(
+        messages("T068", source)[..2],
+        [
+            "`@ParameterizedTest` without a `name`: its cases are reported as `[1] a, b`",
+            "`@ParameterizedTest` with an empty or default `name`: its cases are reported as `[1] a, b`",
+        ]
+    );
+    assert_eq!(fixed("T068", source), source);
+    assert_eq!(unsafe_fixed("T068", source), source);
+}
+
+#[test]
+fn parameterized_test_name_unknown_annotation() {
+    let source = r#"import com.example.ParameterizedTest;
+
+class DueDateTest {
+    @ParameterizedTest
+    void unnamed(String invoice) {}
+}
+"#;
+    assert_eq!(lines_of("T068", source), Vec::<usize>::new());
+}
+
+#[test]
+fn parameterized_test_name_default_constants() {
+    let source = r#"import static org.junit.jupiter.params.ParameterizedTest.DEFAULT_DISPLAY_NAME;
+
+import org.junit.jupiter.params.ParameterizedTest;
+
+class DueDateTest {
+    @ParameterizedTest(name = DEFAULT_DISPLAY_NAME)
+    void imported(String invoice) {}
+
+    @ParameterizedTest(name = DEFAULT_DISPLAY_NAME_PLACEHOLDER)
+    void notImported(String invoice) {}
+
+    @ParameterizedTest(name = ParameterizedTest.DEFAULT_DISPLAY_NAME_PLACEHOLDER)
+    void placeholder(String invoice) {}
+
+    @ParameterizedTest(name = "[{index}] {argumentSetNameOrArgumentsWithNames}")
+    void currentDefaultPattern(String invoice) {}
+
+    @ParameterizedTest(name = "{default_display_name}")
+    void placeholderValue(String invoice) {}
+}
+"#;
+    assert_eq!(lines_of("T068", source), [6, 12, 15, 18]);
+    let on_demand = r#"import static org.junit.jupiter.params.ParameterizedTest.*;
+
+import org.junit.jupiter.params.ParameterizedTest;
+
+class DueDateTest {
+    @ParameterizedTest(name = DEFAULT_DISPLAY_NAME_PLACEHOLDER)
+    void unnamed(String invoice) {}
+}
+"#;
+    assert_eq!(lines_of("T068", on_demand), [6]);
+}
+
+#[test]
+fn parameterized_test_name_single_argument() {
+    let source = r#"import org.junit.jupiter.api.TestInfo;
+import org.junit.jupiter.api.TestReporter;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.aggregator.AggregateWith;
+import org.junit.jupiter.params.aggregator.ArgumentsAccessor;
+
+class DueDateTest {
+    @ParameterizedTest
+    void one(String invoice) {}
+
+    @ParameterizedTest
+    void oneAndInjected(String invoice, TestInfo info) {}
+
+    @ParameterizedTest(name = "")
+    void oneWithEmptyName(String invoice) {}
+
+    @ParameterizedTest
+    void two(String invoice, int days) {}
+
+    @ParameterizedTest
+    void accessor(ArgumentsAccessor arguments) {}
+
+    @ParameterizedTest
+    void none() {}
+
+    @ParameterizedTest
+    void oneAndReporter(TestInfo info, String invoice, TestReporter reporter) {}
+
+    @ParameterizedTest
+    void aggregated(@AggregateWith(InvoiceAggregator.class) Invoice invoice) {}
+}
+"#;
+    assert_eq!(lines_of("T068", source), [8, 11, 14, 17, 20, 23, 26, 29]);
+    let options = "T068 = { allow-default-for-single-argument = true }";
+    let lines: Vec<String> =
+        violations_with_options("T068", options, source).iter().map(|v| v.split(':').next().unwrap().into()).collect();
+    assert_eq!(lines, ["17", "20", "23", "29"]);
 }

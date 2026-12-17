@@ -114,6 +114,7 @@ The other rules are the remaining Checkstyle checks, with Checkstyle's default p
 | `R005` | REST (Jakarta REST, Quarkus REST): implicitly nullable query parameters, such as `@RestQuery String filter` instead of `Optional<String>` or `@NotNull String`, and optionally the components of records in configured packages |
 | `J002` | JPA (Jakarta Persistence, `javax.persistence`): no-arg constructors of entities more visible than `protected`, optionally all public constructors |
 | `M062`–`M064` | from GitHub issues: `final` on parameters, local variables and instance fields, the opposites of `M011`, `M015` and `M012`, with fixes that remove it |
+| `T068` | JUnit 5 `@ParameterizedTest` without a `name` (or with an empty or default one), whose cases are reported as `[1] a, b` |
 
 Each module in `src/lint/` documents its rule. `scripts/compare-with-checkstyle.sh` compares the rules with their
 Checkstyle equivalents; on the Checkstyle test inputs, they report 99% of Checkstyle's violations on the same line.
@@ -241,6 +242,7 @@ Rules with parameters, with their defaults:
 | `A065` | `ignore-annotated = []`, the annotations by qualified name of methods to skip, as in `A002`; `visibilities = ["package-private", "private"]`, the access modifiers of the methods checked, as in `C011`, of those that can not be overridden |
 | `J002` | `no-arg-visibility = "protected"`, the most visible access of the no-arg constructor of entities, embeddables and mapped superclasses (`public`, `protected`, `package-private` or `private`; Hibernate also works with `private`), not checked in abstract classes; `forbid-public = false`, whether all other public constructors are reported too |
 | `M064` | `only-annotated = []`, the annotations by qualified name of the classes whose fields are checked (all classes if empty), such as `"jakarta.enterprise.context.ApplicationScoped"`, matched as in `A002` |
+| `T068` | `allow-default-for-single-argument = false`; with `true`, parameterized tests with a single argument (one parameter besides an injected `TestInfo` or `TestReporter`) may keep the default name |
 
 Violations are suppressed by `// jtk:ignore` or `// jtk:ignore[S001]` on their line, and by
 `@SuppressWarnings("jtk:S001")` on an enclosing declaration. Existing Checkstyle and PMD suppressions apply to the

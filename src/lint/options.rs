@@ -91,6 +91,8 @@ pub struct RuleOptions {
     pub entity_constructor_visibility: EntityConstructorVisibility,
     #[serde(rename = "M064")]
     pub no_final_field: NoFinalField,
+    #[serde(rename = "T068")]
+    pub parameterized_test_name: ParameterizedTestName,
 }
 
 impl Default for RuleOptions {
@@ -136,6 +138,7 @@ impl Default for RuleOptions {
             implicitly_nullable: ImplicitlyNullable::default(),
             entity_constructor_visibility: EntityConstructorVisibility::default(),
             no_final_field: NoFinalField::default(),
+            parameterized_test_name: ParameterizedTestName::default(),
         }
     }
 }
@@ -312,6 +315,14 @@ impl Default for TestMethodPrefix {
     fn default() -> Self {
         TestMethodPrefix { prefixes: strings(&["test"]) }
     }
+}
+
+/// Whether T068 allows the default display name for parameterized tests with a single argument, as GitHub issue #56
+/// asks.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct ParameterizedTestName {
+    pub allow_default_for_single_argument: bool,
 }
 
 /// The option `ignore-annotated` of A002, which has no counterpart in Checkstyle FinalClass or PMD

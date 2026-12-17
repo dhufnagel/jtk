@@ -72,6 +72,8 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 
 **Nachtrag 17.12.2026:** T006 (unnötig `public` Testklassen und -methoden, GitHub-Issue #44) ist umgesetzt und laut Issue im Standard-Set, obwohl der Katalog sie nicht mit ★ markiert. Gemeldet werden `public` und `protected` an JUnit-5-Test- und Lifecycle-Methoden (`@BeforeEach` usw.), an Testklassen auf oberster Ebene und an `@Nested`-Klassen; der Fix entfernt das Schlüsselwort (unsicher in Klassen mit `extends` oder `implements`, wo eine Methode ohne `@Override` eine geerbte überschreiben kann). Nicht geprüft werden abstrakte Klassen, Klassen ohne eigene Tests, Klassen, die eine Klasse der Datei erweitert, Klassen mit JUnit-3/4-Annotationen und Methoden mit `@Override`. Testklassen meldet sie nur mit dem Projektindex (wie B285, also nicht im Language Server), der dafür die in anderen Dateien erwähnten Typnamen kennt: Eine dort erwähnte oder von einer gleichnamigen Klasse erweiterte Klasse (Unterklasse in einem anderen Paket) bleibt samt Methoden unverändert. Abweichend von PMD (nur `public`) und Sonar (`protected` nur an Methoden) gilt `protected` auch für `@Nested`-Klassen. T008 (`final`) bleibt eine eigene Regel.
 
+**Nachtrag 17.12.2026:** T068 ist vergeben und umgesetzt (GitHub-Issue #56), nicht im Standard-Set: `@ParameterizedTest` ohne `name`, deren Fälle JUnit als `[1] a, b, c` meldet. Als fehlend gilt auch ein leerer oder blanker `name`, JUnits Standardmuster `[{index}] {argumentSetNameOrArgumentsWithNames}` (vor 5.11 `[{index}] {argumentsWithNames}`, vor 5.6 `[{index}] {arguments}`), `{default_display_name}` und die Konstanten `DEFAULT_DISPLAY_NAME` und `DEFAULT_DISPLAY_NAME_PLACEHOLDER`; ein `name` aus einer anderen Konstante wird nicht gemeldet. Die Option `allow-default-for-single-argument` (Standard `false`) erlaubt den Standardnamen bei genau einem Argument, gezählt als Parameter ohne die von JUnit injizierten `TestInfo` und `TestReporter`. Kein Fix, weil sich ein guter Name nicht erzeugen lässt. Neue T-Regeln beginnen bei T069.
+
 | Kategorie | Neue Regeln | Codes | ★ |
 |---|---:|---|---:|
 | B Fehlerquellen | 252 | B035–B286 | 19 |
@@ -85,7 +87,7 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 | I Imports | 4 | I006–I009 | 0 |
 | D Javadoc-Inhalt | 14 | D001–D014 | 0 |
 | X Benutzerdefiniert | 5 | X001–X005 | 0 |
-| T Tests (neu) | 67 | T001–T067 | 13 |
+| T Tests (neu) | 68 | T001–T068 | 13 |
 | L Logging (neu) | 12 | L001–L012 | 5 |
 | K Nebenläufigkeit (neu) | 64 | K001–K064 | 13 |
 | V Sicherheit (neu) | 14 | V001–V014 | 2 |
@@ -916,6 +918,7 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | T065 | Überflüssiges Class-Argument bei mock()/spy() | 2 | ✅ | picnic:MockitoMockClassReference | `Foo f = mock(Foo.class);` → `Foo f = mock();` | Mockito ab 4.10 |
 | T066 | Überflüssiges eq() wenn alle Argumente eq() sind | 2 | ✅ | picnic:MockitoStubbing | `when(m.f(eq(1), eq(2)))` → `when(m.f(1, 2))` | Mockito |
 | T067 | times(1)/times(0)/getArguments()[i] statt verify/never/getArgument | 2 | ✅ | picnic:MockitoRules.Never+Verify+InvocationOnMockGetArgument | `verify(m, times(1))` → `verify(m)` | Mockito |
+| T068 | @ParameterizedTest ohne name ✅ umgesetzt | 1 | – | jtk (GitHub-Issue #56) | `@ParameterizedTest void f(String a, int b)` → `@ParameterizedTest(name = "{0} is due on {1}")` | JUnit 5; leerer oder Standard-name zählt als fehlend; Option `allow-default-for-single-argument` |
 
 ### L: Logging (neu)
 
