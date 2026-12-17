@@ -1,0 +1,54 @@
+tests/lint_final_removal.rs
+  s_522b27a9b8706c::t_9a22514a2a596c 50-71,76-101,185
+  s_522b27a9b8706c::t_b6485916c0748b 72-75
+  s_522b27a9b8706c::t_5546f4ca1d3495 186-203
+  s_522b27a9b8706c::t_867833236831e2 1-3,5-24
+  s_522b27a9b8706c::t_afb88f0769b43c 122-125,167-170
+  s_522b27a9b8706c::t_5cd655680308c5 4,102-121,126-166,171-184
+  s_522b27a9b8706c::t_19724b32a8065b 25-49
+src/lint/modernization.rs
+  s_522b27a9b8706c::t_b22ee27f6c50e1 12-14,51,57
+  s_522b27a9b8706c::t_b6485916c0748b 52-56
+src/lint/modernization/no_final_parameters.rs
+  s_522b27a9b8706c::t_19fa8012939fe4 1-28
+src/lint/modernization/no_final_local_variable.rs
+  s_522b27a9b8706c::t_c27c2c835ab72c 10,14
+  s_522b27a9b8706c::t_3d435091c35680 11,15,38-41,43-45,47-67
+  s_522b27a9b8706c::t_57551eeca1da74 1-5,12-13,16-19,26-28,30-37,42,46,68
+  s_522b27a9b8706c::t_b6485916c0748b 20-25,29
+  s_522b27a9b8706c::t_a5d5f56830c593 6-9
+src/lint/options.rs
+  s_522b27a9b8706c::t_afb88f0769b43c 86-87,129,134-140
+  s_522b27a9b8706c::t_71197a85ae783e 141-142
+src/lint/modernization/shared_b.rs
+  s_522b27a9b8706c::t_19fa8012939fe4 3-5,7-8,149-162
+  s_522b27a9b8706c::t_3d435091c35680 6,163-182
+src/lint/mod.rs
+  s_522b27a9b8706c::t_b22ee27f6c50e1 283-285
+docs/regel-erweiterung.md
+  s_522b27a9b8706c::t_ddec483c0efcf7 63
+  s_522b27a9b8706c::t_976525baf68a0f 64,591-593
+src/lint/modernization/no_final_field.rs
+  s_522b27a9b8706c::t_afb88f0769b43c 1-14,18,22-53
+  s_522b27a9b8706c::t_c27c2c835ab72c 15,17,20
+  s_522b27a9b8706c::t_3d435091c35680 16,19,21
+README.md
+  s_522b27a9b8706c::t_ddec483c0efcf7 110,212
+  s_522b27a9b8706c::t_c3aa360c3bcb46 140-141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4833fb90ac310b91097f90eeb5746468356a252e",
+  "prompts": {},
+  "sessions": {
+    "s_522b27a9b8706c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0390025d-f561-4f03-8871-72cce4785c47",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Dominik Hufnagel <dominik.hufnagel@buchner.de>"
+    }
+  }
+}
