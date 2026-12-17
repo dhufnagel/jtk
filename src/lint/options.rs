@@ -99,6 +99,8 @@ pub struct RuleOptions {
     pub annotated_type_name: AnnotatedTypeName,
     #[serde(rename = "X007")]
     pub annotation_constraint: AnnotationConstraintRules,
+    #[serde(rename = "X008")]
+    pub annotation_visibility: AnnotationVisibility,
 }
 
 impl Default for RuleOptions {
@@ -148,6 +150,7 @@ impl Default for RuleOptions {
             restricted_call: RestrictedCall::default(),
             annotated_type_name: AnnotatedTypeName::default(),
             annotation_constraint: AnnotationConstraintRules::default(),
+            annotation_visibility: AnnotationVisibility::default(),
         }
     }
 }
@@ -542,6 +545,18 @@ pub enum AccessModifier {
     Private,
 }
 
+impl AccessModifier {
+    /// The access level as options and messages spell it, such as `package-private`.
+    pub fn label(self) -> &'static str {
+        match self {
+            AccessModifier::Public => "public",
+            AccessModifier::Protected => "protected",
+            AccessModifier::PackagePrivate => "package-private",
+            AccessModifier::Private => "private",
+        }
+    }
+}
+
 /// A regular expression that a name matches as a whole, as `.*Request` matches `OrderRequest` but not
 /// `OrderRequestRow`. Keeps the pattern as configured, for messages.
 #[derive(Debug, Clone)]
@@ -928,6 +943,57 @@ impl AttributeValue {
             AttributeValue::String(value) => value.trim().to_string(),
             AttributeValue::Bool(value) => value.to_string(),
             AttributeValue::Integer(value) => value.to_string(),
+        }
+    }
+}
+
+/// The visibilities X008 requires of annotated declarations.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct AnnotationVisibility {
+    pub rules: Vec<VisibilityRule>,
+}
+
+/// The visibilities that declarations annotated with `annotation` may have, and why.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VisibilityRule {
+    /// The annotation, by simple name (any annotation of that name) or qualified name.
+    pub annotation: String,
+    /// The access levels allowed, at least one: written as one string or as a list.
+    #[serde(deserialize_with = "allowed_visibilities")]
+    pub visibility: Vec<AccessModifier>,
+    /// The reason, shown after the required visibility.
+    pub message: Option<String>,
+}
+
+/// One access level or a non-empty list of them.
+fn allowed_visibilities<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<AccessModifier>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum OneOrMany {
+        One(String),
+        Many(Vec<String>),
+    }
+    let names = match OneOrMany::deserialize(deserializer)? {
+        OneOrMany::One(name) => vec![name],
+        OneOrMany::Many(names) => names,
+    };
+    if names.is_empty() {
+        return Err(de::Error::custom("`visibility` must name at least one visibility"));
+    }
+    names.iter().map(|name| parse_visibility(name).map_err(de::Error::custom)).collect()
+}
+
+/// The access level spelt as in the options, such as `package-private`, with an error that lists the valid ones.
+fn parse_visibility(name: &str) -> Result<AccessModifier, String> {
+    match name {
+        "public" => Ok(AccessModifier::Public),
+        "protected" => Ok(AccessModifier::Protected),
+        "package-private" => Ok(AccessModifier::PackagePrivate),
+        "private" => Ok(AccessModifier::Private),
+        _ => {
+            Err(format!("unknown visibility `{name}`, expected `public`, `protected`, `package-private` or `private`"))
         }
     }
 }

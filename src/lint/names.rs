@@ -165,6 +165,17 @@ pub(in crate::lint) fn has_annotation<S: AsRef<str>>(annotations: &[Tree], names
     })
 }
 
+/// Whether one of the annotations is the configured annotation `configured`, given by simple or qualified name: a
+/// simple name (`VisibleForTesting`) matches every annotation of that simple name, written simply or qualified; a
+/// qualified name (`com.google.common.annotations.VisibleForTesting`) matches as in [`has_annotation`].
+pub(in crate::lint) fn has_configured_annotation(annotations: &[Tree], configured: &str, unit: &Tree) -> bool {
+    annotations.iter().any(|annotation| match &annotation.kind {
+        K::Annotation { ty, .. } if configured.contains('.') => refers_to_one_of(ty, &[configured], unit),
+        K::Annotation { ty, .. } => qualified_name(ty).is_some_and(|name| simple_name(&name) == configured),
+        _ => false,
+    })
+}
+
 /// Whether the type, as written, refers to one of the names (qualified): by its qualified name, or by its simple name
 /// unless a single-type import of the compilation unit names another type so.
 pub(in crate::lint) fn refers_to_one_of<S: AsRef<str>>(ty: &Tree, names: &[S], unit: &Tree) -> bool {

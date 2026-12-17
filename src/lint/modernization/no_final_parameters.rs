@@ -9,7 +9,8 @@ use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{K, Tree, VarDecl};
 
-use super::shared_b::{final_keywords, modifier_removal};
+use super::shared_b::final_keywords;
+use crate::lint::tree::modifier_removal;
 
 pub fn check<'t>(tree: &'t Tree, context: &Context<'t>, diagnostics: &mut Vec<Diagnostic>) {
     let parameters: Vec<&VarDecl> = match &tree.kind {

@@ -1501,3 +1501,49 @@ fn annotation_constraint_option_errors() {
         assert!(err.contains(error), "{options}: {err}");
     }
 }
+
+#[test]
+fn annotation_visibility_options() {
+    let source =
+        "class A {\n    @VisibleForInterception public void a() {}\n    @VisibleForInterception void b() {}\n}\n";
+    let config = r#"[lint]
+select = ["X008"]
+
+[lint.options]
+X008 = { rules = [
+  { annotation = "VisibleForInterception", visibility = "package-private" },
+] }
+"#;
+    let d = Dir::new("annotation-visibility", &[("jtk.toml", config), ("A.java", source)]);
+
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+
+    assert!(
+        out.contains(
+            ":2:41: X008 Method 'a' is annotated with @VisibleForInterception and must be package-private, not public"
+        ),
+        "{out}"
+    );
+    assert!(!out.contains("'b'"), "{out}");
+}
+
+#[test]
+fn annotation_visibility_option_errors() {
+    let d = Dir::new("annotation-visibility-errors", &[("A.java", "class A {}\n")]);
+    for (options, error) in [
+        ("rules = [{ annotation = \"A\", visibility = \"package\" }]", "unknown visibility `package`"),
+        ("rules = [{ annotation = \"A\", visibility = [\"public\", \"internal\"] }]", "unknown visibility `internal`"),
+        ("rules = [{ annotation = \"A\", visibility = [] }]", "`visibility` must name at least one visibility"),
+        ("rules = [{ annotation = \"A\" }]", "missing field `visibility`"),
+        ("rules = [{ visibility = \"public\" }]", "missing field `annotation`"),
+        ("rules = [{ annotation = \"A\", visibility = \"public\", fix = true }]", "unknown field `fix`"),
+    ] {
+        let config = format!("[lint]\nselect = [\"X008\"]\n\n[lint.options]\nX008 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{options}: {err}");
+    }
+}
