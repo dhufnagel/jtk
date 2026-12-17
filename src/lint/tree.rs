@@ -138,6 +138,7 @@ const CHECKS: &[&[(Rule, &[Tag], TreeCheck)]] = &[
     super::custom::TREE_CHECKS,
     super::rest::TREE_CHECKS,
     super::jpa::TREE_CHECKS,
+    super::exceptions::TREE_CHECKS,
 ];
 
 /// Runs the selected checks on the compilation unit.

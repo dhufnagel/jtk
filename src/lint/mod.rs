@@ -9,6 +9,7 @@ mod concurrency;
 mod custom;
 mod declarations;
 mod design;
+mod exceptions;
 mod fix;
 mod imports;
 mod jpa;
@@ -289,6 +290,8 @@ rules! {
     NoFinalParameters "M062" [] [],
     NoFinalLocalVariable "M063" [] [],
     NoFinalField "M064" [] [],
+    RethrowingCatch "E007" [] ["AvoidRethrowingException"],
+    WrappedInSameException "E008" [] ["AvoidThrowingNewInstanceOfSameException"],
 }
 
 impl Rule {
@@ -326,7 +329,7 @@ impl Rule {
             "T001", "T004", "T005", "T009", "T025", "T032", "T033", "T035", "T037", "T040", "T049", "T060", "T062",
             "V008", "V014", // Rules that SonarQube's default profile also reports.
             "A020", "A101", "B148", "B174", "L008", "S030", "S155", // Rules asked for in GitHub issues.
-            "S188", "S165", "S189", "R001", "A065", "M038", "R004", "L012", "J001",
+            "S188", "S165", "S189", "R001", "A065", "M038", "R004", "L012", "J001", "E007", "E008",
         ];
         DEFAULT.contains(&self.code()) || self.code().starts_with('N') && self.code() <= "N012"
     }

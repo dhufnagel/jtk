@@ -91,6 +91,7 @@ runs, chosen for few false alarms:
 | `R004` | from GitHub issues, in files that import from Quarkus REST: `@QueryParam`, `@PathParam`, `@HeaderParam` and the like instead of `@RestQuery`, `@RestPath`, `@RestHeader`, ... |
 | `A065`, `M038`, `R001`, `S165`, `S188`, `S189`, `L012` | from GitHub issues: methods that always return the same constant, `"...".formatted` instead of `String.format` (Java 15), `@NotNull`/`@NotEmpty` on REST path parameters, `opt.get()` in a lambda of `opt.map(...)` and the like, record accessors that only return their component, `Stream.of(a, b)` instead of `Arrays.stream(new T[] {a, b})` or `Arrays.asList(a, b).stream()`, unescaped `'` in `MessageFormat` patterns of JBoss Logging and Quarkus `Log.infov(...)` calls |
 | `J001` | JPA (Jakarta Persistence, `javax.persistence`): enum attributes of entities persisted by their ordinal, without `@Enumerated(EnumType.STRING)` |
+| `E007`, `E008` | exceptions: `catch` clauses that only rethrow the caught exception (fix removes them), exceptions wrapped in a new instance of the same type |
 
 The other rules are the remaining Checkstyle checks, with Checkstyle's default properties and limits, and PMD rules
 (B016–B019, B022, B028, S004, S005, S010, S019, A010, A011, C022) with PMD's defaults:
