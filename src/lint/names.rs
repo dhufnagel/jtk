@@ -141,6 +141,17 @@ pub(in crate::lint) fn imports_simple_name(unit: &Tree, simple: &str) -> bool {
     imports(unit).iter().filter_map(type_import).any(|(name, on_demand)| !on_demand && simple_name(&name) == simple)
 }
 
+/// Whether a static import imports the member `member` of the class `qualified`, by name or on demand. A member of
+/// the same name declared in the file is not considered.
+pub(in crate::lint) fn imports_member_statically(unit: &Tree, qualified: &str, member: &str) -> bool {
+    imports(unit).iter().any(|import| match &import.kind {
+        K::Import { is_static: true, name } => qualified_name(name).is_some_and(|name| {
+            name.rsplit_once('.').is_some_and(|(class, last)| class == qualified && (last == member || last == "*"))
+        }),
+        _ => false,
+    })
+}
+
 /// The qualified names of the single-type imports (not `a.*`), static ones included.
 pub(in crate::lint) fn single_type_imports(unit: &Tree) -> impl Iterator<Item = String> + '_ {
     imports(unit).iter().filter_map(|import| match &import.kind {

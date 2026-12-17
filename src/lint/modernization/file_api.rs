@@ -22,13 +22,13 @@
 //! to write `Paths.get` instead, which M043 reports from Java 11.
 
 use crate::lint::class_reference::class_name;
-use crate::lint::names::names_type;
+use crate::lint::names::{names_type, simple_name};
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, Tree};
 
 /// The `java.io` types whose construction is reported.
-const TYPES: &[&str] = &[
+const REPORTED_TYPES: &[&str] = &[
     "java.io.File",
     "java.io.FileInputStream",
     "java.io.FileOutputStream",
@@ -41,38 +41,51 @@ const PATH: &str = "java.nio.file.Path";
 const FILES: &str = "java.nio.file.Files";
 
 pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
-    if matches!(tree.kind, K::MethodInvocation { .. }) {
-        return check_create_temp_file(tree, context, diagnostics);
+    match &tree.kind {
+        K::NewClass { ident, .. } => check_construction(tree, ident, context, diagnostics),
+        K::MethodInvocation { .. } => check_create_temp_file(tree, context, diagnostics),
+        _ => {}
     }
-    let K::NewClass { ident, .. } = &tree.kind else { return };
+}
+
+/// Reports `new File(...)` and the like, with the fix of `new File(s).toPath()`.
+fn check_construction(tree: &Tree, ident: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
     let Some(unit) = context.ancestors.first() else { return };
-    let Some(qualified) = TYPES.iter().find(|qualified| names_type(ident, qualified, unit)) else { return };
-    let simple = qualified.rsplit('.').next().unwrap_or(qualified);
-    let diagnostic = Diagnostic::new(Rule::FileApi, tree.start, format!("new {simple} instead of java.nio.file"));
-    diagnostics.push(match to_path_edits(tree, qualified, unit, context) {
+    let Some(qualified) = REPORTED_TYPES.iter().find(|qualified| names_type(ident, qualified, unit)) else { return };
+    let message = format!("new {} instead of java.nio.file", simple_name(qualified));
+    let diagnostic = Diagnostic::new(Rule::FileApi, tree.start, message);
+    let edits = if *qualified == FILE { to_path_edits(tree, unit, context) } else { None };
+    diagnostics.push(match edits {
         Some(edits) => diagnostic.with_fix(edits),
         None => diagnostic,
     });
 }
 
 /// The edits that replace `new File(s).toPath()` by `Path.of(s)`, with the import of `Path` if needed.
-fn to_path_edits(tree: &Tree, qualified: &str, unit: &Tree, context: &Context) -> Option<Vec<Edit>> {
+fn to_path_edits(tree: &Tree, unit: &Tree, context: &Context) -> Option<Vec<Edit>> {
     let K::NewClass { outer: None, type_args, args, body: None, .. } = &tree.kind else { return None };
     let [name] = args.as_slice() else { return None };
-    let (Some(select), Some(call)) = (context.parent(), context.grandparent()) else { return None };
-    let is_to_path =
-        matches!(&select.kind, K::MemberSelect { expr, name } if expr.start == tree.start && name == "toPath");
-    let is_call = matches!(&call.kind, K::MethodInvocation { select: s, type_args, args } if s.start == select.start
-        && s.end == select.end && type_args.is_empty() && args.is_empty());
+    let call = context.grandparent().filter(|call| is_to_path_call(call, tree))?;
     let tokens = context.tokens();
     let has_comment = tokens.has_comment(tree.start..name.start) || tokens.has_comment(name.end..call.end);
-    if qualified != FILE || !type_args.is_empty() || !is_to_path || !is_call || has_comment {
+    if !type_args.is_empty() || has_comment {
         return None;
     }
     let mut edits = Vec::new();
     let path = class_name(unit, PATH, context, &mut edits);
     edits.push(Edit::new(call.start..call.end, format!("{path}.of({})", context.source(name))));
     Some(edits)
+}
+
+/// Whether `call` is `receiver.toPath()`.
+fn is_to_path_call(call: &Tree, receiver: &Tree) -> bool {
+    let K::MethodInvocation { select, type_args, args } = &call.kind else { return false };
+    let K::MemberSelect { expr, name } = &select.kind else { return false };
+    expr.start == receiver.start
+        && expr.end == receiver.end
+        && name == "toPath"
+        && type_args.is_empty()
+        && args.is_empty()
 }
 
 /// Reports `File.createTempFile(...)`, with the unsafe fix `Files.createTempFile(prefix, suffix).toFile()` for two

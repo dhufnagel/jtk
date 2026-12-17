@@ -5,6 +5,8 @@
 //! Reports `new String(Files.readAllBytes(p))` and `new String(Files.readAllBytes(p), cs)`, and
 //! `Files.write(p, s.getBytes())` and `Files.write(p, s.getBytes(cs), options...)`; `Files` must be
 //! `java.nio.file.Files` through the file's imports (or written out), `String` must be `java.lang.String`.
+//! Statically imported `readAllBytes(p)` and `write(...)` are not reported. Without types, the receiver of `getBytes`
+//! is taken to be a `String` (the method of other types is rare).
 //!
 //! Fix: `Files.readString(p[, cs])` and `Files.writeString(p, s[, cs], options...)`. Both use UTF-8 without a charset,
 //! so a UTF-8 charset (`StandardCharsets.UTF_8`, also qualified or statically imported) is dropped, and another charset
@@ -19,8 +21,10 @@
 //! (`"UTF-8"`), as `readString` and `writeString` take a `Charset` only and dropping the checked
 //! `UnsupportedEncodingException` can make a `catch` fail to compile, for other charset expressions, whose type is
 //! unknown, and for calls with comments in the replaced code.
+//!
+//! A dropped `UTF_8` or `StandardCharsets` may leave its import unused; formatting removes it.
 
-use crate::lint::names::{imports, is_java_lang_string, names_type, qualified_name};
+use crate::lint::names::{imports_member_statically, is_java_lang_string, names_type};
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, Tree};
@@ -54,7 +58,7 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
 fn check_read(tree: &Tree, unit: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
     let K::NewClass { outer: None, type_args, ident, args, body: None } = &tree.kind else { return };
     let (Some(read), charset) = (args.first(), args.get(1)) else { return };
-    let Some((files, [path])) = files_call(read, "readAllBytes", unit) else { return };
+    let Some((files, _, [path])) = files_call(read, "readAllBytes", unit) else { return };
     if args.len() > 2 || !type_args.is_empty() || !is_java_lang_string(ident, unit) {
         return;
     }
@@ -64,29 +68,27 @@ fn check_read(tree: &Tree, unit: &Tree, context: &Context, diagnostics: &mut Vec
         "new String(Files.readAllBytes(...)) instead of Files.readString",
     );
     let charset = charset_of(charset, unit);
-    let replacement =
-        |charset: &str| format!("{}.readString({}{charset})", context.source(files), context.source(path));
-    diagnostics.push(fixed(diagnostic, &charset, tree, context, |charset| {
-        vec![Edit::new(tree.start..tree.end, replacement(charset))]
+    diagnostics.push(with_charset_fix(diagnostic, &charset, tree, context, |charset| {
+        let replacement = format!("{}.readString({}{charset})", context.source(files), context.source(path));
+        vec![Edit::new(tree.start..tree.end, replacement)]
     }));
 }
 
 /// Reports `Files.write(p, s.getBytes([cs]), options...)`.
 fn check_write(tree: &Tree, unit: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
-    let Some((files, [_, bytes, ..])) = files_call(tree, "write", unit) else { return };
+    let Some((files, write, [_, bytes, ..])) = files_call(tree, "write", unit) else { return };
     let K::MethodInvocation { select, type_args, args } = &bytes.kind else { return };
     let K::MemberSelect { expr: string, name } = &select.kind else { return };
     if name != "getBytes" || !type_args.is_empty() || args.len() > 1 {
         return;
     }
-    let K::MethodInvocation { select: write, .. } = &tree.kind else { return };
     let diagnostic = Diagnostic::new(
         Rule::ReadWriteString,
         tree.start,
         "Files.write(..., s.getBytes(...)) instead of Files.writeString",
     );
     let charset = charset_of(args.first(), unit);
-    diagnostics.push(fixed(diagnostic, &charset, tree, context, |charset| {
+    diagnostics.push(with_charset_fix(diagnostic, &charset, tree, context, |charset| {
         vec![
             Edit::new(write.start..write.end, format!("{}.writeString", context.source(files))),
             Edit::new(bytes.start..bytes.end, format!("{}{charset}", context.source(string))),
@@ -94,16 +96,21 @@ fn check_write(tree: &Tree, unit: &Tree, context: &Context, diagnostics: &mut Ve
     }));
 }
 
-/// The qualifier `Files` and the arguments of the call of the method of `java.nio.file.Files`.
-fn files_call<'t>(tree: &'t Tree, method: &str, unit: &Tree) -> Option<(&'t Tree, &'t [Tree])> {
+/// The qualifier `Files`, the method select `Files.method` and the arguments of the call of the method of
+/// `java.nio.file.Files`.
+fn files_call<'t>(tree: &'t Tree, method: &str, unit: &Tree) -> Option<(&'t Tree, &'t Tree, &'t [Tree])> {
     let K::MethodInvocation { select, type_args, args } = &tree.kind else { return None };
     let K::MemberSelect { expr: files, name } = &select.kind else { return None };
-    (name == method && type_args.is_empty() && names_type(files, FILES, unit)).then_some((files, args.as_slice()))
+    (name == method && type_args.is_empty() && names_type(files, FILES, unit)).then_some((
+        files,
+        select,
+        args.as_slice(),
+    ))
 }
 
 /// The diagnostic with the fix that `edits` makes from the charset argument to write (empty or `, cs`): safe for a
 /// known charset, unsafe for the default charset, none for an unknown one or with comments in the reported code.
-fn fixed(
+fn with_charset_fix(
     diagnostic: Diagnostic,
     charset: &Charset,
     tree: &Tree,
@@ -123,10 +130,10 @@ fn fixed(
 
 fn charset_of<'t>(charset: Option<&'t Tree>, unit: &Tree) -> Charset<'t> {
     let Some(charset) = charset else { return Charset::Default };
-    let known = |name: &str| if name == "UTF_8" { Charset::Utf8 } else { Charset::Other(charset) };
+    let standard = |name: &str| if name == "UTF_8" { Charset::Utf8 } else { Charset::Other(charset) };
     match &charset.kind {
-        K::MemberSelect { expr, name } if names_type(expr, STANDARD_CHARSETS, unit) => known(name),
-        K::Ident(name) if imports_standard_charset(unit, name) => known(name),
+        K::MemberSelect { expr, name } if names_type(expr, STANDARD_CHARSETS, unit) => standard(name),
+        K::Ident(name) if imports_member_statically(unit, STANDARD_CHARSETS, name) => standard(name),
         K::MethodInvocation { select, .. } => match &select.kind {
             K::MemberSelect { expr, name }
                 if (name == "forName" || name == "defaultCharset") && names_type(expr, CHARSET, unit) =>
@@ -137,14 +144,4 @@ fn charset_of<'t>(charset: Option<&'t Tree>, unit: &Tree) -> Charset<'t> {
         },
         _ => Charset::Unknown,
     }
-}
-
-/// Whether the file imports the constant `name` of `StandardCharsets` statically, alone or on demand.
-fn imports_standard_charset(unit: &Tree, name: &str) -> bool {
-    imports(unit).iter().any(|import| match &import.kind {
-        K::Import { is_static: true, name: imported } => qualified_name(imported).is_some_and(|imported| {
-            imported.strip_prefix(STANDARD_CHARSETS).is_some_and(|rest| rest == format!(".{name}") || rest == ".*")
-        }),
-        _ => false,
-    })
 }
