@@ -28,11 +28,13 @@
 //! `["org.eclipse.microprofile.rest.client.inject.RegisterRestClient"]`), named like the option of A002 and C011 that
 //! also skips types by their annotations; a configured list replaces the default. Not in the default set.
 
-use super::shared::{annotation_value, in_annotated_type, mismatch, query_param_annotation, string_value};
+use super::shared::{
+    annotation_value, class_variables, in_annotated_type, mismatch, query_param_annotation, string_value,
+};
 use crate::lint::options::NamePattern;
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
-use jtk_parser::ast::{ClassDecl, K, Tree, VarDecl};
+use jtk_parser::ast::{ClassDecl, K, Tree};
 
 pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
     let K::Class(class) = &tree.kind else { return };
@@ -66,19 +68,10 @@ fn explicit_names<'t>(class: &'t ClassDecl, unit: &Tree) -> Vec<&'t Tree> {
 
 /// The annotations of the record components, fields, method and constructor parameters, and methods of the class.
 fn member_annotations(class: &ClassDecl) -> impl Iterator<Item = &[Tree]> {
-    let variables = class.record_components.iter().chain(class.members.iter().flat_map(member_variables));
+    let variables = class_variables(class);
     let methods = class.members.iter().filter_map(|member| match &member.kind {
         K::Method(method) => Some(method.mods.annotations.as_slice()),
         _ => None,
     });
     variables.map(|var| var.mods.annotations.as_slice()).chain(methods)
-}
-
-/// The variables a member declares: a method's parameters, or the declarators of fields.
-fn member_variables(member: &Tree) -> &[VarDecl] {
-    match &member.kind {
-        K::Method(method) => &method.params,
-        K::Vars(fields) => fields,
-        _ => &[],
-    }
 }

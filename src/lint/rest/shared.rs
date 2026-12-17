@@ -8,7 +8,7 @@ use crate::lint::Edit;
 use crate::lint::names::{has_annotation, imports, qualified_name, simple_name};
 use crate::lint::options::NamePattern;
 use crate::lint::tree::{Context, constant_string, span_removal_range, strip_parens};
-use jtk_parser::ast::{K, LitKind, Tree, VarDecl};
+use jtk_parser::ast::{ClassDecl, K, LitKind, Tree, VarDecl};
 
 const REST_PATH: &str = "org.jboss.resteasy.reactive.RestPath";
 
@@ -222,4 +222,15 @@ fn is_used_elsewhere(simple: &str, ty: &Tree, imports: &[Tree], context: &Contex
         .filter(|token| token.start != ty.start && !in_import(token.start) && !qualified(token.start))
         .any(|token| &context.text[token] == simple);
     used_in_code || tokens.comments().any(|comment| context.text[comment].contains(simple))
+}
+
+/// The record components of the class, the declarators of its fields, and the parameters of its methods and
+/// constructors.
+pub(super) fn class_variables(class: &ClassDecl) -> impl Iterator<Item = &VarDecl> {
+    let members = class.members.iter().flat_map(|member| match &member.kind {
+        K::Method(method) => method.params.as_slice(),
+        K::Vars(fields) => fields.as_slice(),
+        _ => &[],
+    });
+    class.record_components.iter().chain(members)
 }

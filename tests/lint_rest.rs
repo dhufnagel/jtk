@@ -605,6 +605,7 @@ class ItemResource {
     @HeaderParam("authorization") String authorization;
     @HeaderParam("tenant") String tenantId;
     @HeaderParam("X-URL") String xURL;
+    @HeaderParam("Request_id") String request_id;
     @QueryParam("q") String q, query;
 
     List<Item> list(@QueryParam("page_size") int pageSize, @QueryParam(value = "page") int page,
@@ -625,6 +626,7 @@ class ItemResource {
     @RestHeader String authorization;
     @RestHeader("tenant") String tenantId;
     @RestHeader("X-URL") String xURL;
+    @RestHeader("Request_id") String request_id;
     @RestQuery("q") String q, query;
 
     List<Item> list(@RestQuery("page_size") int pageSize, @RestQuery int page,
@@ -635,7 +637,7 @@ class ItemResource {
 }
 "#;
     assert_eq!(fixed("R004", source), expected);
-    assert_eq!(lines_of("R004", expected), [16]);
+    assert_eq!(lines_of("R004", expected), [17]);
 }
 
 #[test]
