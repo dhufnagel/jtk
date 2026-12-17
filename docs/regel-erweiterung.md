@@ -60,7 +60,7 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 
 **Nachtrag 15.12.2026:** M038 (`String.format` statt `formatted`, GitHub-Issue #39) ist umgesetzt und laut Issue im Standard-Set, obwohl der Katalog sie nicht mit ★ markiert. Wie im Katalog gilt sie ab Java 15 und meldet nur Aufrufe mit einem String-Literal oder Textblock als Format: `s.formatted(a)` liest sich, als würde `s` formatiert, und Verkettungen oder Casts bräuchten Klammern. Aufrufe mit `Locale` und statisch importiertes `format(...)` bleiben ungemeldet; der Fix ist sicher.
 
-**Nachtrag 17.12.2026:** T068 ist vergeben und umgesetzt (GitHub-Issue #56), nicht im Standard-Set: `@ParameterizedTest` ohne `name`, deren Fälle JUnit als `[1] a, b, c` meldet. Als fehlend gilt auch ein leerer oder blanker `name`, JUnits Standardmuster `[{index}] {argumentsWithNames}` (vor 5.6 `[{index}] {arguments}`) und `ParameterizedTest.DEFAULT_DISPLAY_NAME`; ein `name` aus einer anderen Konstante wird nicht gemeldet. Die Option `allow-default-for-single-argument` (Standard `false`) erlaubt den Standardnamen bei genau einem Argument, gezählt als Parameter ohne die von JUnit injizierten `TestInfo` und `TestReporter`. Kein Fix, weil sich ein guter Name nicht erzeugen lässt. Neue T-Regeln beginnen bei T069.
+**Nachtrag 17.12.2026:** T068 ist vergeben und umgesetzt (GitHub-Issue #56), nicht im Standard-Set: `@ParameterizedTest` ohne `name`, deren Fälle JUnit als `[1] a, b, c` meldet. Als fehlend gilt auch ein leerer oder blanker `name`, JUnits Standardmuster `[{index}] {argumentSetNameOrArgumentsWithNames}` (vor 5.11 `[{index}] {argumentsWithNames}`, vor 5.6 `[{index}] {arguments}`), `{default_display_name}` und die Konstanten `DEFAULT_DISPLAY_NAME` und `DEFAULT_DISPLAY_NAME_PLACEHOLDER`; ein `name` aus einer anderen Konstante wird nicht gemeldet. Die Option `allow-default-for-single-argument` (Standard `false`) erlaubt den Standardnamen bei genau einem Argument, gezählt als Parameter ohne die von JUnit injizierten `TestInfo` und `TestReporter`. Kein Fix, weil sich ein guter Name nicht erzeugen lässt. Neue T-Regeln beginnen bei T069.
 
 | Kategorie | Neue Regeln | Codes | ★ |
 |---|---:|---|---:|
@@ -75,7 +75,7 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 | I Imports | 4 | I006–I009 | 0 |
 | D Javadoc-Inhalt | 14 | D001–D014 | 0 |
 | X Benutzerdefiniert | 5 | X001–X005 | 0 |
-| T Tests (neu) | 67 | T001–T067 | 13 |
+| T Tests (neu) | 68 | T001–T068 | 13 |
 | L Logging (neu) | 11 | L001–L011 | 4 |
 | K Nebenläufigkeit (neu) | 64 | K001–K064 | 13 |
 | V Sicherheit (neu) | 14 | V001–V014 | 2 |

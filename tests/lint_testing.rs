@@ -1117,22 +1117,50 @@ class DueDateTest {
 }
 "#;
     assert_eq!(lines_of("T068", source), Vec::<usize>::new());
-    let static_constant = r#"import static org.junit.jupiter.params.ParameterizedTest.DEFAULT_DISPLAY_NAME;
+}
+
+#[test]
+fn parameterized_test_name_default_constants() {
+    let source = r#"import static org.junit.jupiter.params.ParameterizedTest.DEFAULT_DISPLAY_NAME;
 
 import org.junit.jupiter.params.ParameterizedTest;
 
 class DueDateTest {
     @ParameterizedTest(name = DEFAULT_DISPLAY_NAME)
+    void imported(String invoice) {}
+
+    @ParameterizedTest(name = DEFAULT_DISPLAY_NAME_PLACEHOLDER)
+    void notImported(String invoice) {}
+
+    @ParameterizedTest(name = ParameterizedTest.DEFAULT_DISPLAY_NAME_PLACEHOLDER)
+    void placeholder(String invoice) {}
+
+    @ParameterizedTest(name = "[{index}] {argumentSetNameOrArgumentsWithNames}")
+    void currentDefaultPattern(String invoice) {}
+
+    @ParameterizedTest(name = "{default_display_name}")
+    void placeholderValue(String invoice) {}
+}
+"#;
+    assert_eq!(lines_of("T068", source), [6, 12, 15, 18]);
+    let on_demand = r#"import static org.junit.jupiter.params.ParameterizedTest.*;
+
+import org.junit.jupiter.params.ParameterizedTest;
+
+class DueDateTest {
+    @ParameterizedTest(name = DEFAULT_DISPLAY_NAME_PLACEHOLDER)
     void unnamed(String invoice) {}
 }
 "#;
-    assert_eq!(lines_of("T068", static_constant), [6]);
+    assert_eq!(lines_of("T068", on_demand), [6]);
 }
 
 #[test]
 fn parameterized_test_name_single_argument() {
     let source = r#"import org.junit.jupiter.api.TestInfo;
+import org.junit.jupiter.api.TestReporter;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.aggregator.AggregateWith;
 import org.junit.jupiter.params.aggregator.ArgumentsAccessor;
 
 class DueDateTest {
@@ -1153,11 +1181,17 @@ class DueDateTest {
 
     @ParameterizedTest
     void none() {}
+
+    @ParameterizedTest
+    void oneAndReporter(TestInfo info, String invoice, TestReporter reporter) {}
+
+    @ParameterizedTest
+    void aggregated(@AggregateWith(InvoiceAggregator.class) Invoice invoice) {}
 }
 "#;
-    assert_eq!(lines_of("T068", source), [6, 9, 12, 15, 18, 21]);
+    assert_eq!(lines_of("T068", source), [8, 11, 14, 17, 20, 23, 26, 29]);
     let options = "T068 = { allow-default-for-single-argument = true }";
     let lines: Vec<String> =
         violations_with_options("T068", options, source).iter().map(|v| v.split(':').next().unwrap().into()).collect();
-    assert_eq!(lines, ["15", "18", "21"]);
+    assert_eq!(lines, ["17", "20", "23", "29"]);
 }

@@ -390,6 +390,11 @@ impl<'t> Names<'t> {
         found
     }
 
+    /// Whether the file imports the static member of the class (fully qualified), by name or on demand.
+    pub fn imports_static_member(&self, class: &str, member: &str) -> bool {
+        self.members.iter().any(|(c, m)| c == class && m == member) || self.classes.iter().any(|c| c == class)
+    }
+
     /// Whether the file declares a method of that name.
     pub fn declares_method(&self, name: &str) -> bool {
         let mut found = false;
