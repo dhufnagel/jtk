@@ -25,6 +25,7 @@ mod jdk_helper_table;
 mod jdk_helpers;
 mod path_of;
 mod string_formatted;
+mod written_types;
 
 use super::Rule;
 use jtk_parser::ast::Tag;

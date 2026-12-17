@@ -420,3 +420,72 @@ class A {
         .replace("import org.apache", "import java.util.HexFormat;\nimport org.apache");
     assert_eq!(fixed("M056", source), expected);
 }
+
+#[test]
+fn io_utils_to_string_is_safe_only_for_standard_charsets() {
+    let source = r#"import static java.nio.charset.StandardCharsets.UTF_8;
+import java.io.InputStream;
+import java.nio.charset.Charset;
+import org.apache.commons.io.IOUtils;
+class A {
+    void f(InputStream in, Charset cs) throws Exception {
+        g(IOUtils.toString(in, UTF_8));
+        g(IOUtils.toString(in, cs));
+    }
+}
+"#;
+    let safe = source.replace("IOUtils.toString(in, UTF_8)", "new String(in.readAllBytes(), UTF_8)");
+    assert_eq!(fixed("M055", source), safe);
+    assert_eq!(
+        unsafe_fixed("M055", source),
+        safe.replace("IOUtils.toString(in, cs)", "new String(in.readAllBytes(), cs)")
+    );
+}
+
+#[test]
+fn validate_formats_its_message_and_empty_iterator_has_another_type() {
+    let source = r#"import org.apache.commons.collections4.IteratorUtils;
+import org.apache.commons.lang3.Validate;
+class A {
+    void f(Object a) {
+        Validate.notNull(a, "100%");
+        g(IteratorUtils.emptyIterator());
+    }
+}
+"#;
+    assert_eq!(lines_of("M056", source), [5, 6]);
+    assert_eq!(fixed("M056", source), source);
+}
+
+#[test]
+fn overloads_without_a_jdk_counterpart_are_not_reported() {
+    let source = r#"import org.apache.commons.lang3.StringUtils;
+import java.util.Iterator;
+import java.util.List;
+class A {
+    void f(Iterator<String> it, List<Integer> numbers, int[] ints, StringBuilder b, String s) {
+        g(StringUtils.join(it, ","));
+        g(StringUtils.join(numbers, ","));
+        g(StringUtils.join(ints, ','));
+        g(StringUtils.join(name(), "-"));
+        g(StringUtils.isBlank(b));
+        g(StringUtils.isBlank(s));
+    }
+}
+"#;
+    assert_eq!(lines_of("M056,M057", source), [11]);
+}
+
+#[test]
+fn a_class_of_the_file_named_string_is_no_java_lang_string() {
+    let source = r#"import com.google.common.base.Joiner;
+import java.util.List;
+class A {
+    class String {}
+    void f(List<String> names) {
+        g(Joiner.on(", ").join(names));
+    }
+}
+"#;
+    assert_eq!(fixed("M057", source), source);
+}

@@ -21,11 +21,13 @@
 //! that matter are literals or new objects, which are never `null`. Helpers that differ in the exceptions they throw
 //! or in how they handle malformed input (Guava `Files.toString` replaces malformed bytes, `Files.readString` throws)
 //! get an unsafe fix. Where the overload depends on an argument's type (`IOUtils.toByteArray` takes an
-//! `InputStream`, a `Reader`, a `URL`...), the type is taken from the declaration of a variable, a cast or a `new`
-//! expression, by simple name (`...InputStream`, `...Reader`): the fix is safe for the matching type, there is none
-//! (and no report) for another one, and it is unsafe if the type is not known. `IOUtils.copy` returns an `int`, so
-//! it is fixed only as a statement. `Joiner` throws on `null` elements where `String.join` writes `"null"`: as code
-//! that worked has no `null` elements, its fix is safe if the separator and elements are known to be strings.
+//! `InputStream`, a `Reader`, a `URL`...), the type is taken from a literal, a cast, a `new` expression or the
+//! declaration of a variable (for `var`, its initializer), see [`super::written_types`]; stream types go by simple
+//! name (`...InputStream`, `...Reader`), `String` through the imports. The fix is safe for the matching type, there
+//! is none (and no report) for another one, and it is unsafe if the type is not known. `IOUtils.copy` returns an
+//! `int`, so it is fixed only as a statement. `Joiner` throws on `null` elements where `String.join` writes
+//! `"null"`: as code that worked has no `null` elements, its fix is safe if the separator and elements are known to
+//! be strings.
 //!
 //! The fix writes the JDK class by its simple name and imports it, or by its qualified name if the simple name may
 //! refer to another type (`java.nio.file.Files` next to Guava's `Files`). It keeps the arguments as written; there is
@@ -37,13 +39,15 @@
 //! creates parent directories, `StringUtils.repeat(s, sep, n)`), helpers kept in a variable (`JOINER.join(...)`) or
 //! configured (`Joiner.on(",").skipNulls()`), and types used as types (Commons Collections' `Predicate`).
 
+use super::jdk_helper_table::{FIELDS, Fix, HELPERS, Helper, JOINER, STRING, joiner_fix};
+use super::written_types::type_name;
 use crate::lint::class_reference::class_name;
-use crate::lint::declarations::{Declared, declaration};
-use crate::lint::modernization::jdk_helper_table::{FIELDS, Fix, HELPERS, Helper, JOINER, STRING};
-use crate::lint::names::{declares_type, imports, imports_simple_name, names_type, qualified_name, simple_name};
-use crate::lint::tree::{Context, for_each_descendant, strip_parens};
+use crate::lint::names::{
+    declares_method, declares_type, imports_simple_name, imports_static_member, names_type, simple_name,
+};
+use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};
-use jtk_parser::ast::{K, LitKind, Tree, VarDecl};
+use jtk_parser::ast::{K, LitKind, Tree};
 
 pub fn check_io<'t>(tree: &'t Tree, context: &Context<'t>, diagnostics: &mut Vec<Diagnostic>) {
     check(Rule::IoLibraryHelper, tree, context, diagnostics);
@@ -91,7 +95,7 @@ fn call<'t>(rule: Rule, tree: &'t Tree, context: &Context<'t>) -> Option<Diagnos
         .map(|h| (h, (h.fix)(args, tree, context)))
         .find(|(_, fix)| !matches!(fix, Fix::Skip))?;
     let message = format!("{}.{name} instead of {}", simple_name(helper.owners[0]), helper.jdk);
-    let comment = has_comment_outside(tree, args, context);
+    let comment = has_comment_outside(tree, args.iter(), context);
     finish(Diagnostic::new(rule, tree.start, message), fix, comment || !type_args.is_empty(), || {
         replacement(helper, args, tree, context)
     })
@@ -131,7 +135,7 @@ fn finish(
 ) -> Option<Diagnostic> {
     match fix {
         Fix::Skip => None,
-        Fix::None(reason) => {
+        Fix::ReportOnly(reason) => {
             let message = format!("{} (not fixed: {reason})", diagnostic.message);
             Some(Diagnostic { message, ..diagnostic })
         }
@@ -160,52 +164,21 @@ impl Owner<'_> {
     fn is(&self, qualified: &str, name: &str, unit: &Tree) -> bool {
         match self {
             Owner::Qualifier(qualifier) => names_type(qualifier, qualified, unit),
-            Owner::StaticImport => imports_statically(unit, qualified, name),
+            Owner::StaticImport => imports_static_member(unit, qualified, name) && !declares_method(unit, name),
         }
     }
-}
-
-/// Whether the file imports the method `name` of the class `qualified` statically: by name, or on demand while no
-/// other static import names it and the file does not declare a method of that name.
-fn imports_statically(unit: &Tree, qualified: &str, name: &str) -> bool {
-    let mut single = None;
-    let mut on_demand = false;
-    for import in imports(unit) {
-        let K::Import { is_static: true, name: imported } = &import.kind else { continue };
-        let Some(imported) = qualified_name(imported) else { continue };
-        let Some((class, member)) = imported.rsplit_once('.') else { continue };
-        if member == "*" {
-            on_demand |= class == qualified;
-        } else if member == name {
-            single = Some(class.to_string());
-        }
-    }
-    match single {
-        Some(class) => class == qualified,
-        None => on_demand && !declares_method(unit, name),
-    }
-}
-
-/// Whether the file declares a method named `name`.
-fn declares_method(unit: &Tree, name: &str) -> bool {
-    let mut found = false;
-    for_each_descendant(unit, &mut |tree, _| {
-        found |= matches!(&tree.kind, K::Method(method) if method.name == name);
-        !found
-    });
-    found
 }
 
 /// Whether a comment is in the call outside its arguments: the fix would drop it.
-fn has_comment_outside(call: &Tree, args: &[Tree], context: &Context) -> bool {
+fn has_comment_outside<'a>(call: &Tree, args: impl Iterator<Item = &'a Tree> + Clone, context: &Context) -> bool {
     context
         .tokens()
         .comments_in(call.start..call.end)
-        .any(|comment| !args.iter().any(|arg| arg.start <= comment.start && comment.end <= arg.end))
+        .any(|comment| !args.clone().any(|arg| arg.start <= comment.start && comment.end <= arg.end))
 }
 
 /// The edits that replace the call of the helper.
-fn replacement<'t>(helper: &Helper, args: &[Tree], call: &'t Tree, context: &Context<'t>) -> Option<Vec<Edit>> {
+fn replacement<'t>(helper: &Helper, args: &'t [Tree], call: &'t Tree, context: &Context<'t>) -> Option<Vec<Edit>> {
     let mut edits = Vec::new();
     let text = expand(helper.template, args, call, context, &mut edits)?;
     edits.push(Edit::new(call.start..call.end, text));
@@ -218,7 +191,7 @@ fn replacement<'t>(helper: &Helper, args: &[Tree], call: &'t Tree, context: &Con
 /// reference to the class `a.b.C`, whose import edit is pushed to `edits`.
 fn expand<'t>(
     template: &str,
-    args: &[Tree],
+    args: &'t [Tree],
     call: &'t Tree,
     context: &Context<'t>,
     edits: &mut Vec<Edit>,
@@ -279,7 +252,7 @@ fn receiver(arg: &Tree, context: &Context) -> String {
 
 /// The `String` or `char` expression as a `String`: a `char` literal as the string literal of the character.
 fn as_string<'t>(
-    arg: &Tree,
+    arg: &'t Tree,
     call: &'t Tree,
     context: &Context<'t>,
     unit: &Tree,
@@ -302,52 +275,6 @@ fn as_string<'t>(
     Some(source.to_string())
 }
 
-/// The type an expression has as written, by simple name with `[]` for arrays and without type arguments: that of
-/// a literal, a cast, a `new` expression, or the declaration of a variable (for `var`, its initializer). `None` if
-/// it is not known.
-pub(super) fn type_name<'t>(arg: &Tree, call: &'t Tree, context: &Context<'t>) -> Option<String> {
-    match &strip_parens(arg).kind {
-        K::Literal(LitKind::String) => Some("String".to_string()),
-        K::Literal(LitKind::Char) => Some("char".to_string()),
-        K::Literal(LitKind::Int) => Some("int".to_string()),
-        K::Literal(LitKind::Boolean) => Some("boolean".to_string()),
-        K::Cast { ty, .. } => written_type_name(ty),
-        K::NewClass { ident, .. } => written_type_name(ident),
-        K::NewArray { elem: Some(elem), dims, .. } => {
-            Some(format!("{}{}", written_type_name(elem)?, "[]".repeat(dims.len().max(1))))
-        }
-        K::Ident(name) => match declaration(call, &context.ancestors, name, context)? {
-            Declared::Var(VarDecl { ty: Some(ty), .. }) => written_type_name(ty),
-            // `var`: the type of the initializer, unless it is a name, which the call may see shadowed.
-            Declared::Var(VarDecl { ty: None, init: Some(init), .. }) if !matches!(init.kind, K::Ident(_)) => {
-                type_name(init, call, context)
-            }
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-/// The type a variable is declared with, if the expression is a variable whose declaration is found.
-pub(super) fn declared_type<'t>(arg: &Tree, call: &'t Tree, context: &Context<'t>) -> Option<&'t Tree> {
-    let K::Ident(name) = &strip_parens(arg).kind else { return None };
-    match declaration(call, &context.ancestors, name, context)? {
-        Declared::Var(var) => var.ty.as_deref(),
-        _ => None,
-    }
-}
-
-/// The simple name of a type as written, with `[]` for each array dimension.
-fn written_type_name(ty: &Tree) -> Option<String> {
-    match &ty.kind {
-        K::Ident(name) | K::Primitive(name) => Some(name.clone()),
-        K::MemberSelect { name, .. } => Some(name.clone()),
-        K::Parameterized { base, .. } | K::Annotated { base, .. } => written_type_name(base),
-        K::ArrayType { elem, dims } => Some(format!("{}{}", written_type_name(elem)?, "[]".repeat(dims.len()))),
-        _ => None,
-    }
-}
-
 /// The violation of `Joiner.on(separator).join(...)`.
 fn joiner<'t>(tree: &'t Tree, context: &Context<'t>) -> Option<Diagnostic> {
     let K::MethodInvocation { select, type_args, args } = &tree.kind else { return None };
@@ -361,14 +288,9 @@ fn joiner<'t>(tree: &'t Tree, context: &Context<'t>) -> Option<Diagnostic> {
     if name != "join" || on_name != "on" || args.is_empty() || !names_type(qualifier, JOINER, unit) {
         return None;
     }
-    if !supports(8, context) {
-        return None;
-    }
-    let fix = super::jdk_helper_table::joiner_fix(separator, args, tree, context);
+    let fix = joiner_fix(separator, args, tree, context);
     let diagnostic = Diagnostic::new(Rule::JoinRepeatHelper, tree.start, "Joiner.join instead of String.join");
-    let comment = context.tokens().comments_in(tree.start..tree.end).any(|comment| {
-        !std::iter::once(separator).chain(args).any(|arg| arg.start <= comment.start && comment.end <= arg.end)
-    });
+    let comment = has_comment_outside(tree, std::iter::once(separator).chain(args), context);
     let obstacle = comment || !type_args.is_empty() || !on_type_args.is_empty();
     finish(diagnostic, fix, obstacle, || {
         let mut edits = Vec::new();

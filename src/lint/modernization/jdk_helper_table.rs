@@ -12,7 +12,7 @@
 //! - Guava `CharStreams.nullWriter()`, Commons `NullWriter.INSTANCE`: `Writer.nullWriter()`, 11, unsafe.
 //! - Guava `CharStreams.copy(reader, writer)`: `reader.transferTo(writer)`, 10, typed.
 //! - Commons `IOUtils.toString(in, charset)`, `IOUtils.toString(in)`: `new String(in.readAllBytes(), charset)`, 9,
-//!   typed (the charset must be a `Charset`, not a name).
+//!   typed (safe for a constant of `StandardCharsets`, also statically imported; not reported for a charset name).
 //! - Commons `IOUtils.LINE_SEPARATOR`, Commons Lang `SystemUtils.LINE_SEPARATOR`: `System.lineSeparator()`, 7, safe.
 //! - Guava `Files.toByteArray(f)`, `Files.toString(f, cs)`, `Files.readLines(f, cs)`, `Files.write(bytes, f)`,
 //!   `Files.write(s, f, cs)`, Commons `FileUtils.readFileToByteArray(f)`, `readFileToString(f, cs)`,
@@ -21,32 +21,39 @@
 //! - `ObjectUtils.equals(a, b)`, `notEqual(a, b)`, `hashCode(o)`, `toString(o)`, `toString(o, s)`:
 //!   `Objects.equals(a, b)`, `!Objects.equals(a, b)`, `Objects.hashCode(o)`, `Objects.toString(o, "")`,
 //!   `Objects.toString(o, s)`, 7, safe (typed for `s`, which may be a `Supplier`).
-//! - `ObjectUtils.defaultIfNull(o, d)`: `Objects.requireNonNullElse(o, d)`, 9, safe if `d` is not `null`.
+//! - `ObjectUtils.defaultIfNull(o, d)`: `Objects.requireNonNullElse(o, d)`, 9, safe if `d` is not `null` (unsafe for
+//!   Commons Lang 2, whose result type is `Object`).
 //! - `StringUtils.defaultString(s)`, `defaultString(s, d)`: `Objects.toString(s, "")`, `Objects.toString(s, d)`, 7,
 //!   safe.
 //! - `StringUtils.isBlank(s)`, `isNotBlank(s)`: `s.isBlank()`, 11; `StringUtils.isEmpty(s)`, `isNotEmpty(s)`,
 //!   `CollectionUtils.isEmpty(c)`, `isNotEmpty(c)`, `MapUtils.isEmpty(m)`, `isNotEmpty(m)`: `isEmpty()`, 7; no fix.
+//!   The `StringUtils` methods are not reported for an argument known not to be a `String`.
 //! - Commons Lang 3 `Validate.notNull(x)`, `Validate.notNull(x, message)`: `Objects.requireNonNull(x)`,
-//!   `Objects.requireNonNull(x, message)`, 7, unsafe (the message differs) and safe.
+//!   `Objects.requireNonNull(x, message)`, 7, unsafe (the message differs), safe for a literal message without `%`
+//!   (Validate formats it).
 //! - Commons Lang 3 `CharUtils.compare(a, b)`, `BooleanUtils.compare(a, b)`: `Character.compare(a, b)`,
 //!   `Boolean.compare(a, b)`, 7, safe.
-//! - `IteratorUtils.emptyIterator()`: `Collections.emptyIterator()`, 7; `ComparatorUtils.naturalComparator()`:
-//!   `Comparator.naturalOrder()`, 8; safe.
+//! - `IteratorUtils.emptyIterator()`: `Collections.emptyIterator()`, 7, unsafe (it returns a `ResettableIterator`).
+//! - `ComparatorUtils.naturalComparator()`: `Comparator.naturalOrder()`, 8, safe.
 //! - Codec `Base64.encodeBase64String(b)`, `encodeBase64(b)`, `encodeBase64URLSafeString(b)`,
 //!   `encodeBase64URLSafe(b)`: `Base64.getEncoder().encodeToString(b)`, `encode(b)`,
 //!   `Base64.getUrlEncoder().withoutPadding()...`, 8, safe if `b` is not `null`.
 //! - Codec `Hex.encodeHexString(b)`, `Hex.encodeHexString(b, true|false)`: `HexFormat.of().formatHex(b)`,
 //!   `HexFormat.of().withUpperCase().formatHex(b)`, 17, typed (not a `ByteBuffer`).
-//! - Guava `Joiner.on(sep).join(...)`: `String.join(sep, ...)`, 8, typed.
-//! - `StringUtils.join(x, sep)`: `String.join(sep, x)`, 8, no fix.
+//! - Guava `Joiner.on(sep).join(...)`: `String.join(sep, ...)`, 8, typed; not in the table, as it is a chain of
+//!   two calls (see [`joiner_fix`]).
+//! - `StringUtils.join(x, sep)`: `String.join(sep, x)`, 8, no fix; reported only where `x` is known to hold strings
+//!   and `sep` to be a `String` or `char`.
 //! - Guava `Strings.repeat(s, n)`: `s.repeat(n)`, 11, safe; `StringUtils.repeat(s, n)`: the same, safe if `s` is a
 //!   literal and `n` a literal `>= 0`.
 //!
 //! "Typed" fixes are safe if the arguments' types are known to select the overload the replacement fits, unsafe if
 //! they are not known, and the call is not reported if they are known to select another one.
 
+use super::written_types::{is_type, type_name, written_type};
 use crate::lint::Rule;
-use crate::lint::modernization::jdk_helpers::{declared_type, type_name};
+use crate::lint::declarations::{Declared, declaration};
+use crate::lint::names::{imports_static_member, names_type, qualified_name, simple_name};
 use crate::lint::tree::{Context, strip_parens};
 use jtk_parser::ast::{K, LitKind, Tree};
 
@@ -62,6 +69,9 @@ const FILE_UTILS: &[&str] = &["org.apache.commons.io.FileUtils"];
 const NULL_OUTPUT_STREAM: &[&str] = &["org.apache.commons.io.output.NullOutputStream"];
 const NULL_WRITER: &[&str] = &["org.apache.commons.io.output.NullWriter"];
 const OBJECT_UTILS: &[&str] = &["org.apache.commons.lang3.ObjectUtils", "org.apache.commons.lang.ObjectUtils"];
+const OBJECT_UTILS_3: &[&str] = &["org.apache.commons.lang3.ObjectUtils"];
+/// Commons Lang 2's `defaultIfNull` returns `Object` where `requireNonNullElse` is generic.
+const OBJECT_UTILS_2: &[&str] = &["org.apache.commons.lang.ObjectUtils"];
 const STRING_UTILS: &[&str] = &["org.apache.commons.lang3.StringUtils", "org.apache.commons.lang.StringUtils"];
 const SYSTEM_UTILS: &[&str] = &["org.apache.commons.lang3.SystemUtils", "org.apache.commons.lang.SystemUtils"];
 /// Commons Lang 2's `Validate.notNull` throws an `IllegalArgumentException`.
@@ -84,7 +94,7 @@ pub(super) enum Fix {
     Safe,
     Unsafe,
     /// Reported without a fix, for the reason.
-    None(&'static str),
+    ReportOnly(&'static str),
     /// Not reported: the arguments select an overload the replacement does not fit.
     Skip,
 }
@@ -132,7 +142,7 @@ fn unsafe_fix<'t>(_: &'t [Tree], _: &'t Tree, _: &Context<'t>) -> Fix {
 
 /// The helper returns a value for `null` where the JDK method throws.
 fn null_tolerant<'t>(_: &'t [Tree], _: &'t Tree, _: &Context<'t>) -> Fix {
-    Fix::None(NULL)
+    Fix::ReportOnly(NULL)
 }
 
 macro_rules! helper {
@@ -197,16 +207,18 @@ pub(super) const HELPERS: &[Helper] = &[
         "{java.util.Objects}.toString({0}, \"\")", safe),
     helper!(CommonsHelper OBJECT_UTILS."toString"/2, 7, "Objects.toString",
         "{java.util.Objects}.toString({0..})", string_second),
-    helper!(CommonsHelper OBJECT_UTILS."defaultIfNull"/2, 9, "Objects.requireNonNullElse",
+    helper!(CommonsHelper OBJECT_UTILS_3."defaultIfNull"/2, 9, "Objects.requireNonNullElse",
         "{java.util.Objects}.requireNonNullElse({0..})", default_not_null),
+    helper!(CommonsHelper OBJECT_UTILS_2."defaultIfNull"/2, 9, "Objects.requireNonNullElse",
+        "{java.util.Objects}.requireNonNullElse({0..})", unsafe_default_not_null),
     helper!(CommonsHelper STRING_UTILS."defaultString"/1, 7, "Objects.toString",
         "{java.util.Objects}.toString({0}, \"\")", safe),
     helper!(CommonsHelper STRING_UTILS."defaultString"/2, 7, "Objects.toString",
         "{java.util.Objects}.toString({0..})", safe),
-    helper!(CommonsHelper STRING_UTILS."isBlank"/1, 11, "String.isBlank", "", null_tolerant),
-    helper!(CommonsHelper STRING_UTILS."isNotBlank"/1, 11, "String.isBlank", "", null_tolerant),
-    helper!(CommonsHelper STRING_UTILS."isEmpty"/1, 7, "String.isEmpty", "", null_tolerant),
-    helper!(CommonsHelper STRING_UTILS."isNotEmpty"/1, 7, "String.isEmpty", "", null_tolerant),
+    helper!(CommonsHelper STRING_UTILS."isBlank"/1, 11, "String.isBlank", "", null_tolerant_string),
+    helper!(CommonsHelper STRING_UTILS."isNotBlank"/1, 11, "String.isBlank", "", null_tolerant_string),
+    helper!(CommonsHelper STRING_UTILS."isEmpty"/1, 7, "String.isEmpty", "", null_tolerant_string),
+    helper!(CommonsHelper STRING_UTILS."isNotEmpty"/1, 7, "String.isEmpty", "", null_tolerant_string),
     helper!(CommonsHelper COLLECTION_UTILS."isEmpty"/1, 7, "Collection.isEmpty", "", null_tolerant),
     helper!(CommonsHelper COLLECTION_UTILS."isNotEmpty"/1, 7, "Collection.isEmpty", "", null_tolerant),
     helper!(CommonsHelper MAP_UTILS."isEmpty"/1, 7, "Map.isEmpty", "", null_tolerant),
@@ -214,11 +226,11 @@ pub(super) const HELPERS: &[Helper] = &[
     helper!(CommonsHelper VALIDATE."notNull"/1, 7, "Objects.requireNonNull",
         "{java.util.Objects}.requireNonNull({0})", unsafe_fix),
     helper!(CommonsHelper VALIDATE."notNull"/2, 7, "Objects.requireNonNull",
-        "{java.util.Objects}.requireNonNull({0..})", safe),
+        "{java.util.Objects}.requireNonNull({0..})", literal_message),
     helper!(CommonsHelper CHAR_UTILS."compare"/2, 7, "Character.compare", "{java.lang.Character}.compare({0..})", safe),
     helper!(CommonsHelper BOOLEAN_UTILS."compare"/2, 7, "Boolean.compare", "{java.lang.Boolean}.compare({0..})", safe),
     helper!(CommonsHelper ITERATOR_UTILS."emptyIterator"/0, 7, "Collections.emptyIterator",
-        "{java.util.Collections}.emptyIterator()", safe),
+        "{java.util.Collections}.emptyIterator()", unsafe_fix),
     helper!(CommonsHelper COMPARATOR_UTILS."naturalComparator"/0, 8, "Comparator.naturalOrder",
         "{java.util.Comparator}.naturalOrder()", safe),
     helper!(CommonsHelper BASE64."encodeBase64String"/1, 8, "Base64.getEncoder()",
@@ -327,22 +339,31 @@ fn input_stream<'t>(args: &'t [Tree], call: &'t Tree, context: &Context<'t>) -> 
     typed(fits(type_name(&args[0], call, context), "InputStream"))
 }
 
-/// `(InputStream, Charset)`, not `(InputStream, String)`: `new String(bytes, name)` throws a checked exception.
+/// `(InputStream, Charset)`, not `(InputStream, String)`: `new String(bytes, name)` throws a checked exception. Safe
+/// only for a constant of `StandardCharsets`: `IOUtils` takes a `null` charset for the default one.
 fn input_stream_with_charset<'t>(args: &'t [Tree], call: &'t Tree, context: &Context<'t>) -> Fix {
-    let charset = match type_name(&args[1], call, context) {
-        Some(name) => Some(name == "Charset"),
-        None if is_standard_charset(&args[1]) => Some(true),
-        None => None,
+    let unit = context.ancestors[0];
+    let charset = if is_standard_charset(&args[1], call, context) {
+        Some(true)
+    } else if written_type(&args[1], call, context).is_some_and(|t| t.is(STRING, unit)) {
+        Some(false)
+    } else {
+        None
     };
     typed(all(&[fits(type_name(&args[0], call, context), "InputStream"), charset]))
 }
 
-/// Whether the expression is a constant of `StandardCharsets`, a `Charset` that is never `null`.
-fn is_standard_charset(arg: &Tree) -> bool {
+const STANDARD_CHARSETS: &str = "java.nio.charset.StandardCharsets";
+
+/// Whether the expression is a constant of `StandardCharsets`, a `Charset` that is never `null`: `UTF_8` qualified
+/// by the class, or statically imported and not shadowed by a variable.
+fn is_standard_charset<'t>(arg: &'t Tree, call: &'t Tree, context: &Context<'t>) -> bool {
+    let unit = context.ancestors[0];
     match &strip_parens(arg).kind {
-        K::MemberSelect { expr, .. } => {
-            matches!(&expr.kind, K::Ident(q) if q == "StandardCharsets")
-                || crate::lint::names::qualified_name(expr).as_deref() == Some("java.nio.charset.StandardCharsets")
+        K::MemberSelect { expr, .. } => names_type(expr, STANDARD_CHARSETS, unit),
+        K::Ident(name) => {
+            imports_static_member(unit, STANDARD_CHARSETS, name)
+                && declaration(call, &context.ancestors, name, context).is_none()
         }
         _ => false,
     }
@@ -370,16 +391,21 @@ fn statement_streams<'t>(args: &'t [Tree], call: &'t Tree, context: &Context<'t>
     match streams(args, call, context) {
         Fix::Skip => Fix::Skip,
         _ if !matches!(context.parent().map(|p| &p.kind), Some(K::ExprStmt(_))) => {
-            Fix::None("IOUtils.copy returns an int, transferTo a long")
+            Fix::ReportOnly("IOUtils.copy returns an int, transferTo a long")
         }
         fix => fix,
     }
 }
 
+/// Whether the expression is known to be a `String`.
+fn is_string<'t>(arg: &'t Tree, call: &'t Tree, context: &Context<'t>) -> Option<bool> {
+    Some(written_type(arg, call, context)?.is(STRING, context.ancestors[0]))
+}
+
 /// The NIO methods throw other exceptions (`NoSuchFileException` instead of `FileNotFoundException`) and report
 /// malformed input that the helpers replace. A charset given by name does not fit the NIO methods.
 fn files<'t>(args: &'t [Tree], call: &'t Tree, context: &Context<'t>) -> Fix {
-    let charset_name = args.len() > 1 && type_name(args.last().unwrap(), call, context).as_deref() == Some("String");
+    let charset_name = args.len() > 1 && is_string(&args[args.len() - 1], call, context) == Some(true);
     if charset_name { Fix::Skip } else { Fix::Unsafe }
 }
 
@@ -388,7 +414,20 @@ fn string_second<'t>(args: &'t [Tree], call: &'t Tree, context: &Context<'t>) ->
     if matches!(strip_parens(&args[1]).kind, K::Lambda { .. } | K::MemberRef { .. }) {
         return Fix::Skip;
     }
-    typed(type_name(&args[1], call, context).map(|name| name == "String"))
+    typed(is_string(&args[1], call, context))
+}
+
+/// `Validate.notNull(x, message)` formats the message (as `String.format(message)` before Commons Lang 3.13), so
+/// the fix is safe for a literal message without `%`.
+fn literal_message<'t>(args: &'t [Tree], _: &'t Tree, context: &Context<'t>) -> Fix {
+    let literal = matches!(strip_parens(&args[1]).kind, K::Literal(LitKind::String));
+    if literal && !context.source(&args[1]).contains('%') { Fix::Safe } else { Fix::Unsafe }
+}
+
+/// The `StringUtils` methods on a `CharSequence`: the JDK has `isBlank` and (before Java 15) `isEmpty` only for a
+/// `String`, so calls on another known type are not reported.
+fn null_tolerant_string<'t>(args: &'t [Tree], call: &'t Tree, context: &Context<'t>) -> Fix {
+    if is_string(&args[0], call, context) == Some(false) { Fix::Skip } else { Fix::ReportOnly(NULL) }
 }
 
 /// Whether the expression is never `null`: a literal other than `null`, a `new` expression or a concatenation.
@@ -402,12 +441,20 @@ fn is_not_null(arg: &Tree) -> bool {
 }
 
 fn first_not_null<'t>(args: &'t [Tree], _: &'t Tree, _: &Context<'t>) -> Fix {
-    if is_not_null(&args[0]) { Fix::Safe } else { Fix::None(NULL) }
+    if is_not_null(&args[0]) { Fix::Safe } else { Fix::ReportOnly(NULL) }
 }
+
+const NULL_DEFAULT: &str = "Objects.requireNonNullElse throws on a null default";
 
 /// `requireNonNullElse` throws if the default is `null` too, where `defaultIfNull` returns `null`.
 fn default_not_null<'t>(args: &'t [Tree], _: &'t Tree, _: &Context<'t>) -> Fix {
-    if is_not_null(&args[1]) { Fix::Safe } else { Fix::None("Objects.requireNonNullElse throws on a null default") }
+    if is_not_null(&args[1]) { Fix::Safe } else { Fix::ReportOnly(NULL_DEFAULT) }
+}
+
+/// Like [`default_not_null`], unsafe for Commons Lang 2, whose result type `Object` may select another overload of
+/// an enclosing call than the generic `requireNonNullElse`.
+fn unsafe_default_not_null<'t>(args: &'t [Tree], _: &'t Tree, _: &Context<'t>) -> Fix {
+    if is_not_null(&args[1]) { Fix::Unsafe } else { Fix::ReportOnly(NULL_DEFAULT) }
 }
 
 /// `Hex.encodeHexString(byte[])`, not `(ByteBuffer)`.
@@ -435,46 +482,56 @@ fn case_bytes<'t>(args: &'t [Tree], call: &'t Tree, context: &Context<'t>, flag:
 fn literal_repeat<'t>(args: &'t [Tree], _: &'t Tree, context: &Context<'t>) -> Fix {
     let string = matches!(strip_parens(&args[0]).kind, K::Literal(LitKind::String | LitKind::Char));
     let count = matches!(args[1].kind, K::Literal(LitKind::Int)) && !context.source(&args[1]).starts_with('-');
-    if string && count { Fix::Safe } else { Fix::None("String.repeat throws on null and on a negative count") }
+    if string && count { Fix::Safe } else { Fix::ReportOnly("String.repeat throws on null and on a negative count") }
 }
 
-/// `StringUtils.join(x, separator)`, not `StringUtils.join(a, b)` of two strings, which concatenates them.
+/// Whether the separator is known to be a `String` or a `char`.
+fn is_separator<'t>(separator: &'t Tree, call: &'t Tree, context: &Context<'t>) -> Option<bool> {
+    let ty = written_type(separator, call, context)?;
+    Some(ty.is(STRING, context.ancestors[0]) || ty.simple_name().as_deref() == Some("char"))
+}
+
+/// `StringUtils.join(strings, separator)` where the elements are known to be strings; its other overloads
+/// (`Iterator`, primitive arrays, elements of other types, the concatenation `join(a, b)`) have no `String.join`
+/// counterpart and are not reported.
 fn string_utils_join<'t>(args: &'t [Tree], call: &'t Tree, context: &Context<'t>) -> Fix {
-    if type_name(&args[0], call, context).is_some_and(|name| name == "String" || name == "char") {
-        return Fix::Skip;
+    let strings = string_elements(&args[0], call, context) == Some(true);
+    if strings && is_separator(&args[1], call, context) == Some(true) {
+        Fix::ReportOnly("String.join throws on null and writes null elements as \"null\"")
+    } else {
+        Fix::Skip
     }
-    Fix::None("String.join throws on null and writes null elements as \"null\"")
 }
 
 /// `Joiner.on(separator).join(...)`: safe if the separator is a `String` or `char` and the elements are strings
 /// (a collection or array of `String` or `CharSequence`, or `String` arguments), unsafe if a type is not known.
 pub(super) fn joiner_fix<'t>(separator: &'t Tree, args: &'t [Tree], call: &'t Tree, context: &Context<'t>) -> Fix {
-    let separator = type_name(separator, call, context).map(|name| name == "String" || name == "char");
+    let separator = is_separator(separator, call, context);
     let elements = match args {
         [single] => string_elements(single, call, context),
-        _ => all(&args.iter().map(|arg| type_name(arg, call, context).map(|t| t == "String")).collect::<Vec<_>>()),
+        _ => all(&args.iter().map(|arg| is_string(arg, call, context)).collect::<Vec<_>>()),
     };
     typed(all(&[separator, elements]))
 }
 
-/// Whether the single argument of `Joiner.join` is known to hold strings: a variable declared as a collection or
-/// array of `String` or `CharSequence`.
+/// Whether the expression is known to hold strings: a new array or a variable declared as a collection or array of
+/// `String` or `CharSequence`. `None` if its type is not known.
 fn string_elements<'t>(arg: &'t Tree, call: &'t Tree, context: &Context<'t>) -> Option<bool> {
-    let is_string = |ty: &Tree| {
-        matches!(&ty.kind, K::Ident(name) if name == "String" || name == "CharSequence")
-            || crate::lint::names::qualified_name(ty).is_some_and(|n| n == STRING || n == "java.lang.CharSequence")
-    };
-    if let Some(K::NewArray { elem: Some(elem), dims, .. }) = Some(&strip_parens(arg).kind) {
+    let unit = context.ancestors[0];
+    let is_string = |ty: &Tree| is_type(ty, STRING, unit) || is_type(ty, "java.lang.CharSequence", unit);
+    if let K::NewArray { elem: Some(elem), dims, .. } = &strip_parens(arg).kind {
         return Some(dims.len() <= 1 && is_string(elem));
     }
-    let ty = declared_type(arg, call, context)?;
+    let K::Ident(name) = &strip_parens(arg).kind else { return None };
+    let Declared::Var(var) = declaration(call, &context.ancestors, name, context)? else { return Some(false) };
+    let ty = var.ty.as_deref()?;
     match &ty.kind {
         K::ArrayType { elem, dims } => Some(dims.len() == 1 && is_string(elem)),
         K::Parameterized { base, args } => {
-            let base = crate::lint::names::qualified_name(base)?;
-            let collection = ["List", "Set", "Collection", "Iterable", "Queue", "Deque", "SortedSet", "NavigableSet"]
+            let base = qualified_name(base)?;
+            let collection = ["List", "Set", "Collection", "Iterable", "Queue", "Deque"]
                 .iter()
-                .any(|c| crate::lint::names::simple_name(&base).ends_with(c));
+                .any(|c| simple_name(&base).ends_with(c));
             Some(collection && matches!(args.as_slice(), [element] if is_string(element)))
         }
         _ => Some(false),
