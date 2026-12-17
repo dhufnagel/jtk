@@ -108,6 +108,7 @@ The other rules are the remaining Checkstyle checks, with Checkstyle's default p
 | `T007` | `test` prefix of JUnit 4/5 test method names (`testSum` → `sum`), other prefixes such as `should` configurable; the unsafe fix renames the method and its calls in the file |
 | `R002` | REST (Jakarta REST, Quarkus REST): query parameter names that do not match a pattern, such as `@RestQuery("page_size")` |
 | `R003` | REST (Jakarta REST, Quarkus REST): `@Path` segments that do not match a pattern, by default kebab-case (`/service-items`) |
+| `R005` | REST (Jakarta REST, Quarkus REST): implicitly nullable query parameters, such as `@RestQuery String filter` instead of `Optional<String>` or `@NotNull String`, and optionally the components of records in configured packages |
 
 Each module in `src/lint/` documents its rule. `scripts/compare-with-checkstyle.sh` compares the rules with their
 Checkstyle equivalents; on the Checkstyle test inputs, they report 99% of Checkstyle's violations on the same line.
@@ -207,6 +208,7 @@ Rules with parameters, with their defaults:
 | `R002` | `pattern = "[a-z][a-zA-Z0-9]*"`, a regular expression that the explicit names of `@RestQuery` and `@QueryParam` must match as a whole (as in `C011`; `^…$` is allowed but not needed); `ignore-annotated = ["org.eclipse.microprofile.rest.client.inject.RegisterRestClient"]`, the annotations by qualified name of the types (and their nested types) to skip, as in `A002`, by default REST clients, whose names the called API dictates (a configured list replaces the default) |
 | `R003` | `pattern = "[a-z0-9]+(-[a-z0-9]+)*"`, the regular expression that each literal `@Path` segment matches as a whole (as in `C011`); templates (`{id}`) and segments that mix text and a template (`v{version}`) are skipped; `ignore-annotated = ["org.eclipse.microprofile.rest.client.inject.RegisterRestClient"]`, the annotations by qualified name of types whose paths, and those of their methods and nested types, are skipped (a configured list replaces the default) |
 | `R004` | `quarkus-rest = false`, whether all files are checked, not only those that import from `org.jboss.resteasy.reactive`; `ignore-annotated = ["org.eclipse.microprofile.rest.client.inject.RegisterRestClient"]`, the annotations by qualified name of the types (and their nested types) to skip, as in `R002` (a configured list replaces the default) |
+| `R005` | `record-packages = []`, globs of the packages whose records' components are checked like query parameters, such as `["**.api"]`: segments separated by dots, `*` matches within a segment and `**` any segments, otherwise as in `exclude`; collection components of these records are reported too, as a JSON body without the property binds null |
 | other `C` rules | `max`: C001 10, C003 3, C005 30, C006 150, C007 2000, C008 10, C009 20, C013 1, C014–C016 1, C021 4 |
 | `A065` | `ignore-annotated = []`, the annotations by qualified name of methods to skip, as in `A002`; `visibilities = ["package-private", "private"]`, the access modifiers of the methods checked, as in `C011`, of those that can not be overridden |
 

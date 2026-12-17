@@ -1,5 +1,6 @@
 //! Rules of group R: REST resources and clients (Jakarta REST, Quarkus REST).
 
+mod implicitly_nullable;
 mod jax_rs_param_annotation;
 mod path_segment_name;
 mod query_param_name;
@@ -19,4 +20,5 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::PathSegmentName, &[Tag::Class, Tag::Method], path_segment_name::check),
     (Rule::QueryParamName, &[Tag::Class], query_param_name::check),
     (Rule::JaxRsParamAnnotation, &[Tag::Class], jax_rs_param_annotation::check),
+    (Rule::ImplicitlyNullable, &[Tag::Class], implicitly_nullable::check),
 ];

@@ -281,6 +281,7 @@ rules! {
     PathSegmentName "R003" [] [],
     QueryParamName "R002" [] [],
     JaxRsParamAnnotation "R004" [] [],
+    ImplicitlyNullable "R005" [] [],
 }
 
 impl Rule {

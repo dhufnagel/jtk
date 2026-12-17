@@ -673,3 +673,138 @@ class ItemResource {
 "#;
     assert_eq!(fixed("R004", clash), expected);
 }
+
+#[test]
+fn implicitly_nullable() {
+    let source = r#"import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.QueryParam;
+import java.util.Optional;
+import org.jboss.resteasy.reactive.RestQuery;
+
+class ItemResource {
+    List<Item> list(@RestQuery String filter, @RestQuery Optional<String> sort, @RestQuery @NotNull String tag) {
+        return null;
+    }
+
+    List<Item> search(@QueryParam("q") String query, String other) { return null; }
+}
+"#;
+    assert_eq!(violations("R005", source), ["7:39 R005", "11:47 R005"]);
+    assert_eq!(
+        messages("R005", source),
+        [
+            "Query parameter 'filter' may be null: declare it @NotNull or Optional",
+            "Query parameter 'query' may be null: declare it @NotNull or Optional",
+        ]
+    );
+}
+
+#[test]
+fn implicitly_nullable_exemptions() {
+    let source = r#"import jakarta.annotation.Nullable;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import java.util.*;
+import javax.ws.rs.DefaultValue;
+import javax.ws.rs.QueryParam;
+
+class ItemResource {
+    List<Item> list(
+            @QueryParam("page") int page,
+            @QueryParam("size") @DefaultValue("20") Integer size,
+            @QueryParam("from") OptionalInt from,
+            @QueryParam("to") java.util.OptionalLong to,
+            @QueryParam("q") @NotBlank String query,
+            @QueryParam("t") @NotEmpty String tag,
+            @QueryParam("c") @javax.validation.constraints.NotNull String category,
+            @QueryParam("ids") List<UUID> ids,
+            @QueryParam("states") Set<String> states,
+            @QueryParam("sorted") SortedSet<String> sorted,
+            @QueryParam("names") String[] names,
+            @QueryParam("n") @Nullable String note,
+            @QueryParam("limit") Long limit,
+            @QueryParam("all") Collection<String> all,
+            @QueryParam("k") java.lang.@NotBlank String key,
+            @QueryParam("v") String @Size(max = 3) [] values,
+            @QueryParam("j") @org.jetbrains.annotations.NotNull String checked) {
+        return null;
+    }
+}
+"#;
+    assert_eq!(lines_of("R005", source), [22, 23, 26]);
+}
+
+#[test]
+fn implicitly_nullable_bean_params_and_clients() {
+    let source = r#"import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
+import org.jboss.resteasy.reactive.RestQuery;
+
+record Filter(@RestQuery String name, @RestQuery int page, String other) {}
+
+class Paging {
+    @RestQuery Integer size;
+    @RestQuery("from") String from, to;
+    String cursor;
+
+    Paging(@RestQuery String sort) {}
+}
+
+@RegisterRestClient
+interface ItemClient {
+    List<Item> list(@RestQuery String filter);
+
+    record Query(@RestQuery String name) {}
+}
+"#;
+    assert_eq!(violations("R005", source), ["4:33 R005", "7:24 R005", "8:31 R005", "8:37 R005", "11:30 R005"]);
+}
+
+#[test]
+fn implicitly_nullable_record_packages() {
+    let source = r#"package com.acme.items.api;
+
+import jakarta.validation.constraints.NotNull;
+import java.util.*;
+import org.jboss.resteasy.reactive.RestQuery;
+
+public record ItemRequest(String name, int count, Optional<String> note, @NotNull UUID id, List<String> tags,
+        @RestQuery List<String> q) {
+
+    record Line(Long amount) {}
+}
+
+class Holder {
+    String value;
+}
+"#;
+    assert!(violations_with_options("R005", "", source).is_empty());
+    let options = r#"R005 = { record-packages = ["**.api"] }"#;
+    let message = "may be null: declare it @NotNull or Optional";
+    assert_eq!(
+        violations_with_options("R005", options, source),
+        [
+            format!("7:34 R005 Record component 'name' {message}"),
+            format!("7:105 R005 Record component 'tags' {message}"),
+            format!("10:22 R005 Record component 'amount' {message}"),
+        ]
+    );
+    for other in [r#"["com.acme.*"]"#, r#"["**.dto"]"#, r#"["api"]"#] {
+        let options = format!("R005 = {{ record-packages = {other} }}");
+        assert!(violations_with_options("R005", &options, source).is_empty(), "{other}");
+    }
+    let options = r#"R005 = { record-packages = ["com.acme.*.api"] }"#;
+    assert_eq!(violations_with_options("R005", options, source).len(), 3);
+}
+
+#[test]
+fn implicitly_nullable_package_patterns() {
+    let matching = [("api", "**.api"), ("com.acme.api.v1", "**.api.**"), ("com.acme.items", "com.acme.*")];
+    let not_matching = [("com.acme.api.v1", "**.api"), ("com.acme.items.api", "com.acme.*"), ("", "**")];
+    for (package, pattern) in matching.into_iter().chain(not_matching) {
+        let declaration = if package.is_empty() { String::new() } else { format!("package {package};\n") };
+        let source = format!("{declaration}record A(String name) {{}}\n");
+        let options = format!("R005 = {{ record-packages = [\"{pattern}\"] }}");
+        let reported = !violations_with_options("R005", &options, &source).is_empty();
+        assert_eq!(reported, matching.contains(&(package, pattern)), "{package} {pattern}");
+    }
+}
