@@ -67,6 +67,15 @@ fn in_package(package: &str, root: &str) -> bool {
     package.strip_prefix(root).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
 }
 
+/// The annotations of JUnit 5 test methods, fully qualified.
+pub(super) const JUNIT5_TESTS: &[&str] = &[
+    "org.junit.jupiter.api.Test",
+    "org.junit.jupiter.api.RepeatedTest",
+    "org.junit.jupiter.api.TestFactory",
+    "org.junit.jupiter.api.TestTemplate",
+    "org.junit.jupiter.params.ParameterizedTest",
+];
+
 /// The classes with JUnit-style assertions (`assertEquals`, `assertTrue`, `fail`).
 pub(super) const ASSERTION_CLASSES: &[&str] = &[
     "junit.framework.Assert",

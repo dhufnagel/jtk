@@ -1187,3 +1187,23 @@ fn public_test_members_keep_comments() {
     let expected = "import org.junit.jupiter.api.Test;\n\nclass A {\n    @Test /* why */ /* not */ void t() {}\n}\n";
     assert_eq!(fixed("T006", source), expected);
 }
+
+#[test]
+fn public_test_members_of_subclasses_have_an_unsafe_fix() {
+    // Without `@Override`, a method of a class with a supertype may implement or override one, whose visibility it
+    // must keep.
+    let source = r#"import org.junit.jupiter.api.Test;
+
+class RunTest implements Runnable {
+    @Test public void run() {}
+}
+
+class SubTest extends BaseTest {
+    @Test public void sub() {}
+}
+"#;
+    assert_eq!(lines_of("T006", source), [4, 8]);
+    assert_eq!(fixed("T006", source), source);
+    let expected = source.replace("public ", "");
+    assert_eq!(unsafe_fixed("T006", source), expected);
+}

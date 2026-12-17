@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 
 use super::bugs::UsedNames;
-use super::names::simple_name;
+use super::names::{extended_class_names, simple_name};
 use super::tree::for_each_descendant;
 use jtk_parser::ast::{K, LitKind, Tree};
 
@@ -52,8 +52,9 @@ pub struct ProjectIndex {
     /// the return types and request bodies of JAX-RS resource methods, and the classes given to `fromJson` and the
     /// like.
     json_types: HashSet<String>,
-    /// The words starting with an uppercase letter in each Java file that are not a type the file declares: the
-    /// types that may be used outside the file declaring them, such as a test class that another one extends.
+    /// The words starting with an uppercase letter in each Java file that are not a type the file declares, and the
+    /// classes its classes extend: the types that may be used outside the file declaring them, such as a test class
+    /// that another one extends.
     foreign_types: HashSet<String>,
 }
 
@@ -106,7 +107,8 @@ impl ProjectIndex {
         self.annotated_abstract_methods.contains(name)
     }
 
-    /// Whether a file that does not declare a type of that simple name mentions it, in code, a string or a comment.
+    /// Whether a file that does not declare a type of that simple name mentions it, in code, a string or a comment, or
+    /// a class of any file extends a class of that simple name.
     pub(super) fn is_type_used_elsewhere(&self, name: &str) -> bool {
         self.foreign_types.contains(name)
     }
@@ -150,7 +152,7 @@ impl ProjectIndex {
     }
 }
 
-/// The words of the file that may name a type, except the types it declares.
+/// The words of the file that may name a type, except the types it declares, and the classes its classes extend.
 fn foreign_types(unit: &Tree, text: &str) -> HashSet<String> {
     let mut declared = HashSet::new();
     for_each_descendant(unit, &mut |tree, _| {
@@ -159,7 +161,10 @@ fn foreign_types(unit: &Tree, text: &str) -> HashSet<String> {
         }
         true
     });
-    type_names(text).filter(|name| !declared.contains(name.as_str())).collect()
+    let mut foreign: HashSet<String> = type_names(text).filter(|name| !declared.contains(name.as_str())).collect();
+    // A class extending one of the same simple name extends a class of another package.
+    foreign.extend(extended_class_names(unit));
+    foreign
 }
 
 /// The property of a getter as templates name it: `name` for `getName` and `isName`.

@@ -1170,3 +1170,31 @@ src/test/java/InvoiceTest.java:8:5: T006 Test class `WhenEmpty` is unnecessarily
     assert!(fixed.contains("\nclass InvoiceTest {\n    @Test void sums() {}"), "{fixed}");
     assert!(fixed.contains("\n    class WhenEmpty {"), "{fixed}");
 }
+
+#[test]
+fn public_test_classes_are_kept_if_a_class_of_the_same_name_extends_them() {
+    let base = "package base;
+
+import org.junit.jupiter.api.Test;
+
+public class InvoiceTest {
+    @Test public void sums() {}
+}
+";
+    let sub = "package sub;
+
+import org.junit.jupiter.api.Test;
+
+class InvoiceTest extends base.InvoiceTest {
+    @Test void more() {}
+}
+";
+    let files = [
+        ("jtk.toml", "[lint]\nselect = [\"T006\"]\n"),
+        ("src/test/java/base/InvoiceTest.java", base),
+        ("src/test/java/sub/InvoiceTest.java", sub),
+    ];
+    let d = Dir::new("public-tests-same-name", &files);
+    let (code, out, _) = jtk(&d, &["lint", &d.path("")]);
+    assert_eq!((code, out.as_str()), (0, ""));
+}

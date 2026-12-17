@@ -19,6 +19,20 @@ pub(in crate::lint) fn qualified_name(tree: &Tree) -> Option<String> {
     }
 }
 
+/// The simple names of the classes that the classes of the compilation unit, at any depth, extend.
+pub(in crate::lint) fn extended_class_names(unit: &Tree) -> Vec<String> {
+    let mut extended = Vec::new();
+    for_each_descendant(unit, &mut |tree, _| {
+        if let K::Class(class) = &tree.kind
+            && let Some(name) = class.extends.as_deref().and_then(qualified_name)
+        {
+            extended.push(simple_name(&name).to_string());
+        }
+        true
+    });
+    extended
+}
+
 /// The last segment of a qualified name.
 pub(in crate::lint) fn simple_name(name: &str) -> &str {
     name.rsplit('.').next().unwrap_or(name)
