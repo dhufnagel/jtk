@@ -1353,3 +1353,52 @@ fn required_and_unnecessary_permits_are_opposites() {
         jtk(&d, &["lint", "--java", "17", "--select", "M", "--extend-select", "M016", &d.path("A.java")]);
     assert_eq!(codes(&out), ["M016"], "{err}");
 }
+
+/// The configuration of GitHub issue #24.
+#[test]
+fn annotated_type_name_options() {
+    let source = "import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
+
+@RegisterRestClient
+interface GreetingService {}
+";
+    let config = r#"[lint]
+select = ["X006"]
+
+[lint.options]
+X006 = { rules = [
+  { annotation = "RegisterRestClient", name = ".*Client" },
+  { annotation = "ConfigMapping", name = ".*Config" },
+] }
+"#;
+    let d = Dir::new("annotated-type-name", &[("jtk.toml", config), ("A.java", source)]);
+
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+
+    assert!(
+        out.contains(
+            ":4:11: X006 Type 'GreetingService' is annotated with @RegisterRestClient but does not match the name pattern '.*Client'"
+        ),
+        "{out}"
+    );
+}
+
+#[test]
+fn annotated_type_name_option_errors() {
+    let d = Dir::new("annotated-type-name-errors", &[("A.java", "class A {}\n")]);
+    for (options, error) in [
+        ("rules = [{ annotation = \"A\", name = \"(\" }]", "invalid pattern `(`"),
+        ("rules = [{ name = \".*Client\" }]", "missing field `annotation`"),
+        ("rules = [{ annotation = \"A\" }]", "missing field `name`"),
+        ("rules = [{ annotation = \"A\", name = \"x\", pattern = \"y\" }]", "unknown field `pattern`"),
+        ("annotations = []", "unknown field `annotations`"),
+    ] {
+        let config = format!("[lint]\nselect = [\"X006\"]\n\n[lint.options]\nX006 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{err}");
+    }
+}

@@ -93,6 +93,8 @@ pub struct RuleOptions {
     pub no_final_field: NoFinalField,
     #[serde(rename = "T068")]
     pub parameterized_test_name: ParameterizedTestName,
+    #[serde(rename = "X006")]
+    pub annotated_type_name: AnnotatedTypeName,
 }
 
 impl Default for RuleOptions {
@@ -139,6 +141,7 @@ impl Default for RuleOptions {
             entity_constructor_visibility: EntityConstructorVisibility::default(),
             no_final_field: NoFinalField::default(),
             parameterized_test_name: ParameterizedTestName::default(),
+            annotated_type_name: AnnotatedTypeName::default(),
         }
     }
 }
@@ -784,6 +787,28 @@ impl ForbiddenPattern {
             && (self.visibility.is_empty() || self.visibility.contains(&access))
             && self.pattern.is_found_in(name)
     }
+}
+
+/// The name patterns X006 requires of annotated types.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct AnnotatedTypeName {
+    pub rules: Vec<AnnotatedTypeNameRule>,
+}
+
+/// The name pattern the types with an annotation must match, and whether the types so named must have it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AnnotatedTypeNameRule {
+    /// The annotation, by simple or qualified name.
+    pub annotation: String,
+    /// The pattern the simple names of the annotated types must match as a whole.
+    pub name: NamePattern,
+    /// Whether the types whose names match must have the annotation too.
+    #[serde(default)]
+    pub reverse: bool,
+    /// Why, shown after the default message.
+    pub message: Option<String>,
 }
 
 /// The kinds of declarations whose names X005 checks.
