@@ -35,11 +35,10 @@
 
 use super::REGISTER_REST_CLIENT;
 use super::shared::{
-    annotation_value, in_annotated_type, is_annotation, path_annotation, path_param_annotation, path_param_name,
-    string_value, templates,
+    annotation_value, import_removal, in_annotated_type, is_annotation, path_annotation, path_param_annotation,
+    path_param_name, string_value, templates,
 };
-use crate::lint::names::{imports, qualified_name, simple_name};
-use crate::lint::tree::{Context, span_removal_range};
+use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{ClassDecl, K, MethodDecl, Tree, VarDecl};
 
@@ -151,39 +150,4 @@ fn removal(annotation: &Tree, context: &Context) -> Edit {
     let next = tokens.next(annotation.end).map_or(context.text.len(), |t| t.start);
     let end = tokens.comments_in(annotation.end..next).next().map_or(next, |c| c.start);
     Edit::new(annotation.start..end, "")
-}
-
-/// The edit that removes the single-type import of the annotation written with its simple name, if the annotation is
-/// the only use of the name in the file, comments included (Javadoc may link to it); `a.b.NotNull` does not use it.
-/// Where several redundant constraints use it, the import stays: fixing one of them alone (a quick fix, or another
-/// one suppressed) must not leave the others without their import. Formatting removes the unused import afterwards.
-fn import_removal(annotation: &Tree, context: &Context) -> Option<Edit> {
-    let K::Annotation { ty, .. } = &annotation.kind else { return None };
-    let K::Ident(simple) = &ty.kind else { return None };
-    let unit = context.ancestors[0];
-    let imports = imports(unit);
-    let import = imports.iter().find(|import| match &import.kind {
-        K::Import { is_static: false, name } => {
-            let name = qualified_name(name).unwrap_or_default();
-            simple_name(&name) == simple && is_annotation(annotation, &[name.as_str()], unit)
-        }
-        _ => false,
-    })?;
-    if is_used_elsewhere(simple, ty, imports, context) {
-        return None;
-    }
-    Some(Edit::new(span_removal_range(import.start..import.end, context.text), ""))
-}
-
-/// Whether the simple name is used other than by the type `ty` and the imports: as a name not qualified by a dot, or
-/// in a comment.
-fn is_used_elsewhere(simple: &str, ty: &Tree, imports: &[Tree], context: &Context) -> bool {
-    let tokens = context.tokens();
-    let in_import = |offset: usize| imports.iter().any(|i| i.start <= offset && offset < i.end);
-    let qualified = |offset: usize| tokens.previous(offset).is_some_and(|dot| &context.text[dot] == ".");
-    let used_in_code = tokens
-        .in_range(0..context.text.len())
-        .filter(|token| token.start != ty.start && !in_import(token.start) && !qualified(token.start))
-        .any(|token| &context.text[token] == simple);
-    used_in_code || tokens.comments().any(|comment| context.text[comment].contains(simple))
 }

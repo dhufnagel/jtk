@@ -4,9 +4,10 @@
 //! Annotations match as in [`has_annotation`]: by their qualified name, or by their simple name unless a single-type
 //! import names another type so.
 
-use crate::lint::names::has_annotation;
+use crate::lint::Edit;
+use crate::lint::names::{has_annotation, imports, qualified_name, simple_name};
 use crate::lint::options::NamePattern;
-use crate::lint::tree::{Context, constant_string, strip_parens};
+use crate::lint::tree::{Context, constant_string, span_removal_range, strip_parens};
 use jtk_parser::ast::{K, LitKind, Tree, VarDecl};
 
 const REST_PATH: &str = "org.jboss.resteasy.reactive.RestPath";
@@ -186,4 +187,39 @@ fn delimiters(path: &str) -> Vec<Delimiter> {
         }
     }
     delimiters
+}
+
+/// The edit that removes the single-type import of the annotation written with its simple name, if the annotation is
+/// the only use of the name in the file, comments included (Javadoc may link to it); `a.b.NotNull` does not use it.
+/// Where several annotations use it, the import stays: fixing one of them alone (a quick fix, or another one
+/// suppressed) must not leave the others without their import. Formatting removes the unused import afterwards.
+pub(super) fn import_removal(annotation: &Tree, context: &Context) -> Option<Edit> {
+    let K::Annotation { ty, .. } = &annotation.kind else { return None };
+    let K::Ident(simple) = &ty.kind else { return None };
+    let unit = context.ancestors[0];
+    let imports = imports(unit);
+    let import = imports.iter().find(|import| match &import.kind {
+        K::Import { is_static: false, name } => {
+            let name = qualified_name(name).unwrap_or_default();
+            simple_name(&name) == simple && is_annotation(annotation, &[name.as_str()], unit)
+        }
+        _ => false,
+    })?;
+    if is_used_elsewhere(simple, ty, imports, context) {
+        return None;
+    }
+    Some(Edit::new(span_removal_range(import.start..import.end, context.text), ""))
+}
+
+/// Whether the simple name is used other than by the type `ty` and the imports: as a name not qualified by a dot, or
+/// in a comment.
+fn is_used_elsewhere(simple: &str, ty: &Tree, imports: &[Tree], context: &Context) -> bool {
+    let tokens = context.tokens();
+    let in_import = |offset: usize| imports.iter().any(|i| i.start <= offset && offset < i.end);
+    let qualified = |offset: usize| tokens.previous(offset).is_some_and(|dot| &context.text[dot] == ".");
+    let used_in_code = tokens
+        .in_range(0..context.text.len())
+        .filter(|token| token.start != ty.start && !in_import(token.start) && !qualified(token.start))
+        .any(|token| &context.text[token] == simple);
+    used_in_code || tokens.comments().any(|comment| context.text[comment].contains(simple))
 }

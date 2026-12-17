@@ -1116,3 +1116,23 @@ fn query_param_name_options() {
         assert!(err.contains(error), "{err}");
     }
 }
+
+#[test]
+fn jax_rs_param_annotation_options() {
+    let quarkus = "import org.jboss.resteasy.reactive.RestPath;\nclass A {\n    Object get(@jakarta.ws.rs.QueryParam(\"q\") String q) { return null; }\n}\n";
+    let plain = "class B {\n    Object get(@jakarta.ws.rs.QueryParam(\"q\") String q) { return null; }\n}\n";
+    let d = Dir::new("jax-rs-param-annotation", &[("A.java", quarkus), ("B.java", plain)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert!(out.contains(":3:16: R004 Use @RestQuery instead of @QueryParam"), "in the default set: {out}");
+    let (_, out, _) = jtk(&d, &["lint", &d.path("B.java")]);
+    assert!(!out.contains("R004"), "only in files that use Quarkus REST: {out}");
+
+    std::fs::write(d.path("jtk.toml"), "[lint.options]\nR004 = { quarkus-rest = true }\n").unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("B.java")]);
+    assert!(out.contains(":2:16: R004 Use @RestQuery instead of @QueryParam"), "{out}");
+
+    std::fs::write(d.path("jtk.toml"), "[lint.options]\nR004 = { quarkus = true }\n").unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("B.java")]);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown field `quarkus`"), "{err}");
+}
