@@ -130,6 +130,34 @@ class Order {
 }
 
 #[test]
+fn ordinal_enum_attribute_resolves_names_as_javac() {
+    let source = r#"import com.acme.Status;
+import jakarta.persistence.*;
+
+@Entity
+class Order {
+    Status status;
+    Kind kind;
+    @Access(AccessType.FIELD) Kind accessed;
+    Kind first, second;
+
+    enum Kind { A }
+}
+
+class Other {
+    enum Status { OPEN }
+}
+"#;
+    assert_eq!(
+        violations("J001", source).iter().map(|v| v.split(' ').next().unwrap()).collect::<Vec<_>>(),
+        ["7:10", "8:36", "9:10", "9:17"]
+    );
+    let fixed = unsafe_fixed("J001", source);
+    assert!(fixed.contains("    @Enumerated(EnumType.STRING)\n    Kind first, second;\n"), "{fixed}");
+    assert_eq!(unsafe_fixed("J001", &fixed), fixed);
+}
+
+#[test]
 fn ordinal_enum_attribute_element_collections() {
     let source = r#"import jakarta.persistence.*;
 import java.util.Map;
@@ -174,7 +202,6 @@ class Declared {
 @Entity
 class Custom {
     @JdbcTypeCode(12) Status code;
-    @Access(AccessType.PROPERTY) Status property;
 
     enum Status { OPEN }
 }
@@ -353,6 +380,11 @@ public class NotAnEntity {
 public class Implicit {}
 "#;
     assert_eq!(lines_of("J002", source), [5, 27, 32]);
+    assert_eq!(
+        messages("J002", source)[1],
+        "No-arg constructor of embeddable 'Address' is public: only the JPA provider needs it, make it protected"
+    );
+    assert!(messages("J002", source)[2].starts_with("No-arg constructor of mapped superclass 'Audited'"));
     assert_eq!(
         messages("J002", source)[0],
         "No-arg constructor of entity 'Invoice' is public: only the JPA provider needs it, make it protected"

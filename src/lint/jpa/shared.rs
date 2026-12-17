@@ -7,12 +7,21 @@
 use crate::lint::names::{has_annotation, imports, qualified_name, type_import};
 use jtk_parser::ast::{K, Tree};
 
+/// The annotations, by simple name, of the classes whose instances the JPA provider creates and maps: entities,
+/// embeddables and mapped superclasses.
+pub(super) const PERSISTENT_TYPES: [&str; 3] = ["Entity", "Embeddable", "MappedSuperclass"];
+
+/// The annotation of `PERSISTENT_TYPES` among the annotations, by simple name, if any.
+pub(super) fn persistent_type(annotations: &[Tree], unit: &Tree) -> Option<&'static str> {
+    PERSISTENT_TYPES.into_iter().find(|name| has_persistence_annotation(annotations, name, unit))
+}
+
 /// The packages of Jakarta Persistence and of its predecessor.
 const NAMESPACES: [&str; 2] = ["jakarta.persistence", "javax.persistence"];
 
 /// The qualified names of a Jakarta Persistence annotation or type in both packages: `Entity` is
 /// `jakarta.persistence.Entity` and `javax.persistence.Entity`.
-pub(super) fn persistence(simple: &str) -> [String; 2] {
+fn persistence(simple: &str) -> [String; 2] {
     NAMESPACES.map(|namespace| format!("{namespace}.{simple}"))
 }
 
@@ -58,5 +67,5 @@ pub(super) fn constant_name(value: &Tree) -> Option<&str> {
 /// Whether a file's text may declare an entity, embeddable or mapped superclass, which the JPA rules check: it
 /// mentions one of their annotations. Spares the rules that need the whole project the cost of reading it.
 pub fn may_declare_persistent_types(text: &str) -> bool {
-    ["Entity", "Embeddable", "MappedSuperclass"].iter().any(|name| text.contains(name))
+    PERSISTENT_TYPES.iter().any(|name| text.contains(name))
 }

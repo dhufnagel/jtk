@@ -20,28 +20,30 @@
 //! Not reported: the default constructor of a class without constructors (there is no constructor to change, and
 //! adding one is a matter of style), and the constructors Lombok generates. A package-private no-arg constructor is
 //! less visible than `protected` and so not reported by default, although the JPA specification asks for `public` or
-//! `protected`; Hibernate accepts it.
+//! `protected`; Hibernate accepts it. The same goes for a `private` one: this rule is about code calling the
+//! constructor, not about what the provider supports.
 //!
 //! Unsafe fix of the no-arg constructor, as code elsewhere may call it: give it the access of `no-arg-visibility`.
 //! Other public constructors have no fix, as only the author knows how entities should be created instead.
 
-use super::shared::has_persistence_annotation;
+use super::shared::persistent_type;
 use crate::lint::options::AccessModifier;
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{ClassKind, K, MethodDecl, Modifier, Tree};
 
-/// The annotations of the classes whose instances the JPA provider creates.
-const PERSISTENT_TYPES: &[&str] = &["Entity", "Embeddable", "MappedSuperclass"];
-
 pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
     let K::Class(class) = &tree.kind else { return };
     let unit = context.ancestors[0];
-    let persistent =
-        PERSISTENT_TYPES.iter().any(|name| has_persistence_annotation(&class.mods.annotations, name, unit));
-    if class.kind != ClassKind::Class || !persistent {
+    let Some(persistent) = persistent_type(&class.mods.annotations, unit) else { return };
+    if class.kind != ClassKind::Class {
         return;
     }
+    let kind = match persistent {
+        "Embeddable" => "embeddable",
+        "MappedSuperclass" => "mapped superclass",
+        _ => "entity",
+    };
     let options = &context.options.entity_constructor_visibility;
     let is_abstract = class.mods.has(Modifier::Abstract);
     for member in &class.members {
@@ -53,7 +55,7 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
         if constructor.params.is_empty() && !is_abstract && rank(access) > rank(options.no_arg_visibility) {
             let target = options.no_arg_visibility;
             let message = format!(
-                "No-arg constructor of entity '{}' is {}: only the JPA provider needs it, make it {}",
+                "No-arg constructor of {kind} '{}' is {}: only the JPA provider needs it, make it {}",
                 class.name,
                 name(access),
                 name(target)
@@ -65,7 +67,7 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
             });
         } else if options.forbid_public && access == AccessModifier::Public {
             let message = format!(
-                "Public constructor of entity '{}': create entities through factory methods or non-public \
+                "Public constructor of {kind} '{}': create entities through factory methods or non-public \
                  constructors (forbid-public)",
                 class.name
             );

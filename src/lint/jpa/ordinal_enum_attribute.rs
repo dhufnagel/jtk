@@ -19,12 +19,12 @@
 //! be an enum if it is declared as one in the file, in the project (the type names of all files, as B285 reads them:
 //! only `jtk lint`, `jtk check` and `jtk` know them, not the language server), or is one of the common JDK enums
 //! (`DayOfWeek`, `Month`, `ChronoUnit`, `TimeUnit`, `RoundingMode`, ...). The written type is resolved as javac does:
-//! the types declared in the file, single-type imports, the file's package, on-demand imports and `java.lang`, in
-//! this order. A type that cannot be resolved is not reported.
+//! the member types of the class and of the classes around it (innermost first, inherited ones not), the top-level
+//! types of the file, single-type imports, the file's package, on-demand imports and `java.lang`, in this order. A
+//! type that cannot be resolved is not reported.
 //!
-//! Not reported: static and `transient` fields, attributes annotated with `@Transient`, `@Convert`, `@Access` (a field
-//! of a class with field access that is mapped through its getter) or Hibernate's `@Type`, `@JdbcType` and
-//! `@JdbcTypeCode`, which map the value themselves; attributes without `@Enumerated` whose type an attribute converter
+//! Not reported: static and `transient` fields, attributes annotated with `@Transient`, `@Convert` or Hibernate's
+//! `@Type`, `@JdbcType` and `@JdbcTypeCode`, which map the value themselves; attributes without `@Enumerated` whose type an attribute converter
 //! with `@Converter(autoApply = true)` in the project converts (matched by the type's simple name); and classes with
 //! property access, whose mapping annotations are on the getters: annotated with `@Access(AccessType.PROPERTY)`, or
 //! declaring `@Id` or `@EmbeddedId` on a method. Getters are not checked.
@@ -33,7 +33,9 @@
 //! (with the imports, in the package of Jakarta Persistence that the file uses), or make the `@Enumerated` argument
 //! `STRING`.
 
-use super::shared::{argument, constant_name, has_persistence_annotation, namespace, persistence_annotation};
+use super::shared::{
+    argument, constant_name, has_persistence_annotation, namespace, persistence_annotation, persistent_type,
+};
 use crate::lint::class_reference::class_name;
 use crate::lint::names::{
     declared_types, has_annotation, imports, package_name, qualified_name, simple_name, type_import,
@@ -43,17 +45,12 @@ use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{ClassDecl, ClassKind, K, Modifier, Tree, VarDecl};
 
-/// The annotations that make a class's fields persistent attributes.
-const PERSISTENT_TYPES: &[&str] = &["Entity", "Embeddable", "MappedSuperclass"];
-
 /// The annotations of attributes that are not persisted, or whose values are mapped otherwise than as enums.
 const SKIPPED: &[&str] = &[
     "jakarta.persistence.Transient",
     "javax.persistence.Transient",
     "jakarta.persistence.Convert",
     "javax.persistence.Convert",
-    "jakarta.persistence.Access",
-    "javax.persistence.Access",
     "org.hibernate.annotations.Type",
     "org.hibernate.annotations.JdbcType",
     "org.hibernate.annotations.JdbcTypeCode",
@@ -81,24 +78,47 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     let K::Class(class) = &tree.kind else { return };
     let unit = context.ancestors[0];
     let annotations = &class.mods.annotations;
-    let persistent = PERSISTENT_TYPES.iter().any(|name| has_persistence_annotation(annotations, name, unit));
-    if !persistent || !matches!(class.kind, ClassKind::Class | ClassKind::Record) || has_property_access(class, unit) {
+    if persistent_type(annotations, unit).is_none()
+        || !matches!(class.kind, ClassKind::Class | ClassKind::Record)
+        || has_property_access(class, unit)
+    {
         return;
     }
-    let checker =
-        Checker { unit, context, types: Types::new(unit, context.project), namespace: namespace(annotations, unit) };
+    let types = Types::new(unit, scopes(class, context), context.project);
+    let checker = Checker { unit, context, types, namespace: namespace(annotations, unit) };
     for member in &class.members {
         let K::Vars(vars) = &member.kind else { continue };
-        let Some(var) = vars.first() else { continue };
-        if !var.mods.has(Modifier::Static) && !var.mods.has(Modifier::Transient) {
-            diagnostics.extend(checker.check(var, member.start));
+        for (i, var) in vars.iter().enumerate() {
+            if !var.mods.has(Modifier::Static) && !var.mods.has(Modifier::Transient) {
+                // The fix annotates the whole declaration, so only its first variable gets it.
+                diagnostics.extend(checker.check(var, member.start, i == 0));
+            }
         }
     }
     if class.kind == ClassKind::Record {
         for component in &class.record_components {
-            diagnostics.extend(checker.check(component, component.start));
+            diagnostics.extend(checker.check(component, component.start, true));
         }
     }
+}
+
+/// The qualified names of the class and of the classes around it, innermost first: the scopes whose member types the
+/// class's attribute types may name.
+fn scopes(class: &ClassDecl, context: &Context) -> Vec<String> {
+    let mut scope = package_name(context.ancestors[0]);
+    let names = context.ancestors.iter().filter_map(|t| match &t.kind {
+        K::Class(outer) => Some(outer.name.as_str()),
+        _ => None,
+    });
+    let mut scopes: Vec<String> = names
+        .chain([class.name.as_str()])
+        .map(|name| {
+            scope = if scope.is_empty() { name.to_string() } else { format!("{scope}.{name}") };
+            scope.clone()
+        })
+        .collect();
+    scopes.reverse();
+    scopes
 }
 
 /// Whether the class maps its attributes through getters: it is annotated with `@Access(AccessType.PROPERTY)`, or a
@@ -125,9 +145,9 @@ struct Checker<'a, 't> {
 }
 
 impl Checker<'_, '_> {
-    /// The violation of the attribute declared by `var` (the first variable of its declaration), which starts at
-    /// `start`, if any.
-    fn check(&self, var: &VarDecl, start: usize) -> Option<Diagnostic> {
+    /// The violation of the attribute declared by `var`, whose declaration starts at `start`, if any; with a fix if
+    /// `with_fix`.
+    fn check(&self, var: &VarDecl, start: usize, with_fix: bool) -> Option<Diagnostic> {
         let annotations = &var.mods.annotations;
         if has_annotation(annotations, SKIPPED, self.unit) {
             return None;
@@ -138,7 +158,8 @@ impl Checker<'_, '_> {
             None => return None,
         };
         let message = format!("Enum attribute '{}' {MESSAGE}", var.name);
-        Some(Diagnostic::new(Rule::OrdinalEnumAttribute, var.name_pos, message).with_unsafe_fix(fix))
+        let diagnostic = Diagnostic::new(Rule::OrdinalEnumAttribute, var.name_pos, message);
+        Some(if with_fix { diagnostic.with_unsafe_fix(fix) } else { diagnostic })
     }
 
     /// Whether the attribute is an enum, or an element collection of enums, and no converter applies to it.
@@ -223,21 +244,23 @@ fn merge_imports(edits: Vec<Edit>, text: &str) -> Vec<Edit> {
 struct Types<'t> {
     unit: &'t Tree,
     package: String,
+    /// The qualified names of the checked class and of the classes around it, innermost first.
+    scopes: Vec<String>,
     /// The types the file declares, by qualified name, and whether each is an enum.
     declared: Vec<(String, bool)>,
     project: Option<&'t ProjectIndex>,
 }
 
 impl<'t> Types<'t> {
-    fn new(unit: &'t Tree, project: Option<&'t ProjectIndex>) -> Types<'t> {
+    fn new(unit: &'t Tree, scopes: Vec<String>, project: Option<&'t ProjectIndex>) -> Types<'t> {
         let declared = declared_types(unit).into_iter().map(|(name, kind)| (name, kind == ClassKind::Enum)).collect();
-        Types { unit, package: package_name(unit), declared, project }
+        Types { unit, package: package_name(unit), scopes, declared, project }
     }
 
     /// Whether the type written as `name` (`Status`, `Outer.Inner` or `a.b.Status`) is known to be an enum.
     fn is_enum(&self, name: &str) -> bool {
         if name.contains('.')
-            && let Some(is_enum) = self.kind(name)
+            && let Some(is_enum) = self.known_enum(name)
         {
             return is_enum;
         }
@@ -247,36 +270,37 @@ impl<'t> Types<'t> {
         };
         let Some(outer) = self.resolve(first) else { return false };
         let qualified = rest.map_or_else(|| outer.clone(), |rest| format!("{outer}.{rest}"));
-        self.kind(&qualified) == Some(true)
+        self.known_enum(&qualified) == Some(true)
     }
 
     /// Whether the type of the qualified name is an enum; `None` if it is not known.
-    fn kind(&self, qualified: &str) -> Option<bool> {
+    fn known_enum(&self, qualified: &str) -> Option<bool> {
         let declared = self.declared.iter().find(|(name, _)| name == qualified).map(|(_, is_enum)| *is_enum);
         declared
             .or_else(|| self.project.and_then(|p| p.is_enum(qualified)))
             .or_else(|| JDK_ENUMS.contains(&qualified).then_some(true))
     }
 
-    /// The qualified name of the type that the simple name refers to: a type declared in the file, a single-type
-    /// import, or else the first known type of the file's package, of an on-demand import, or of `java.lang`.
+    /// The qualified name of the type that the simple name refers to: a member type of the checked class or of a
+    /// class around it, a top-level type of the file, a single-type import, or else the first known type of the file's
+    /// package, of an on-demand import, or of `java.lang`.
     fn resolve(&self, simple: &str) -> Option<String> {
-        let declared = self.declared.iter().find(|(name, _)| simple_name(name) == simple);
-        if let Some((name, _)) = declared {
-            return Some(name.clone());
+        let qualify =
+            |package: &str| if package.is_empty() { simple.to_string() } else { format!("{package}.{simple}") };
+        let in_file = self.scopes.iter().map(String::as_str).chain([self.package.as_str()]).map(qualify);
+        if let Some(declared) = in_file.into_iter().find(|name| self.declared.iter().any(|(d, _)| d == name)) {
+            return Some(declared);
         }
         let type_imports: Vec<(String, bool)> = imports(self.unit).iter().filter_map(type_import).collect();
         if let Some((name, _)) = type_imports.iter().find(|(name, on_demand)| !on_demand && simple_name(name) == simple)
         {
             return Some(name.clone());
         }
-        let qualify =
-            |package: &str| if package.is_empty() { simple.to_string() } else { format!("{package}.{simple}") };
         let on_demand = type_imports.iter().filter(|(_, on_demand)| *on_demand).map(|(name, _)| name.as_str());
         std::iter::once(self.package.as_str())
             .chain(on_demand)
             .chain(["java.lang"])
             .map(qualify)
-            .find(|candidate| self.kind(candidate).is_some())
+            .find(|candidate| self.known_enum(candidate).is_some())
     }
 }
