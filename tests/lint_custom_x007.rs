@@ -90,6 +90,7 @@ fn attribute_values_of_constants_strings_arrays_and_the_value_shorthand() {
     @Named("x") String four;
     @Named(value = "x") String five;
     @Timeout(0) void six() {}
+    @Named({ "y", "x" }) String seven;
 }
 "#;
     let violations = violations_with_options("X007", options, source);
@@ -101,7 +102,8 @@ fn attribute_values_of_constants_strings_arrays_and_the_value_shorthand() {
             "5:5 X007 @Table forbids schema = legacy",
             "6:5 X007 @Named forbids value = x: name it",
             "7:5 X007 @Named forbids value = x: name it",
-            "8:5 X007 @Timeout forbids value = 0"
+            "8:5 X007 @Timeout forbids value = 0",
+            "9:5 X007 @Named forbids value = x: name it"
         ]
     );
 }
@@ -135,6 +137,8 @@ fn targets_parameters_record_components_constructors_and_types() {
     void m(@PathParam String b, @NotNull @PathParam String c) {}
     record R(@PathParam String d) {}
     @PathParam String field;
+    enum E { @PathParam F }
+    interface I { @PathParam String G = ""; }
     void local() { @PathParam String e = null; }
 }
 "#;
@@ -147,7 +151,9 @@ fn targets_parameters_record_components_constructors_and_types() {
             "2:18 X007 @PathParam requires @NotNull",
             "3:12 X007 @PathParam requires @NotNull",
             "4:14 X007 @PathParam requires @NotNull",
-            "5:5 X007 @PathParam requires @NotNull"
+            "5:5 X007 @PathParam requires @NotNull",
+            "6:14 X007 @PathParam requires @NotNull",
+            "7:19 X007 @PathParam requires @NotNull"
         ]
     );
 }

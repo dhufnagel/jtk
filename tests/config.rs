@@ -1390,6 +1390,7 @@ fn annotation_constraint_option_errors() {
         ("rules = [{ requires = [\"A\"] }]", "missing field `annotation`"),
         ("rules = [{ annotation = \"A\", require = [\"B\"] }]", "unknown field `require`"),
         ("rules = [{ annotation = \"A\", forbids-attribute-values = { x = [1] } }]", "forbids-attribute-values"),
+        ("rules = [{ annotation = \"A\", forbids-attribute-values = { x = 1.0 } }]", "forbids-attribute-values"),
     ] {
         let config = format!("[lint]\nselect = [\"X007\"]\n\n[lint.options]\nX007 = {{ {options} }}\n");
         std::fs::write(d.path("jtk.toml"), config).unwrap();

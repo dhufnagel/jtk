@@ -4,8 +4,9 @@
 //!
 //! The option `rules` lists entries `{ annotation, when, requires-one-of, requires, forbids, requires-attributes,
 //! forbids-attributes, forbids-attribute-values, message }`. Each entry applies to every occurrence of `annotation`
-//! on a type, method, constructor, field, parameter of a method or constructor, or record component, if `when` is
-//! missing or that annotation is present on the same element too. Each violated constraint is reported at the
+//! on a type, method, constructor, field, enum constant, parameter of a method or constructor, or record component
+//! (not on local variables or lambda parameters), if `when` is missing or that annotation is present on the same
+//! element too. Each violated constraint is reported at the
 //! annotation, one diagnostic per missing or forbidden annotation, attribute or value:
 //! - `requires-one-of`: at least one of the annotations is present, as in `@Scheduled requires one of @ClusterWide,
 //!   @NodeLocal`.
@@ -17,7 +18,8 @@
 //!   so `{ orphanRemoval = "true" }` (or `true`) matches `orphanRemoval = true` and `{ fetch = "FetchType.EAGER" }`
 //!   matches `fetch = FetchType.EAGER` but not `fetch = EAGER`. A string literal also matches its content (`"legacy"`
 //!   matches `schema = "legacy"`), and an element of an array value matches as the array does (`cascade =
-//!   { CascadeType.PERSIST, CascadeType.ALL }` matches `CascadeType.ALL`).
+//!   { CascadeType.PERSIST, CascadeType.ALL }` matches `CascadeType.ALL`). TOML integers stand for their decimal
+//!   text; other values must be strings or booleans.
 //! - `message`: why, appended to each diagnostic of the entry.
 //!
 //! Annotations are named by simple name, which matches any annotation of that simple name, or by qualified name,
@@ -26,7 +28,7 @@
 //! values. An entry without constraint is an error of the configuration. Without entries, the rule reports nothing; it
 //! is not in the default set.
 
-use crate::lint::names::{is_configured_annotation, simple_name};
+use crate::lint::names::{annotation_argument, is_configured_annotation, simple_name};
 use crate::lint::naming::is_field;
 use crate::lint::options::AnnotationConstraint;
 use crate::lint::tree::Context;
@@ -34,15 +36,15 @@ use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{K, Mods, Tree};
 
 pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
-    let rules = &context.options.annotation_constraint.rules;
-    if rules.is_empty() {
+    if context.options.annotation_constraint.rules.is_empty() {
         return;
     }
-    let mut check_mods = |mods: &Mods| check_element(&mods.annotations, rules, context, diagnostics);
+    let mut check_mods = |mods: &Mods| check_element(&mods.annotations, context, diagnostics);
     match &tree.kind {
         K::Class(class) => {
             check_mods(&class.mods);
             class.record_components.iter().for_each(|component| check_mods(&component.mods));
+            class.enum_constants.iter().for_each(|constant| check_mods(&constant.mods));
         }
         K::Method(method) => {
             check_mods(&method.mods);
@@ -53,78 +55,94 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     }
 }
 
-/// Checks the rules on the annotations of one element.
-fn check_element(annotations: &[Tree], rules: &[AnnotationConstraint], context: &Context, out: &mut Vec<Diagnostic>) {
-    let unit = context.ancestors[0];
-    let present = |name: &str| {
-        annotations
-            .iter()
-            .any(|a| matches!(&a.kind, K::Annotation { ty, .. } if is_configured_annotation(ty, name, unit)))
-    };
+/// Reports the violations of the entries that apply to the annotations of one element.
+fn check_element(annotations: &[Tree], context: &Context, diagnostics: &mut Vec<Diagnostic>) {
+    let element = Element { annotations, context };
     for annotation in annotations {
-        let K::Annotation { ty, args } = &annotation.kind else { continue };
-        for rule in rules {
-            if !is_configured_annotation(ty, &rule.annotation, unit)
-                || rule.when.as_deref().is_some_and(|w| !present(w))
-            {
-                continue;
-            }
-            let mut report = |violation: String| {
-                let subject = match &rule.when {
-                    Some(when) => format!("@{} with @{}", simple_name(&rule.annotation), simple_name(when)),
-                    None => format!("@{}", simple_name(&rule.annotation)),
-                };
-                let message = match &rule.message {
+        let entries = context.options.annotation_constraint.rules.iter();
+        for entry in entries.filter(|entry| element.applies(entry, annotation)) {
+            let subject = subject(entry);
+            for violation in element.violations(entry, annotation) {
+                let message = match &entry.message {
                     Some(message) => format!("{subject} {violation}: {message}"),
                     None => format!("{subject} {violation}"),
                 };
-                out.push(Diagnostic::new(Rule::AnnotationConstraint, annotation.start, message));
-            };
-            if !rule.requires_one_of.is_empty() && !rule.requires_one_of.iter().any(|name| present(name)) {
-                let names: Vec<_> = rule.requires_one_of.iter().map(|name| format!("@{}", simple_name(name))).collect();
-                report(format!("requires one of {}", names.join(", ")));
-            }
-            for name in rule.requires.iter().filter(|name| !present(name)) {
-                report(format!("requires @{}", simple_name(name)));
-            }
-            for name in rule.forbids.iter().filter(|name| present(name)) {
-                report(format!("forbids @{}", simple_name(name)));
-            }
-            let attributes: Vec<_> = args.iter().map(attribute).collect();
-            let value_of = |name: &str| attributes.iter().find(|(n, _)| *n == name).map(|(_, value)| *value);
-            for name in rule.requires_attributes.iter().filter(|name| value_of(name).is_none()) {
-                report(format!("requires the attribute '{name}'"));
-            }
-            for name in rule.forbids_attributes.iter().filter(|name| value_of(name).is_some()) {
-                report(format!("forbids the attribute '{name}'"));
-            }
-            for (name, forbidden) in &rule.forbids_attribute_values {
-                if value_of(name).is_some_and(|value| has_value(value, forbidden, context.text)) {
-                    report(format!("forbids {name} = {forbidden}"));
-                }
+                diagnostics.push(Diagnostic::new(Rule::AnnotationConstraint, annotation.start, message));
             }
         }
     }
 }
 
-/// The name and value of an annotation argument: `value` for the shorthand `@A(x)`.
-fn attribute(arg: &Tree) -> (&str, &Tree) {
-    match &arg.kind {
-        K::Assign { lhs, rhs, .. } if let K::Ident(name) = &lhs.kind => (name, rhs),
-        _ => ("value", arg),
+/// The annotations of a type, member, parameter or record component.
+struct Element<'a, 't> {
+    annotations: &'a [Tree],
+    context: &'a Context<'t>,
+}
+
+impl Element<'_, '_> {
+    /// Whether the element has an annotation of the configured name.
+    fn has(&self, configured: &str) -> bool {
+        let unit = self.context.ancestors[0];
+        self.annotations.iter().any(|a| is_annotation(a, configured, unit))
     }
+
+    /// Whether the entry constrains the annotation of the element: it names it, and the element has the `when` one.
+    fn applies(&self, entry: &AnnotationConstraint, annotation: &Tree) -> bool {
+        is_annotation(annotation, &entry.annotation, self.context.ancestors[0])
+            && entry.when.as_deref().is_none_or(|when| self.has(when))
+    }
+
+    /// What the annotation and the element violate of the entry, such as `requires @NodeLocal`.
+    fn violations(&self, entry: &AnnotationConstraint, annotation: &Tree) -> Vec<String> {
+        let mut violations = Vec::new();
+        if !entry.requires_one_of.is_empty() && !entry.requires_one_of.iter().any(|name| self.has(name)) {
+            let names: Vec<_> = entry.requires_one_of.iter().map(|name| at(name)).collect();
+            violations.push(format!("requires one of {}", names.join(", ")));
+        }
+        let missing = entry.requires.iter().filter(|name| !self.has(name));
+        violations.extend(missing.map(|name| format!("requires {}", at(name))));
+        let forbidden = entry.forbids.iter().filter(|name| self.has(name));
+        violations.extend(forbidden.map(|name| format!("forbids {}", at(name))));
+        let unset = entry.requires_attributes.iter().filter(|name| annotation_argument(annotation, name).is_none());
+        violations.extend(unset.map(|name| format!("requires the attribute '{name}'")));
+        let set = entry.forbids_attributes.iter().filter(|name| annotation_argument(annotation, name).is_some());
+        violations.extend(set.map(|name| format!("forbids the attribute '{name}'")));
+        let forbidden_values = entry.forbids_attribute_values.iter().filter(|(name, forbidden)| {
+            annotation_argument(annotation, name).is_some_and(|value| has_value(value, forbidden, self.context))
+        });
+        violations.extend(forbidden_values.map(|(name, forbidden)| format!("forbids {name} = {forbidden}")));
+        violations
+    }
+}
+
+fn is_annotation(annotation: &Tree, configured: &str, unit: &Tree) -> bool {
+    matches!(&annotation.kind, K::Annotation { ty, .. } if is_configured_annotation(ty, configured, unit))
+}
+
+/// What the messages of the entry start with: `@Scheduled`, or `@Scheduled with @ClusterWide`.
+fn subject(entry: &AnnotationConstraint) -> String {
+    match &entry.when {
+        Some(when) => format!("{} with {}", at(&entry.annotation), at(when)),
+        None => at(&entry.annotation),
+    }
+}
+
+/// A configured annotation as messages show it: `@Scheduled` for `io.quarkus.scheduler.Scheduled`.
+fn at(configured: &str) -> String {
+    format!("@{}", simple_name(configured))
 }
 
 /// Whether the attribute value, as written and trimmed, is the configured one, a string literal with it as content,
 /// or an array with such an element.
-fn has_value(value: &Tree, configured: &str, text: &str) -> bool {
-    let written = text[value.start..value.end].trim();
-    let is_string_with_content = written.len() >= 2
-        && written.starts_with('"')
-        && written.ends_with('"')
-        && written[1..written.len() - 1] == *configured;
+fn has_value(value: &Tree, configured: &str, context: &Context) -> bool {
+    let written = context.source(value).trim();
     written == configured
-        || is_string_with_content
+        || is_string_literal_of(written, configured)
         || matches!(&value.kind, K::NewArray { elem: None, init: Some(elements), .. }
-            if elements.iter().any(|element| has_value(element, configured, text)))
+            if elements.iter().any(|element| has_value(element, configured, context)))
+}
+
+/// Whether the text is a string literal with the content, without escape sequences resolved.
+fn is_string_literal_of(written: &str, content: &str) -> bool {
+    written.strip_prefix('"').and_then(|rest| rest.strip_suffix('"')) == Some(content)
 }

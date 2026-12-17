@@ -185,6 +185,16 @@ pub(in crate::lint) fn is_configured_annotation(ty: &Tree, configured: &str, uni
     }
 }
 
+/// The argument of the annotation named `name`, or for `value` also its single unnamed argument (`@A(x)`). `None`
+/// without one.
+pub(in crate::lint) fn annotation_argument<'t>(annotation: &'t Tree, name: &str) -> Option<&'t Tree> {
+    let K::Annotation { args, .. } = &annotation.kind else { return None };
+    args.iter().find_map(|arg| match &arg.kind {
+        K::Assign { lhs, rhs, .. } => matches!(&lhs.kind, K::Ident(n) if n == name).then_some(&**rhs),
+        _ => (name == "value").then_some(arg),
+    })
+}
+
 /// Whether the compilation unit imports a type with the simple name other than the names.
 fn imports_other_type<S: AsRef<str>>(simple: &str, names: &[S], unit: &Tree) -> bool {
     single_type_imports(unit).any(|name| simple_name(&name) == simple && !is_one_of(&name, names))
