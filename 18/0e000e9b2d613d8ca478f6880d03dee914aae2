@@ -1,0 +1,31 @@
+README.md
+  s_522b27a9b8706c::t_64498c6413dff5 137-139
+src/lint/logging/concatenated_log_message.rs
+  s_522b27a9b8706c::t_377c51d76e376b 6-7,27-30,71-76
+src/lint/logging/message_format_quote.rs
+  s_522b27a9b8706c::t_17be97a503e166 10-11
+src/lint/logging/placeholder_count.rs
+  s_522b27a9b8706c::t_104c9d34afccbc 5-8,13-16,21-22,37-40
+src/lint/logging/shared.rs
+  s_522b27a9b8706c::t_9403640dec7215 128-129
+src/lint/logging/throwable_not_last.rs
+  s_522b27a9b8706c::t_1d46673d2bf3a9 4-5,16-17
+tests/lint_quarkus_log.rs
+  s_522b27a9b8706c::t_04ec9e6556d8ac 98-99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "180e000e9b2d613d8ca478f6880d03dee914aae2",
+  "prompts": {},
+  "sessions": {
+    "s_522b27a9b8706c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0390025d-f561-4f03-8871-72cce4785c47",
+        "model": "unknown"
+      },
+      "human_author": "Dominik Hufnagel <dominik.hufnagel@buchner.de>"
+    }
+  }
+}
