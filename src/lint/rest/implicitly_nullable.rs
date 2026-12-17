@@ -44,11 +44,11 @@
 //! are an anti-pattern elsewhere.
 
 use super::REGISTER_REST_CLIENT;
-use super::shared::{in_annotated_type, query_param_annotation};
+use super::shared::{declared_variables, in_annotated_type, query_param_annotation};
 use crate::lint::names::{has_annotation, package_name, refers_to_one_of};
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
-use jtk_parser::ast::{ClassDecl, K, Tree, VarDecl};
+use jtk_parser::ast::{K, Tree, VarDecl};
 
 const OPTIONALS: &[&str] =
     &["java.util.Optional", "java.util.OptionalInt", "java.util.OptionalLong", "java.util.OptionalDouble"];
@@ -82,7 +82,7 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     }
     let unit = context.ancestors[0];
     let in_record_package = context.options.implicitly_nullable.record_packages.matches(&package_name(unit));
-    for var in variables(class) {
+    for var in declared_variables(class) {
         let kind = if query_param_annotation(&var.mods.annotations, unit).is_some() {
             Kind::QueryParameter
         } else if var.is_record_component && in_record_package {
@@ -113,16 +113,6 @@ impl Kind {
             Kind::RecordComponent => "Record component",
         }
     }
-}
-
-/// The variables the class declares: its record components, fields, and method and constructor parameters.
-fn variables(class: &ClassDecl) -> impl Iterator<Item = &VarDecl> {
-    let members = class.members.iter().flat_map(|member| match &member.kind {
-        K::Method(method) => method.params.as_slice(),
-        K::Vars(fields) => fields.as_slice(),
-        _ => &[],
-    });
-    class.record_components.iter().chain(members)
 }
 
 /// Whether the variable's value may be null without the code saying so.

@@ -7,7 +7,7 @@
 use crate::lint::names::has_annotation;
 use crate::lint::options::NamePattern;
 use crate::lint::tree::{Context, constant_string, strip_parens};
-use jtk_parser::ast::{K, LitKind, Tree, VarDecl};
+use jtk_parser::ast::{ClassDecl, K, LitKind, Tree, VarDecl};
 
 const REST_PATH: &str = "org.jboss.resteasy.reactive.RestPath";
 
@@ -44,6 +44,17 @@ pub(super) fn path_param_annotation<'t>(annotations: &'t [Tree], unit: &Tree) ->
 /// The annotation among the annotations that binds a query parameter (`@RestQuery`, `@QueryParam`), if any.
 pub(super) fn query_param_annotation<'t>(annotations: &'t [Tree], unit: &Tree) -> Option<&'t Tree> {
     annotations.iter().find(|a| is_annotation(a, QUERY_PARAMS, unit))
+}
+
+/// The variables the class declares: its record components, the declarators of its fields, and the parameters of its
+/// methods and constructors.
+pub(super) fn declared_variables(class: &ClassDecl) -> impl Iterator<Item = &VarDecl> {
+    let members = class.members.iter().flat_map(|member| match &member.kind {
+        K::Method(method) => method.params.as_slice(),
+        K::Vars(fields) => fields.as_slice(),
+        _ => &[],
+    });
+    class.record_components.iter().chain(members)
 }
 
 /// The `@Path` annotation among the annotations, if any.
