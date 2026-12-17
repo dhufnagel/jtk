@@ -169,12 +169,13 @@ Some rules demand the opposite of others, so at most one rule of each pair is ch
 | `M011` `final` parameters | `M062` no `final` on parameters |
 | `M015` `final` local variables | `M063` no `final` on local variables |
 | `M012` `final` fields | `M064` no `final` on instance fields |
+| `M014` `permits` for sealed types | `M016` unnecessary `permits` (subtypes in the same file) |
 
 Naming both rules of a pair by their full code (in `select` or `extend-select`, in the configuration or on the command
 line, unless `ignore` or `--ignore` drops one of them; `per-file-ignores` do not count) is an error. If only one of them
 is named by its full code, it wins over the other from a prefix or `ALL`: `--select M --extend-select M062` checks
-`M062`, not `M011`. If neither is named, the rule in the left column wins, so `--select ALL` checks `M011`, `M012` and
-`M015`.
+`M062`, not `M011`. If neither is named, the rule in the left column wins, so `--select ALL` checks `M011`, `M012`,
+`M014` and `M015`.
 
 ### Configuration
 

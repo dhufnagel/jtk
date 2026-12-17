@@ -471,6 +471,8 @@ impl Rule {
         (Rule::FinalParameters, Rule::NoFinalParameters),
         (Rule::FinalLocalVariable, Rule::NoFinalLocalVariable),
         (Rule::FinalField, Rule::NoFinalField),
+        // M016 removes the `permits` clause that M014 asks for when the subtypes are declared in the same file.
+        (Rule::SealedPermits, Rule::UnnecessaryPermits),
     ];
 
     /// Whether the rule's code starts with the prefix, or the prefix is `ALL`.

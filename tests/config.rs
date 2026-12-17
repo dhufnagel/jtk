@@ -1208,7 +1208,11 @@ fn opposite_rules_named_explicitly_are_an_error() {
     std::fs::write(d.path("jtk.toml"), "[lint]\nselect = [\"M011\"]\n").unwrap();
     let (_, out, err) = jtk(&d, &["lint", "--select", "M062", &d.path("A.java")]);
     assert_eq!(codes(&out), ["M062"], "{err}");
-    for (pair, error) in [("M015,M063", "rules M015 and M063"), ("M064,M012", "rules M012 and M064")] {
+    for (pair, error) in [
+        ("M015,M063", "rules M015 and M063"),
+        ("M064,M012", "rules M012 and M064"),
+        ("M016,M014", "rules M014 and M016"),
+    ] {
         let (code, _, err) = jtk(&d, &["lint", "--select", pair, &d.path("A.java")]);
         assert!(code == 2 && err.starts_with(error), "{err}");
     }
@@ -1336,4 +1340,16 @@ class DueDateTest {
     let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(code, 2);
     assert!(err.contains("unknown field `allow-default`"), "{err}");
+}
+
+#[test]
+fn required_and_unnecessary_permits_are_opposites() {
+    let source = "sealed interface Shape permits Circle {}\n\nfinal class Circle implements Shape {}\n";
+    let d = Dir::new("opposites-permits", &[("A.java", source)]);
+    // M016 would remove the clause that M014 asks for, so `ALL` keeps M014 only.
+    let (_, out, err) = jtk(&d, &["lint", "--java", "17", "--select", "ALL", &d.path("A.java")]);
+    assert!(!codes(&out).contains(&"M016"), "{out}{err}");
+    let (_, out, err) =
+        jtk(&d, &["lint", "--java", "17", "--select", "M", "--extend-select", "M016", &d.path("A.java")]);
+    assert_eq!(codes(&out), ["M016"], "{err}");
 }
