@@ -1,0 +1,45 @@
+README.md
+  s_522b27a9b8706c::t_a77aeee4c72ccf 110,240
+docs/regel-erweiterung.md
+  s_522b27a9b8706c::t_2ac8f3b7034e4b 57,855
+src/lint/custom.rs
+  s_522b27a9b8706c::t_c59f6efaf35a03 5,19
+src/lint/custom/annotation_visibility.rs
+  s_522b27a9b8706c::t_e18f28ac100a91 1-194
+src/lint/mod.rs
+  s_522b27a9b8706c::t_8c0943abd31118 282
+src/lint/modernization/no_final_field.rs
+  s_522b27a9b8706c::t_8ec65256b1dc5c 21-22
+src/lint/modernization/no_final_local_variable.rs
+  s_522b27a9b8706c::t_4f934281c70b69 17-18
+src/lint/modernization/no_final_parameters.rs
+  s_522b27a9b8706c::t_cbd39370a49ca8 12-13
+src/lint/modernization/shared_b.rs
+  s_522b27a9b8706c::t_e6f2073833dbd1 6
+src/lint/names.rs
+  s_522b27a9b8706c::t_0f40cdb4ae737e 168-178
+src/lint/options.rs
+  s_522b27a9b8706c::t_95f2a1b61487c1 102-103,153,548-559,950-1000
+src/lint/tree.rs
+  s_522b27a9b8706c::t_32a6ba34186a73 438-447
+tests/config.rs
+  s_522b27a9b8706c::t_bdcb62581a022a 1504-1549
+tests/lint_custom_x008.rs
+  s_522b27a9b8706c::t_573b42b403f03e 1-196
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4c86686f03de0f6ff7d94bf55f474e07a5f9c7e6",
+  "prompts": {},
+  "sessions": {
+    "s_522b27a9b8706c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0390025d-f561-4f03-8871-72cce4785c47",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Dominik Hufnagel <dominik.hufnagel@buchner.de>"
+    }
+  }
+}
