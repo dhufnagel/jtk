@@ -83,6 +83,8 @@ pub struct RuleOptions {
     pub path_segment_name: RestNamePattern,
     #[serde(rename = "R002", deserialize_with = "query_param_name")]
     pub query_param_name: RestNamePattern,
+    #[serde(rename = "R004")]
+    pub jax_rs_param_annotation: JaxRsParamAnnotation,
 }
 
 impl Default for RuleOptions {
@@ -124,6 +126,7 @@ impl Default for RuleOptions {
             test_method_prefix: TestMethodPrefix::default(),
             path_segment_name: RestNamePattern::new(PATH_SEGMENT_NAME),
             query_param_name: RestNamePattern::new(QUERY_PARAM_NAME),
+            jax_rs_param_annotation: JaxRsParamAnnotation::default(),
         }
     }
 }
@@ -823,6 +826,23 @@ fn query_param_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<RestNa
 
 fn path_segment_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<RestNamePattern, D::Error> {
     RestNamePattern::deserialize_over(deserializer, RestNamePattern::new(PATH_SEGMENT_NAME))
+}
+
+/// The options of R004, which prefers Quarkus REST's parameter annotations to Jakarta REST's.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct JaxRsParamAnnotation {
+    /// Whether every file is checked, not only those that import from `org.jboss.resteasy.reactive`.
+    pub quarkus_rest: bool,
+    /// The annotations, by qualified name, of types skipped with their nested types, by default REST clients. A
+    /// configured list replaces the default.
+    pub ignore_annotated: Vec<String>,
+}
+
+impl Default for JaxRsParamAnnotation {
+    fn default() -> Self {
+        JaxRsParamAnnotation { quarkus_rest: false, ignore_annotated: strings(&[super::rest::REGISTER_REST_CLIENT]) }
+    }
 }
 
 fn strings(values: &[&str]) -> Vec<String> {
