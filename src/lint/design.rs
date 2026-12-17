@@ -26,6 +26,8 @@ mod commented_out_code;
 mod public_constructor_in_abstract_class;
 mod same_return_value;
 
+mod public_member_in_non_public_type;
+
 use super::Rule;
 use super::tree::Context;
 
@@ -51,6 +53,7 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::PublicConstructorInAbstractClass, &[Tag::Class], public_constructor_in_abstract_class::check),
     (Rule::CommentedOutCode, &[Tag::CompilationUnit], commented_out_code::check),
     (Rule::SameReturnValue, &[Tag::Method], same_return_value::check),
+    (Rule::PublicMemberInNonPublicType, &[Tag::Class], public_member_in_non_public_type::check),
 ];
 
 /// Whether a stray semicolon, which counts as a member, is between two members.

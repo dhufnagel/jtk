@@ -24,10 +24,24 @@
 //! Methods that implement an interface outside the project without `@Override` under another name, and public API
 //! used by other projects, are reported (see the option `visibilities`). No fix: removing a method other code may
 //! call is up to the developer.
+//!
+//! The option `report-weaker-access` (default off; GitHub issue #52, IntelliJ WeakerAccess) also reports the public
+//! and protected methods of public types (and their public, protected and interface member types) that only the
+//! own package uses: no Java file of another package calls or references a method of that name, or declares one in a
+//! class with a supertype or an anonymous class (which may override it), and no string literal, resource or JSON
+//! binding names it (their package is unknown). The entry points above are not reported either, nor methods of
+//! classes with a supertype, which may implement an interface's without `@Override`. The unsafe fix removes `public`
+//! or `protected`: reflection and code outside the project (other modules, other projects) may need it. It is an
+//! option of B285 rather than of A043 or an own rule, because it needs the same project index, entry points and
+//! options (`entry-point-annotations`, `entry-point-patterns`, `used-in`) and reports only methods B285 does not
+//! report as unused; A043 checks a single file.
 
+use std::collections::HashSet;
+
+use crate::lint::names::package_name;
 use crate::lint::options::Visibility;
 use crate::lint::project::annotation_names;
-use crate::lint::tree::{Context, for_each_descendant};
+use crate::lint::tree::{Context, for_each_descendant, modifier_removal};
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{ClassDecl, ClassKind, K, MethodDecl, Modifier, Mods, Tree};
 
@@ -129,6 +143,8 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
         annotation_names(annotations, context.text)
             .any(|name| options.entry_point_annotations.iter().any(|a| a == name))
     };
+    let package = package_name(tree);
+    let public_types = effectively_public_types(tree);
     for_each_descendant(tree, &mut |class, _| {
         let K::Class(class) = &class.kind else { return true };
         if class.kind == ClassKind::Annotation || has_entry_point_annotation(&class.mods.annotations) {
@@ -140,20 +156,55 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
             let Some(visibility) = visibility(&method.mods, class.kind) else { continue };
             let has_entry_point_parameter =
                 method.params.iter().any(|p| has_entry_point_annotation(&p.mods.annotations));
-            let is_candidate = options.visibilities.contains(&visibility)
-                && method.ret.is_some()
+            let may_be_unused = method.ret.is_some()
                 && method.mods.annotations.is_empty()
                 && !has_entry_point_parameter
                 && !is_implicitly_used(class, method)
                 && !(has_supertype(class) && project.is_annotated_abstract_method(name))
                 && !options.entry_point_patterns.iter().any(|p| matches_wildcard(p, &format!("{}.{name}", class.name)));
-            if is_candidate && !project.uses_method(&class.name, name) {
-                let message = format!("Unused {} method '{name}'", visibility_name(visibility));
-                diagnostics.push(Diagnostic::new(Rule::UnusedMethod, method.name_pos, message));
+            if !may_be_unused {
+                continue;
+            }
+            if !project.uses_method(&class.name, name) {
+                if options.visibilities.contains(&visibility) {
+                    let message = format!("Unused {} method '{name}'", visibility_name(visibility));
+                    diagnostics.push(Diagnostic::new(Rule::UnusedMethod, method.name_pos, message));
+                }
+            } else if options.report_weaker_access
+                && let Some((_, keyword)) =
+                    method.mods.keywords.iter().find(|(m, _)| matches!(m, Modifier::Public | Modifier::Protected))
+                && public_types.contains(&std::ptr::from_ref(&**class))
+                && !has_supertype(class)
+                && !project.uses_method_outside_package(&class.name, name, &package)
+            {
+                let visibility = if method.mods.has(Modifier::Public) { "Public" } else { "Protected" };
+                let message = format!("{visibility} method '{name}' is only used in its own package");
+                let fix = vec![modifier_removal(keyword.clone(), context.text)];
+                diagnostics.push(Diagnostic::new(Rule::UnusedMethod, method.name_pos, message).with_unsafe_fix(fix));
             }
         }
         true
     });
+}
+
+/// The classes, enums and records of the compilation unit that code of other packages may access: public top-level
+/// types, and their public, protected and interface members, recursively.
+fn effectively_public_types(unit: &Tree) -> HashSet<*const ClassDecl> {
+    fn visit(types: &[Tree], in_interface: bool, public: &mut HashSet<*const ClassDecl>) {
+        for tree in types {
+            let K::Class(class) = &tree.kind else { continue };
+            if class.mods.has(Modifier::Public) || class.mods.has(Modifier::Protected) || in_interface {
+                public.insert(std::ptr::from_ref(&**class));
+                let is_interface = matches!(class.kind, ClassKind::Interface | ClassKind::Annotation);
+                visit(&class.members, is_interface, public);
+            }
+        }
+    }
+    let mut public = HashSet::new();
+    if let K::CompilationUnit { types, .. } = &unit.kind {
+        visit(types, false, &mut public);
+    }
+    public
 }
 
 /// Whether the JVM or a framework may call the method without its name in the project.

@@ -631,6 +631,24 @@ src/main/java/OrderResource.java:5:39: B285 Unused public method 'listOrders'
     );
 }
 
+#[test]
+fn weaker_access_reads_the_packages_of_the_whole_project() {
+    let mailer = "package mail;\npublic class Mailer {\n    public void send() {}\n    public void sendLater() {}\n}\n";
+    let outbox = "package mail;\nclass Outbox { void f(Mailer m) { m.send(); m.sendLater(); } }\n";
+    let app = "package app;\nclass App { void f(mail.Mailer m) { m.sendLater(); } }\n";
+    let config = "[lint]\nselect = [\"B285\"]\n\n[lint.options.B285]\nreport-weaker-access = true\n";
+    let files = [
+        ("jtk.toml", config),
+        ("src/main/java/mail/Mailer.java", mailer),
+        ("src/main/java/mail/Outbox.java", outbox),
+        ("src/main/java/app/App.java", app),
+    ];
+    let d = Dir::new("weaker-access", &files);
+    let (code, out, _) = jtk(&d, &["lint", &d.path("src/main/java/mail/Mailer.java")]);
+    let expected = "src/main/java/mail/Mailer.java:3:17: B285 Public method 'send' is only used in its own package\n";
+    assert_eq!((code, out.as_str()), (1, expected));
+}
+
 /// Records with more than the 8 components C011 allows.
 const RECORDS: &str = r#"import io.quarkus.qute.TemplateData;
 import other.RegisterForReflection;
