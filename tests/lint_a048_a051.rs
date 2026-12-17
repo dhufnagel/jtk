@@ -241,3 +241,44 @@ class A {
 ";
     assert!(violations("A051", source).is_empty());
 }
+
+#[test]
+fn compact_source_files() {
+    let source = "import java.util.*;
+
+static int count = 0;
+static final List<String> NAMES = new ArrayList<>();
+
+void main() {
+    System.out.println(count);
+}
+";
+    assert_eq!(violations("A048,A051", source), ["3:12 A048", "4:27 A051"]);
+    assert!(fixed("A048", source).contains("static final int count = 0;"));
+}
+
+#[test]
+fn fields_of_enum_constant_bodies_get_an_unsafe_fix() {
+    let source = "enum E {
+    A { static int z = 1; };
+}
+";
+    assert_eq!(fixed("A048", source), source);
+    assert!(unsafe_fixed("A048", source).contains("static final int z = 1;"));
+}
+
+#[test]
+fn mutable_collections_through_static_imports() {
+    let source = "import static java.util.Collections.synchronizedList;
+import static com.google.common.collect.Maps.*;
+import static java.util.Collections.emptyList;
+import static com.acme.Lists.newArrayList;
+class A {
+    static final List<String> SYNC = synchronizedList(new ArrayList<>());
+    static final Map<String, String> MAP = newHashMap();
+    static final List<String> EMPTY = emptyList();
+    static final List<String> OTHER = newArrayList();
+}
+";
+    assert_eq!(violations("A051", source), ["6:31 A051", "7:38 A051"]);
+}

@@ -27,7 +27,7 @@ mod duplicate_throws;
 mod extends_object;
 mod identity_conversion;
 mod negated_comparison;
-pub(super) mod shared_batch3;
+mod shared_batch3;
 mod size_equals_zero;
 mod static_via_instance;
 mod unnecessary_break;

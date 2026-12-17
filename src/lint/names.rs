@@ -151,6 +151,26 @@ pub(in crate::lint) fn single_type_imports(unit: &Tree) -> impl Iterator<Item = 
     })
 }
 
+/// Whether a static import imports the member `member` of the class `class` (qualified): by name, or on demand
+/// (`import static java.util.Collections.*;`) unless a static import by name imports a member so named of another
+/// class. Members of the file that hide it are not looked at.
+pub(in crate::lint) fn imports_member_statically(unit: &Tree, class: &str, member: &str) -> bool {
+    let static_imports = || {
+        imports(unit).iter().filter_map(|import| match &import.kind {
+            K::Import { is_static: true, name } => match &name.kind {
+                K::MemberSelect { expr, name } => Some((qualified_name(expr)?, name.as_str())),
+                _ => None,
+            },
+            _ => None,
+        })
+    };
+    let mut by_name = static_imports().filter(|(_, name)| *name == member).peekable();
+    if by_name.peek().is_some() {
+        return by_name.any(|(imported, _)| imported == class);
+    }
+    static_imports().any(|(imported, name)| name == "*" && imported == class)
+}
+
 /// Whether one of the annotations is one of the names, qualified (`jakarta.persistence.Entity`). As in Checkstyle, an
 /// annotation matches by its qualified name, or by its simple name unless a single-type import of the compilation
 /// unit names another type so.

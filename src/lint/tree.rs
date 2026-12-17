@@ -192,6 +192,33 @@ fn walk<'t>(root: &'t Tree, context: &mut Context<'t>, checks: &[Vec<TreeCheck>]
     }
 }
 
+/// Whether the variable `name` is assigned, incremented or decremented in the tree.
+pub(in crate::lint) fn is_assigned_in(tree: &Tree, name: &str) -> bool {
+    is_target_assigned_in(tree, &|t| matches!(&t.kind, K::Ident(n) if n == name))
+}
+
+/// Whether a field named `name` is assigned, incremented or decremented in the tree by a qualified name
+/// (`this.name`, `C.this.name`, `C.name` or `other.name`); a bare `name` is covered by [`is_assigned_in`].
+pub(in crate::lint) fn is_member_assigned_in(tree: &Tree, name: &str) -> bool {
+    is_target_assigned_in(tree, &|t| matches!(&t.kind, K::MemberSelect { name: n, .. } if n == name))
+}
+
+/// Whether an assignment, increment or decrement in the tree has a target (without parentheses) that `is_target`
+/// accepts.
+fn is_target_assigned_in(tree: &Tree, is_target: &dyn Fn(&Tree) -> bool) -> bool {
+    let is_name = |t: &Tree| is_target(strip_parens(t));
+    let mut found = false;
+    for_each_descendant(tree, &mut |t, _| {
+        found |= match &t.kind {
+            K::Assign { lhs, .. } => is_name(lhs),
+            K::Unary { op, expr, .. } => (op == "++" || op == "--") && is_name(expr),
+            _ => false,
+        };
+        !found
+    });
+    found
+}
+
 /// Calls `f` on each descendant of `tree` (not `tree` itself) in source order, with its parent; `f` returns
 /// whether to visit the descendant's children too.
 pub(super) fn for_each_descendant<'t>(tree: &'t Tree, f: &mut impl FnMut(&'t Tree, &'t Tree) -> bool) {
