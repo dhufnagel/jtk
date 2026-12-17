@@ -1116,3 +1116,57 @@ fn query_param_name_options() {
         assert!(err.contains(error), "{err}");
     }
 }
+
+#[test]
+fn public_test_classes_are_kept_if_used_in_other_files() {
+    let invoice_test = "import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+public class InvoiceTest {
+    @Test public void sums() {}
+
+    @Nested
+    protected class WhenEmpty {
+        @Test void isZero() {}
+    }
+}
+";
+    let base_test = "import org.junit.jupiter.api.Test;
+
+public class BaseTest {
+    @Test public void base() {}
+}
+";
+    let sub_test = "package other;
+
+import org.junit.jupiter.api.Test;
+
+public class SubTest extends BaseTest {
+    @Test void sub() {}
+}
+";
+    let files = [
+        ("jtk.toml", "[lint]\nselect = [\"T006\"]\n"),
+        ("src/test/java/InvoiceTest.java", invoice_test),
+        ("src/test/java/BaseTest.java", base_test),
+        ("src/test/java/other/SubTest.java", sub_test),
+    ];
+    let d = Dir::new("public-tests", &files);
+    // The subclass in another file keeps `BaseTest` and its members as they are.
+    let expected = "src/test/java/InvoiceTest.java:4:1: T006 Test class `InvoiceTest` is unnecessarily public
+src/test/java/InvoiceTest.java:5:11: T006 Test method `sums` is unnecessarily public
+src/test/java/InvoiceTest.java:8:5: T006 Test class `WhenEmpty` is unnecessarily protected
+";
+    let (code, out, _) =
+        jtk(&d, &["lint", &d.path("src/test/java/InvoiceTest.java"), &d.path("src/test/java/BaseTest.java")]);
+    assert_eq!((code, out.as_str()), (1, expected));
+    let (_, out, _) = jtk(&d, &["lint", &d.path("")]);
+    assert_eq!(
+        out,
+        format!("{expected}src/test/java/other/SubTest.java:5:1: T006 Test class `SubTest` is unnecessarily public\n")
+    );
+    jtk(&d, &["lint", "--fix", &d.path("src/test/java/InvoiceTest.java")]);
+    let fixed = std::fs::read_to_string(d.path("src/test/java/InvoiceTest.java")).unwrap();
+    assert!(fixed.contains("\nclass InvoiceTest {\n    @Test void sums() {}"), "{fixed}");
+    assert!(fixed.contains("\n    class WhenEmpty {"), "{fixed}");
+}

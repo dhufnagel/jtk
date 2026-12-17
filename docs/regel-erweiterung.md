@@ -60,6 +60,8 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 
 **Nachtrag 15.12.2026:** M038 (`String.format` statt `formatted`, GitHub-Issue #39) ist umgesetzt und laut Issue im Standard-Set, obwohl der Katalog sie nicht mit ★ markiert. Wie im Katalog gilt sie ab Java 15 und meldet nur Aufrufe mit einem String-Literal oder Textblock als Format: `s.formatted(a)` liest sich, als würde `s` formatiert, und Verkettungen oder Casts bräuchten Klammern. Aufrufe mit `Locale` und statisch importiertes `format(...)` bleiben ungemeldet; der Fix ist sicher.
 
+**Nachtrag 17.12.2026:** T006 (unnötig `public` Testklassen und -methoden, GitHub-Issue #44) ist umgesetzt und laut Issue im Standard-Set, obwohl der Katalog sie nicht mit ★ markiert. Gemeldet werden `public` und `protected` an JUnit-5-Test- und Lifecycle-Methoden (`@BeforeEach` usw.), an Testklassen auf oberster Ebene und an `@Nested`-Klassen; der Fix entfernt das Schlüsselwort. Nicht geprüft werden abstrakte Klassen, Klassen ohne eigene Tests, Klassen, die eine Klasse der Datei erweitert, Klassen mit JUnit-3/4-Annotationen und Methoden mit `@Override`. Testklassen meldet sie nur mit dem Projektindex (wie B285, also nicht im Language Server), der dafür die in anderen Dateien erwähnten Typnamen kennt: Eine dort erwähnte Klasse (Unterklasse in einem anderen Paket) bleibt samt Methoden unverändert. Abweichend von PMD (nur `public`) und Sonar (`protected` nur an Methoden) gilt `protected` auch für `@Nested`-Klassen. T008 (`final`) bleibt eine eigene Regel.
+
 | Kategorie | Neue Regeln | Codes | ★ |
 |---|---:|---|---:|
 | B Fehlerquellen | 252 | B035–B286 | 19 |
@@ -838,7 +840,7 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | T003 | tearDown() ohne @After/@AfterEach | 2 | ✅ | errorprone:JUnit4TearDownNotRun, pmd:UnitTestShouldUseAfterAnnotation | `public void tearDown()` → `@AfterEach void tearDown()` | JUnit 4/5 |
 | T004 | @BeforeClass/@AfterClass-Methode nicht static ★ | 1 | ✅ | errorprone:JUnit4ClassAnnotationNonStatic | `@BeforeClass public void init()` → `public static void init()` | JUnit 4 |
 | T005 | Fehlerhafte Testdeklaration (private, static, Parameter, Rückgabe) ★ | 2 | ⚠️ | intellij:JUnitMalformedDeclaration, pmd:JUnitJupiterTestNoPrivateModifier | `@Test private void t()` → `@Test void t()` | JUnit 4/5 |
-| T006 | Testmethode/-klasse unnötig public | 2 | ✅ | picnic:JUnitMethodDeclaration, pmd:JUnitJupiterTestShouldBePackagePrivate | `@Test public void t()` → `@Test void t()` | JUnit 5; picnic entfernt zusätzlich test-Präfix (→ T007) |
+| T006 | Testmethode/-klasse unnötig public ✅ umgesetzt | 2 | ✅ | picnic:JUnitMethodDeclaration, pmd:JUnitJupiterTestShouldBePackagePrivate | `@Test public void t()` → `@Test void t()` | JUnit 5; picnic entfernt zusätzlich test-Präfix (→ T007) |
 | T007 | test-Präfix bei @Test-Methode ✅ umgesetzt | 1 | ⚠️ | errorprone:UnnecessaryTestMethodPrefix | `@Test void testFoo()` → `@Test void foo()` | JUnit 4/5; Umbenennung, Aufrufer in der Datei mitziehen |
 | T008 | Testklasse nicht package-private und final | 1 | ✅ | picnic:JUnitClassModifiers | `public class FooTest` → `final class FooTest` | JUnit 5 |
 | T009 | JUnit-Versionen gemischt (Annotationen, @Rule, TestCase) ★ | 2 | ⚠️ | intellij:JUnitMixedFramework, pmd:WrongTestAnnotation, baseline:JUnit5RuleUsage, errorprone:JUnitAmbiguousTestClass | `import org.junit.Test; … @org.junit.jupiter.api.BeforeEach` | JUnit 3/4/5; per Imports erkennbar |

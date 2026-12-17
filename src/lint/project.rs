@@ -1,4 +1,5 @@
-//! What rules that look beyond the checked file know about the project: the method names used in all its files.
+//! What rules that look beyond the checked file know about the project: the method names used in all its files, and
+//! the types used outside the files declaring them.
 
 use std::collections::HashSet;
 
@@ -51,6 +52,9 @@ pub struct ProjectIndex {
     /// the return types and request bodies of JAX-RS resource methods, and the classes given to `fromJson` and the
     /// like.
     json_types: HashSet<String>,
+    /// The words starting with an uppercase letter in each Java file that are not a type the file declares: the
+    /// types that may be used outside the file declaring them, such as a test class that another one extends.
+    foreign_types: HashSet<String>,
 }
 
 impl ProjectIndex {
@@ -61,6 +65,7 @@ impl ProjectIndex {
             let used_methods = UsedNames::find(&unit, text).methods.into_iter().map(str::to_string).collect();
             let mut index = ProjectIndex { used_methods, ..ProjectIndex::default() };
             index.visit(&unit, text);
+            index.foreign_types = foreign_types(&unit, text);
             index
         })
     }
@@ -79,6 +84,7 @@ impl ProjectIndex {
             merged.resource_words.extend(index.resource_words);
             merged.json_types.extend(index.json_types);
             merged.annotated_abstract_methods.extend(index.annotated_abstract_methods);
+            merged.foreign_types.extend(index.foreign_types);
         }
         merged
     }
@@ -98,6 +104,11 @@ impl ProjectIndex {
     /// implement.
     pub(super) fn is_annotated_abstract_method(&self, name: &str) -> bool {
         self.annotated_abstract_methods.contains(name)
+    }
+
+    /// Whether a file that does not declare a type of that simple name mentions it, in code, a string or a comment.
+    pub(super) fn is_type_used_elsewhere(&self, name: &str) -> bool {
+        self.foreign_types.contains(name)
     }
 
     fn visit(&mut self, unit: &Tree, text: &str) {
@@ -137,6 +148,18 @@ impl ProjectIndex {
             true
         });
     }
+}
+
+/// The words of the file that may name a type, except the types it declares.
+fn foreign_types(unit: &Tree, text: &str) -> HashSet<String> {
+    let mut declared = HashSet::new();
+    for_each_descendant(unit, &mut |tree, _| {
+        if let K::Class(class) = &tree.kind {
+            declared.insert(class.name.as_str());
+        }
+        true
+    });
+    type_names(text).filter(|name| !declared.contains(name.as_str())).collect()
 }
 
 /// The property of a getter as templates name it: `name` for `getName` and `isName`.
