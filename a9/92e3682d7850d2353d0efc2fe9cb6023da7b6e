@@ -1,0 +1,33 @@
+README.md
+  s_522b27a9b8706c::t_c9922cd65f300a 234
+src/lint/names.rs
+  s_522b27a9b8706c::t_dc16b3b4869f92 7,233-238
+  s_522b27a9b8706c::t_3ace8fdcd0cc8e 239
+src/lint/custom/restricted_call.rs
+  s_522b27a9b8706c::t_dc16b3b4869f92 54-55,153,210
+  s_522b27a9b8706c::t_f9e925605e2674 68-72,74-76,85-86,88-89,92-110,116,121,123,125,138-140,221
+  s_522b27a9b8706c::t_96b5e4f99ca20b 5-7,13-18,24-32,42-44
+src/lint/bugs/default_time_zone.rs
+  s_522b27a9b8706c::t_dc16b3b4869f92 29,122
+tests/lint_custom_x001.rs
+  s_522b27a9b8706c::t_6b99ca9f6211c5 291-332
+src/lint/options.rs
+  s_522b27a9b8706c::t_f9e925605e2674 947,969-972
+  s_522b27a9b8706c::t_2d9d499b7ed336 973
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "a992e3682d7850d2353d0efc2fe9cb6023da7b6e",
+  "prompts": {},
+  "sessions": {
+    "s_522b27a9b8706c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0390025d-f561-4f03-8871-72cce4785c47",
+        "model": "unknown"
+      },
+      "human_author": "Dominik Hufnagel <dominik.hufnagel@buchner.de>"
+    }
+  }
+}
