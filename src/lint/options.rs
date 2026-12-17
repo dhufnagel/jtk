@@ -93,6 +93,8 @@ pub struct RuleOptions {
     pub no_final_field: NoFinalField,
     #[serde(rename = "T068")]
     pub parameterized_test_name: ParameterizedTestName,
+    #[serde(rename = "X011")]
+    pub import_control: ImportControl,
 }
 
 impl Default for RuleOptions {
@@ -139,6 +141,7 @@ impl Default for RuleOptions {
             entity_constructor_visibility: EntityConstructorVisibility::default(),
             no_final_field: NoFinalField::default(),
             parameterized_test_name: ParameterizedTestName::default(),
+            import_control: ImportControl::default(),
         }
     }
 }
@@ -927,5 +930,177 @@ pub struct EntityConstructorVisibility {
 impl Default for EntityConstructorVisibility {
     fn default() -> Self {
         EntityConstructorVisibility { no_arg_visibility: AccessModifier::Protected, forbid_public: false }
+    }
+}
+
+/// The package dependency rules of X011.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct ImportControl {
+    pub rules: Vec<DependencyRule>,
+}
+
+/// A rule on the packages that the files of the packages `from` may reference: none of `forbid`, or only those of
+/// `allow-only`, except those of `except`, and only among the packages of `within`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(try_from = "DependencyRuleFields")]
+pub struct DependencyRule {
+    pub from: PackagePattern,
+    pub forbid: Vec<PackagePattern>,
+    pub allow_only: Vec<PackagePattern>,
+    pub except: Vec<PackagePattern>,
+    /// The referenced packages the rule checks, all if empty.
+    pub within: Vec<PackagePattern>,
+    /// Why the rule exists, appended to the message.
+    pub because: Option<String>,
+}
+
+/// The fields of a [`DependencyRule`] as configured, before checking that it forbids something.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+struct DependencyRuleFields {
+    from: PackagePattern,
+    #[serde(default)]
+    forbid: Vec<PackagePattern>,
+    #[serde(default)]
+    allow_only: Vec<PackagePattern>,
+    #[serde(default)]
+    except: Vec<PackagePattern>,
+    #[serde(default)]
+    within: OneOrMore,
+    because: Option<String>,
+}
+
+impl TryFrom<DependencyRuleFields> for DependencyRule {
+    type Error = String;
+
+    fn try_from(fields: DependencyRuleFields) -> Result<Self, String> {
+        if fields.forbid.is_empty() && fields.allow_only.is_empty() {
+            let from = fields.from.as_configured();
+            return Err(format!("the rule from `{from}` needs `forbid` or `allow-only`"));
+        }
+        Ok(DependencyRule {
+            from: fields.from,
+            forbid: fields.forbid,
+            allow_only: fields.allow_only,
+            except: fields.except,
+            within: fields.within.0,
+            because: fields.because,
+        })
+    }
+}
+
+/// Package patterns given as one string or a list of them.
+#[derive(Default)]
+struct OneOrMore(Vec<PackagePattern>);
+
+impl<'de> Deserialize<'de> for OneOrMore {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Visitor;
+        impl<'de> de::Visitor<'de> for Visitor {
+            type Value = OneOrMore;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a package pattern or a list of them")
+            }
+
+            fn visit_str<E: de::Error>(self, pattern: &str) -> Result<OneOrMore, E> {
+                Ok(OneOrMore(vec![PackagePattern::new(pattern).map_err(E::custom)?]))
+            }
+
+            fn visit_seq<A: de::SeqAccess<'de>>(self, mut seq: A) -> Result<OneOrMore, A::Error> {
+                let mut patterns = Vec::new();
+                while let Some(pattern) = seq.next_element()? {
+                    patterns.push(pattern);
+                }
+                Ok(OneOrMore(patterns))
+            }
+        }
+        deserializer.deserialize_any(Visitor)
+    }
+}
+
+/// A package name pattern in ArchUnit's syntax: segments separated by `.`, where `*` matches any characters within a
+/// segment (`*.api` matches `orders.api`, `api*` matches `api` and `apiv2`) and `..` any number of whole segments,
+/// none included (`com.example..api..` matches `com.example.api`, `com.example.orders.api` and
+/// `com.example.api.dto`; `..internal..` matches every package with a segment `internal`). Without wildcards, it
+/// matches exactly that package, not its subpackages.
+#[derive(Debug, Clone)]
+pub struct PackagePattern {
+    parts: Vec<PatternPart>,
+    configured: String,
+}
+
+#[derive(Debug, Clone)]
+enum PatternPart {
+    /// One segment, as a regular expression matching the whole segment.
+    Segment(Regex),
+    /// Any number of segments.
+    AnySegments,
+}
+
+impl PackagePattern {
+    fn new(pattern: &str) -> Result<Self, String> {
+        let invalid = |reason: &str| format!("invalid package pattern `{pattern}`: {reason}");
+        if let Some(c) = pattern.chars().find(|&c| !(c.is_alphanumeric() || matches!(c, '_' | '$' | '*' | '.'))) {
+            return Err(invalid(&format!("unexpected `{c}`")));
+        }
+        if pattern.contains("...") {
+            return Err(invalid("`...`"));
+        }
+        let mut parts = Vec::new();
+        for (i, wildcard_separated) in pattern.split("..").enumerate() {
+            if i > 0 {
+                parts.push(PatternPart::AnySegments);
+            }
+            if wildcard_separated.is_empty() {
+                continue;
+            }
+            for segment in wildcard_separated.split('.') {
+                if segment.is_empty() {
+                    return Err(invalid("empty segment"));
+                }
+                let regex = segment.split('*').map(regex::escape).collect::<Vec<_>>().join(r"[^.]*");
+                parts.push(PatternPart::Segment(Regex::new(&format!("^{regex}$")).expect("escaped segment")));
+            }
+        }
+        if parts.is_empty() {
+            return Err(invalid("empty"));
+        }
+        Ok(PackagePattern { parts, configured: pattern.to_string() })
+    }
+
+    pub fn matches(&self, package: &str) -> bool {
+        let segments: Vec<&str> = if package.is_empty() { Vec::new() } else { package.split('.').collect() };
+        matches_parts(&self.parts, &segments)
+    }
+
+    /// The pattern as configured, for messages.
+    pub fn as_configured(&self) -> &str {
+        &self.configured
+    }
+}
+
+fn matches_parts(parts: &[PatternPart], segments: &[&str]) -> bool {
+    match parts.split_first() {
+        None => segments.is_empty(),
+        Some((PatternPart::AnySegments, rest)) => {
+            (0..=segments.len()).any(|skip| matches_parts(rest, &segments[skip..]))
+        }
+        Some((PatternPart::Segment(regex), rest)) => {
+            segments.split_first().is_some_and(|(first, others)| regex.is_match(first) && matches_parts(rest, others))
+        }
+    }
+}
+
+impl PartialEq for PackagePattern {
+    fn eq(&self, other: &Self) -> bool {
+        self.configured == other.configured
+    }
+}
+
+impl<'de> Deserialize<'de> for PackagePattern {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        PackagePattern::new(&String::deserialize(deserializer)?).map_err(de::Error::custom)
     }
 }

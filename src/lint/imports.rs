@@ -5,6 +5,8 @@ mod illegal_import;
 mod star_import;
 mod static_import;
 
+pub(in crate::lint) use fully_qualified_type::package_qualified_types;
+
 use super::Rule;
 use super::tree::{Context, TreeCheck};
 use jtk_parser::ast::{K, Tag, Tree};
