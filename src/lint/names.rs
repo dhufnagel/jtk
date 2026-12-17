@@ -321,3 +321,35 @@ pub(in crate::lint) fn supertype_candidates(name: &str, class: &ClassDecl, unit:
     let supertypes = class.extends.as_deref().into_iter().chain(&class.implements);
     supertypes.filter_map(qualified_name).map(|written| type_name_candidates(&written, name, unit)).collect()
 }
+
+/// Whether the file imports the static member `member` of the class `qualified`: by a single static import, or on
+/// demand while no single static import names a member of that name of another class. Whether a member the file
+/// declares shadows the import is left to the caller (see [`declares_method`]).
+pub(in crate::lint) fn imports_static_member(unit: &Tree, qualified: &str, member: &str) -> bool {
+    let mut single = None;
+    let mut on_demand = false;
+    for import in imports(unit) {
+        let K::Import { is_static: true, name } = &import.kind else { continue };
+        let Some(imported) = qualified_name(name) else { continue };
+        let Some((class, last)) = imported.rsplit_once('.') else { continue };
+        if last == "*" {
+            on_demand |= class == qualified;
+        } else if last == member {
+            single = Some(class.to_string());
+        }
+    }
+    match single {
+        Some(class) => class == qualified,
+        None => on_demand,
+    }
+}
+
+/// Whether the file declares a method named `name` anywhere: it shadows a statically imported method.
+pub(in crate::lint) fn declares_method(unit: &Tree, name: &str) -> bool {
+    let mut found = false;
+    for_each_descendant(unit, &mut |tree, _| {
+        found |= matches!(&tree.kind, K::Method(method) if method.name == name);
+        !found
+    });
+    found
+}

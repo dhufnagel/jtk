@@ -79,3 +79,9 @@ pub fn file_violations_with_options(code: &str, options: &str, path: &str, sourc
     let diagnostics = lint_file(source, Some(Path::new(path)), &settings).unwrap();
     diagnostics.iter().map(|d| format!("{} {}", located(source, d), d.message)).collect()
 }
+
+/// The lines with violations of the rules whose code starts with `code` in code of the Java version.
+pub fn lines_of_in_java(code: &str, java_version: u32, source: &str) -> Vec<usize> {
+    let selection = selection(code).with_java_version(java_version);
+    lint(source, &selection).unwrap().iter().map(|d| line_column(source, d.offset).0).collect()
+}

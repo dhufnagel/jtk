@@ -19,8 +19,8 @@
 
 use super::shared_batch3::without_whitespace;
 use crate::lint::declarations::{Declared, declaration};
-use crate::lint::names::{imports, names_type, qualified_name, simple_name};
-use crate::lint::tree::{Context, for_each_descendant};
+use crate::lint::names::{declares_method, imports, names_type, qualified_name, simple_name};
+use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, Tree, VarDecl};
 
@@ -73,15 +73,6 @@ fn imports_statically(unit: &Tree, name: &str) -> bool {
         on_demand |= from_collectors && member == "*";
     }
     (by_name || on_demand) && !declares_method(unit, name)
-}
-
-fn declares_method(unit: &Tree, name: &str) -> bool {
-    let mut found = false;
-    for_each_descendant(unit, &mut |tree, _| {
-        found |= matches!(&tree.kind, K::Method(method) if method.name == name);
-        !found
-    });
-    found
 }
 
 /// The methods of `Stream` that return a stream of the same elements.
