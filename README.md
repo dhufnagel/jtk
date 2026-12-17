@@ -140,7 +140,7 @@ Options:
   lambda of `field.map(...)` (S165), and removing `final` from fields and local variables that may be constants
   (M063, M064). Review their changes.
 - `--select` and `--ignore` take comma-separated code prefixes (`--select B,S001`); `--select ALL` checks all rules,
-  `--extend-select` adds rules to the selected or default set.
+  `--extend-select` adds rules to the selected or default set; see also [Conflicting rules](#conflicting-rules).
 - `--java VERSION` skips rules that suggest newer language features than the project's Java version.
 - `--config FILE` uses the given `jtk.toml` for all files.
 - `--output-format json` prints one JSON object instead of text lines, for CI and AI agents:
@@ -150,6 +150,21 @@ Options:
   one; `--no-baseline` reports the frozen ones too. `--write-baseline` freezes the current violations: it writes them
   to the baseline instead of reporting them (see
   [Introducing rules into existing code](#introducing-rules-into-existing-code)).
+
+### Conflicting rules
+
+Some rules demand the opposite of others, so at most one rule of each pair is checked:
+
+| Rule | Opposite |
+|---|---|
+| `M011` `final` parameters | `M062` no `final` on parameters |
+| `M015` `final` local variables | `M063` no `final` on local variables |
+| `M012` `final` fields | `M064` no `final` on instance fields |
+
+Naming both rules of a pair by their full code (in `select` or `extend-select`, in the configuration or on the
+command line, unless one of them is ignored) is an error. If only one of them is named by its full code, it wins over
+the other from a prefix or `ALL`: `--select M --extend-select M062` checks `M062`, not `M011`. If neither is named,
+the rule in the left column wins, so `--select ALL` checks `M011`, `M012` and `M015`.
 
 ### Configuration
 

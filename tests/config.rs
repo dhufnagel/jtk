@@ -1116,3 +1116,57 @@ fn query_param_name_options() {
         assert!(err.contains(error), "{err}");
     }
 }
+
+/// A class with a violation of M011 (parameter not final) and one of M062 (final parameter).
+const FINAL_PARAMETERS: &str = "class A {\n    void f(int a) {}\n    void g(final int b) {}\n}\n";
+
+/// The rule codes in the output of `jtk lint`.
+fn codes(out: &str) -> Vec<&str> {
+    out.lines().filter_map(|l| l.split(": ").nth(1)?.split(' ').next()).collect()
+}
+
+#[test]
+fn opposite_rules_named_explicitly_are_an_error() {
+    let d = Dir::new("opposites-explicit", &[("A.java", FINAL_PARAMETERS)]);
+    let error = "rules M011 and M062 contradict each other: select only one of them\n";
+    // A usage error on the command line, followed by the usage.
+    let (code, _, err) = jtk(&d, &["lint", "--select", "M011,M062", &d.path("A.java")]);
+    assert_eq!((code, err.lines().next()), (2, error.lines().next()), "{err}");
+    let (code, _, err) = jtk(&d, &["lint", "--select", "M062", "--extend-select", "M011", &d.path("A.java")]);
+    assert_eq!((code, err.lines().next()), (2, error.lines().next()), "{err}");
+
+    std::fs::write(d.path("jtk.toml"), "[lint]\nselect = [\"M011\"]\nextend-select = [\"M062\"]\n").unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!((code, err), (2, format!("{}: {error}", d.path("jtk.toml"))));
+
+    // One named in the configuration, the other on the command line.
+    std::fs::write(d.path("jtk.toml"), "[lint]\nextend-select = [\"M011\"]\n").unwrap();
+    let (code, _, err) = jtk(&d, &["lint", "--extend-select", "M062", &d.path("A.java")]);
+    assert_eq!((code, err.as_str()), (2, error));
+    // `--select` replaces the configured `select`, so that only M062 is named.
+    std::fs::write(d.path("jtk.toml"), "[lint]\nselect = [\"M011\"]\n").unwrap();
+    let (_, out, err) = jtk(&d, &["lint", "--select", "M062", &d.path("A.java")]);
+    assert_eq!(codes(&out), ["M062"], "{err}");
+    for (pair, error) in [("M015,M063", "rules M015 and M063"), ("M064,M012", "rules M012 and M064")] {
+        let (code, _, err) = jtk(&d, &["lint", "--select", pair, &d.path("A.java")]);
+        assert!(code == 2 && err.starts_with(error), "{err}");
+    }
+    // An ignored rule is no conflict.
+    let (_, out, err) = jtk(&d, &["lint", "--select", "M011,M062", "--ignore", "M011", &d.path("A.java")]);
+    assert_eq!(codes(&out), ["M062"], "{err}");
+}
+
+#[test]
+fn explicitly_named_rule_wins_over_its_opposite_from_a_prefix() {
+    let d = Dir::new("opposites-prefix", &[("A.java", FINAL_PARAMETERS)]);
+    let (_, out, _) = jtk(&d, &["lint", "--select", "M01,M06", &d.path("A.java")]);
+    assert_eq!(codes(&out), ["M011"], "neither named: the established rule");
+    let (_, out, _) = jtk(&d, &["lint", "--select", "ALL", &d.path("A.java")]);
+    assert!(out.contains("M011") && !out.contains("M062"), "{out}");
+    let (_, out, _) = jtk(&d, &["lint", "--select", "M", "--extend-select", "M062", &d.path("A.java")]);
+    assert_eq!(codes(&out), ["M062"]);
+    let (_, out, _) = jtk(&d, &["lint", "--select", "M062", "--extend-select", "M", &d.path("A.java")]);
+    assert_eq!(codes(&out), ["M062"]);
+    let (_, out, _) = jtk(&d, &["lint", "--select", "M06", "--extend-select", "M011", &d.path("A.java")]);
+    assert_eq!(codes(&out), ["M011"]);
+}
