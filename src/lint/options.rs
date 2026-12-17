@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use jtk_parser::ast::ClassKind;
 use regex::Regex;
 use serde::{Deserialize, Deserializer, de};
 
@@ -103,6 +104,8 @@ pub struct RuleOptions {
     pub annotation_visibility: AnnotationVisibility,
     #[serde(rename = "X009")]
     pub required_supertype: RequiredSupertype,
+    #[serde(rename = "X010")]
+    pub package_type_constraint: PackageTypeConstraint,
 }
 
 impl Default for RuleOptions {
@@ -154,6 +157,7 @@ impl Default for RuleOptions {
             annotation_constraint: AnnotationConstraintRules::default(),
             annotation_visibility: AnnotationVisibility::default(),
             required_supertype: RequiredSupertype::default(),
+            package_type_constraint: PackageTypeConstraint::default(),
         }
     }
 }
@@ -550,6 +554,7 @@ pub enum AccessModifier {
 
 impl AccessModifier {
     /// The access level as options and messages spell it, such as `package-private`.
+    /// The access as configured and as messages name it, such as `package-private`.
     pub fn label(self) -> &'static str {
         match self {
             AccessModifier::Public => "public",
@@ -1131,6 +1136,11 @@ impl PackagePatterns {
     pub fn matches(&self, package: &str) -> bool {
         !package.is_empty() && self.globs.is_match(package.replace('.', "/"))
     }
+
+    /// The globs as configured, for messages.
+    pub fn as_configured(&self) -> &[String] {
+        &self.configured
+    }
 }
 
 impl PartialEq for PackagePatterns {
@@ -1141,7 +1151,7 @@ impl PartialEq for PackagePatterns {
 
 impl<'de> Deserialize<'de> for PackagePatterns {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let configured = Vec::<String>::deserialize(deserializer)?;
+        let configured: Vec<String> = one_or_many(deserializer)?;
         let paths: Vec<String> = configured.iter().map(|pattern| pattern.replace('.', "/")).collect();
         let globs = crate::config::glob_set(&paths).map_err(de::Error::custom)?;
         Ok(PackagePatterns { globs, configured })
@@ -1304,4 +1314,123 @@ fn qualified_type_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Str
         return Err(de::Error::custom(format!("`{name}` is not a qualified type name such as `a.b.C`")));
     }
     Ok(name)
+}
+
+/// A list that may be written as its single element, as `kind = "record"` for `kind = ["record"]`, with the errors of
+/// the element's type.
+fn one_or_many<'de, D: Deserializer<'de>, T: Deserialize<'de>>(deserializer: D) -> Result<Vec<T>, D::Error> {
+    struct OneOrMany<T>(std::marker::PhantomData<T>);
+
+    impl<'de, T: Deserialize<'de>> de::Visitor<'de> for OneOrMany<T> {
+        type Value = Vec<T>;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+            formatter.write_str("a string or a list")
+        }
+
+        fn visit_str<E: de::Error>(self, value: &str) -> Result<Vec<T>, E> {
+            T::deserialize(de::value::StrDeserializer::new(value)).map(|one| vec![one])
+        }
+
+        fn visit_seq<A: de::SeqAccess<'de>>(self, seq: A) -> Result<Vec<T>, A::Error> {
+            Vec::deserialize(de::value::SeqAccessDeserializer::new(seq))
+        }
+    }
+
+    deserializer.deserialize_any(OneOrMany(std::marker::PhantomData))
+}
+
+/// The option `rules` of X010: the kinds and access levels the top-level types of packages must have.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct PackageTypeConstraint {
+    pub rules: Vec<PackageTypeRule>,
+}
+
+/// The kinds or access levels (at least one of them) of the top-level types in the packages, except types that extend
+/// or implement one of `except_extends` or are annotated with one of `except_annotated`, by simple or qualified name.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(try_from = "PackageTypeRuleFields")]
+pub struct PackageTypeRule {
+    pub packages: PackagePatterns,
+    /// The kinds allowed, any if empty.
+    pub kind: Vec<TypeKind>,
+    /// The access levels allowed, any if empty.
+    pub visibility: Vec<AccessModifier>,
+    pub except_extends: Vec<String>,
+    pub except_annotated: Vec<String>,
+    /// Why, shown after the message.
+    pub message: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+struct PackageTypeRuleFields {
+    packages: PackagePatterns,
+    #[serde(default, deserialize_with = "one_or_many")]
+    kind: Vec<TypeKind>,
+    #[serde(default, deserialize_with = "one_or_many")]
+    visibility: Vec<AccessModifier>,
+    #[serde(default, deserialize_with = "one_or_many")]
+    except_extends: Vec<String>,
+    #[serde(default, deserialize_with = "one_or_many")]
+    except_annotated: Vec<String>,
+    message: Option<String>,
+}
+
+impl TryFrom<PackageTypeRuleFields> for PackageTypeRule {
+    type Error = String;
+
+    fn try_from(fields: PackageTypeRuleFields) -> Result<Self, String> {
+        if fields.kind.is_empty() && fields.visibility.is_empty() {
+            return Err(format!(
+                "the rule for packages {:?} needs `kind` or `visibility`",
+                fields.packages.as_configured()
+            ));
+        }
+        Ok(PackageTypeRule {
+            packages: fields.packages,
+            kind: fields.kind,
+            visibility: fields.visibility,
+            except_extends: fields.except_extends,
+            except_annotated: fields.except_annotated,
+            message: fields.message,
+        })
+    }
+}
+
+/// The kinds of types, as X010 names them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TypeKind {
+    Class,
+    Record,
+    Enum,
+    Interface,
+    Annotation,
+}
+
+impl TypeKind {
+    /// The kind as messages name it, such as `annotation type`.
+    pub fn label(self) -> &'static str {
+        match self {
+            TypeKind::Class => "class",
+            TypeKind::Record => "record",
+            TypeKind::Enum => "enum",
+            TypeKind::Interface => "interface",
+            TypeKind::Annotation => "annotation type",
+        }
+    }
+}
+
+impl From<ClassKind> for TypeKind {
+    fn from(kind: ClassKind) -> Self {
+        match kind {
+            ClassKind::Class => TypeKind::Class,
+            ClassKind::Interface => TypeKind::Interface,
+            ClassKind::Enum => TypeKind::Enum,
+            ClassKind::Annotation => TypeKind::Annotation,
+            ClassKind::Record => TypeKind::Record,
+        }
+    }
 }

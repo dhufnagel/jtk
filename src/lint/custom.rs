@@ -6,6 +6,7 @@ mod annotation_visibility;
 mod forbidden_name;
 mod restricted_call;
 mod required_supertype;
+mod package_type_constraint;
 
 use super::{Rule, RuleOptions};
 
@@ -19,6 +20,7 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::AnnotationConstraint, &[Tag::Method, Tag::Class, Tag::Vars], annotation_constraint::check),
     (Rule::AnnotationVisibility, &[Tag::Method, Tag::Class, Tag::Vars], annotation_visibility::check),
     (Rule::RequiredSupertype, &[Tag::Class], required_supertype::check),
+    (Rule::PackageTypeConstraint, &[Tag::Class], package_type_constraint::check),
 ];
 
 /// Whether X009 may check the supertypes of a type in the text: whether it mentions the simple name of the annotation

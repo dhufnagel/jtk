@@ -280,6 +280,7 @@ rules! {
     AnnotatedTypeName "X006" [] [],
     AnnotationConstraint "X007" [] [],
     AnnotationVisibility "X008" [] [],
+    PackageTypeConstraint "X010" [] [],
     RedundantPathParamConstraint "R001" [] [],
     SameReturnValue "A065" [] [],
     TestMethodPrefix "T007" [] [],

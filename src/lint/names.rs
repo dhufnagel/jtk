@@ -206,6 +206,17 @@ pub(in crate::lint) fn annotation_argument<'t>(annotation: &'t Tree, name: &str)
     })
 }
 
+/// Whether the type, as written, refers to one of the names, each simple or qualified: a simple name (`Path`) matches
+/// every type of that simple name, however written (`Path`, `jakarta.ws.rs.Path`), a qualified one as in
+/// [`refers_to_one_of`]. Type arguments do not matter.
+pub(in crate::lint) fn refers_to_simple_or_qualified<S: AsRef<str>>(ty: &Tree, names: &[S], unit: &Tree) -> bool {
+    let written = qualified_name(ty).unwrap_or_default();
+    names.iter().any(|name| match name.as_ref() {
+        simple if !simple.contains('.') => simple_name(&written) == simple,
+        qualified => refers_to_one_of(ty, &[qualified], unit),
+    })
+}
+
 /// Whether the compilation unit imports a type with the simple name other than the names.
 fn imports_other_type<S: AsRef<str>>(simple: &str, names: &[S], unit: &Tree) -> bool {
     single_type_imports(unit).any(|name| simple_name(&name) == simple && !is_one_of(&name, names))
