@@ -27,6 +27,8 @@ mod string_formatted;
 mod legacy_date_time;
 
 pub(super) use shared_b::for_each_variable_name;
+mod file_api;
+mod read_write_string;
 
 use super::Rule;
 use jtk_parser::ast::Tag;
@@ -73,4 +75,6 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
         ],
         legacy_date_time::check,
     ),
+    (Rule::FileApi, &[Tag::NewClass, Tag::MethodInvocation], file_api::check),
+    (Rule::ReadWriteString, &[Tag::NewClass, Tag::MethodInvocation], read_write_string::check),
 ];
