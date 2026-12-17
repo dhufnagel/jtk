@@ -1,0 +1,36 @@
+README.md
+  h_495acc1c16ab4a 94
+docs/regel-erweiterung.md
+  h_495acc1c16ab4a 604-606
+src/lint/mod.rs
+  h_495acc1c16ab4a 308-310,332-333,352,578
+src/lint/modernization.rs
+  h_495acc1c16ab4a 24-25,28,83-85
+src/lint/modernization/jdk_helper_table.rs
+  h_495acc1c16ab4a 1-539
+src/lint/modernization/jdk_helpers.rs
+  h_495acc1c16ab4a 1-303
+src/lint/modernization/written_types.rs
+  h_495acc1c16ab4a 1-84
+src/lint/names.rs
+  h_495acc1c16ab4a 324-355
+src/lint/simplifications/collector_to_list.rs
+  h_495acc1c16ab4a 22-23
+src/lint/tree.rs
+  h_495acc1c16ab4a 23-24,35
+tests/common/mod.rs
+  h_495acc1c16ab4a 82-87
+tests/lint_m055_m056_m057.rs
+  h_495acc1c16ab4a 1-491
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c2ce49d4907b432eadecbeecb306d61f268da8b7",
+  "prompts": {},
+  "humans": {
+    "h_495acc1c16ab4a": {
+      "author": "Dominik Hufnagel <dominik.hufnagel@buchner.de>"
+    }
+  }
+}
