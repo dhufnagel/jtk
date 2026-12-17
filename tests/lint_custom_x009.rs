@@ -201,3 +201,70 @@ fn needs_the_project_only_for_annotated_files() {
     assert!(!with_rules.needs_project("@ApplicationScoped class A {}"));
     assert!(with_rules.needs_project("@QuarkusTest class A {}"));
 }
+
+/// Names resolve as in Java's scopes: member types of the enclosing classes first, then the file's top-level types,
+/// then single-type imports; names that may be types this resolution does not see (inherited member types, local
+/// classes, static imports) may be the required type.
+#[test]
+fn scopes_of_supertype_names() {
+    let project = "package com.example.testing;
+
+public abstract class BaseIntegrationTest {
+    public abstract static class Nested extends BaseIntegrationTest {}
+}
+";
+    let same_package = "package p;
+
+abstract class BaseTest extends com.example.testing.BaseIntegrationTest {}
+";
+    let nested_elsewhere = "package p;
+
+import io.quarkus.test.junit.QuarkusTest;
+
+@QuarkusTest
+class FirstTest extends BaseTest {}
+
+class Fixtures {
+    static class BaseTest {}
+}
+";
+    let member_shadows_import = "package p;
+
+import com.example.testing.BaseIntegrationTest;
+import io.quarkus.test.junit.QuarkusTest;
+
+class Outer {
+    static class BaseIntegrationTest {}
+
+    @QuarkusTest
+    static class ShadowedTest extends BaseIntegrationTest {}
+}
+";
+    let unseen = "package p;
+
+import static com.example.testing.Bases.*;
+import com.example.testing.BaseIntegrationTest;
+import io.quarkus.test.junit.QuarkusTest;
+
+class Outer extends BaseIntegrationTest {
+    @QuarkusTest
+    static class InheritedTest extends Nested {}
+
+    @QuarkusTest
+    static class StaticImportTest extends Inner {}
+
+    void m() {
+        class Local extends BaseIntegrationTest {}
+        @QuarkusTest
+        class LocalTest extends Local {}
+    }
+}
+";
+    let others: &[&str] = &[project, same_package];
+    assert_eq!(violations(OPTIONS, nested_elsewhere, Some(others)), Vec::<String>::new());
+    assert_eq!(
+        violations(OPTIONS, member_shadows_import, Some(others)),
+        ["10:18 Type 'ShadowedTest' annotated with @QuarkusTest must extend com.example.testing.BaseIntegrationTest"]
+    );
+    assert_eq!(violations(OPTIONS, unseen, Some(others)), Vec::<String>::new());
+}

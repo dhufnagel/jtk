@@ -1354,7 +1354,7 @@ fn required_and_unnecessary_permits_are_opposites() {
     assert_eq!(codes(&out), ["M016"], "{err}");
 }
 
-/// The example of GitHub issue #27: linting one file, X009 reads the project for the base classes between.
+/// The example of GitHub issue #27: linting one file, X009 reads the project for the supertypes of its classes.
 #[test]
 fn required_supertype_reads_the_project() {
     let config = r#"[lint]
@@ -1367,15 +1367,17 @@ X009 = { rules = [
 "#;
     let base = "package com.example.testing;\n\npublic abstract class BaseIntegrationTest {}\n";
     let orders_base = "package com.example.orders;\n\nimport com.example.testing.BaseIntegrationTest;\n\nabstract class OrdersTestBase extends BaseIntegrationTest {}\n";
+    let fixtures = "package com.example.util;\n\npublic class Fixtures {}\n";
     let source = "package com.example.orders;
 
+import com.example.util.Fixtures;
 import io.quarkus.test.junit.QuarkusTest;
 
 @QuarkusTest
 class OrderTest extends OrdersTestBase {}
 
 @QuarkusTest
-class PlainTest extends Object {}
+class FixtureTest extends Fixtures {}
 ";
     let d = Dir::new(
         "required-supertype",
@@ -1383,6 +1385,7 @@ class PlainTest extends Object {}
             ("jtk.toml", config),
             ("src/test/java/com/example/testing/BaseIntegrationTest.java", base),
             ("src/test/java/com/example/orders/OrdersTestBase.java", orders_base),
+            ("src/test/java/com/example/util/Fixtures.java", fixtures),
             ("src/test/java/com/example/orders/OrderTest.java", source),
         ],
     );
@@ -1391,7 +1394,7 @@ class PlainTest extends Object {}
 
     assert!(
         out.ends_with(
-            ":9:7: X009 Type 'PlainTest' annotated with @QuarkusTest must extend \
+            ":10:7: X009 Type 'FixtureTest' annotated with @QuarkusTest must extend \
              com.example.testing.BaseIntegrationTest: it manages the transactions\n"
         ),
         "{out}"
@@ -1406,6 +1409,10 @@ fn required_supertype_option_errors() {
         ("rules = [{ annotation = \"@QuarkusTest\", extends = \"a.B\" }]", "`@QuarkusTest` is not a type name"),
         ("rules = [{ annotation = \"QuarkusTest\", extends = \"a.B<C>\" }]", "`a.B<C>` is not a type name"),
         ("rules = [{ annotation = \"QuarkusTest\", extends = \"\" }]", "`` is not a type name"),
+        (
+            "rules = [{ annotation = \"QuarkusTest\", extends = \"BaseTest\" }]",
+            "`BaseTest` is not a qualified type name",
+        ),
         ("rules = [{ annotation = \"QuarkusTest\" }]", "missing field `extends`"),
         ("rules = [{ annotation = \"A\", extends = \"a.B\", except = [] }]", "unknown field `except`"),
     ] {

@@ -79,7 +79,10 @@ impl ProjectIndex {
             index.foreign_types = foreign_types(&unit, text);
             index.supertypes = declared_type_decls(&unit)
                 .into_iter()
-                .map(|(name, class)| (name, supertype_candidates(class, &unit)))
+                .map(|(name, class)| {
+                    let supertypes = supertype_candidates(&name, class, &unit);
+                    (name, supertypes)
+                })
                 .collect();
             index
         })
@@ -142,7 +145,7 @@ impl ProjectIndex {
     }
 
     /// Whether the project declares a top-level or member type of the qualified name (`a.b.Outer.Inner`).
-    pub(super) fn declares_type(&self, qualified: &str) -> bool {
+    pub(super) fn declares_qualified_type(&self, qualified: &str) -> bool {
         self.types.contains_key(qualified)
     }
 

@@ -238,11 +238,13 @@ pub(in crate::lint) fn declared_type_decls(unit: &Tree) -> Vec<(String, &ClassDe
 }
 
 /// The qualified names that a type name written in the compilation unit (`C`, `Outer.Inner`, `a.b.C`) may refer to,
-/// without a classpath, the most likely first: a name starting with a lowercase package is taken as written; a
-/// simple name (or the first segment of a qualified one) imported by a single-type import or declared in the file
-/// names that type; otherwise it may be a type of the file's package, of a package imported on demand, or of
-/// `java.lang`, in this order. Inherited member types are not considered.
-pub(in crate::lint) fn type_name_candidates(written: &str, unit: &Tree) -> Vec<String> {
+/// without a classpath, the most likely first, where `scope` is the qualified name of the type it is written in
+/// (`a.b.Outer.Inner`). A name starting with a lowercase package is taken as written. A simple name, or the first
+/// segment of a qualified one, names a member type of an enclosing type of `scope` (the innermost first), a
+/// top-level type of the file, or a type imported by a single-type import, in this order; otherwise it may be a type
+/// of the file's package, of a package imported on demand, or of `java.lang`, in this order, and also a type this
+/// does not see: an inherited member type, a local class, or a type imported by a static import.
+pub(in crate::lint) fn type_name_candidates(written: &str, scope: &str, unit: &Tree) -> Vec<String> {
     let (first, rest) = match written.split_once('.') {
         Some((first, rest)) => (first, format!(".{rest}")),
         None => (written, String::new()),
@@ -250,15 +252,23 @@ pub(in crate::lint) fn type_name_candidates(written: &str, unit: &Tree) -> Vec<S
     if !rest.is_empty() && first.starts_with(|c: char| c.is_lowercase()) {
         return vec![written.to_string()];
     }
+    let package = package_name(unit);
+    let declared: Vec<String> = declared_types(unit).into_iter().map(|(name, _)| name).collect();
+    let enclosing = std::iter::successors(scope.rsplit_once('.').map(|(outer, _)| outer), |outer| {
+        outer.rsplit_once('.').map(|(outer, _)| outer)
+    })
+    .take_while(|outer| declared.iter().any(|name| name == outer));
+    let top_level = std::iter::once(package.as_str()).filter(|p| !p.is_empty());
+    let in_scope = enclosing.chain(top_level).map(|outer| format!("{outer}.{first}"));
+    let mut in_scope = in_scope.chain(package.is_empty().then(|| first.to_string()));
+    if let Some(name) = in_scope.find(|name| declared.contains(name)) {
+        return vec![format!("{name}{rest}")];
+    }
     let single =
         imports(unit).iter().filter_map(type_import).find(|(name, on_demand)| !on_demand && simple_name(name) == first);
     if let Some((name, _)) = single {
         return vec![format!("{name}{rest}")];
     }
-    if let Some((name, _)) = declared_types(unit).into_iter().find(|(name, _)| simple_name(name) == first) {
-        return vec![format!("{name}{rest}")];
-    }
-    let package = package_name(unit);
     let mut candidates = vec![if package.is_empty() { written.to_string() } else { format!("{package}.{written}") }];
     let on_demand = imports(unit).iter().filter_map(type_import).filter(|(_, on_demand)| *on_demand);
     candidates.extend(on_demand.map(|(package, _)| format!("{package}.{written}")));
@@ -266,9 +276,9 @@ pub(in crate::lint) fn type_name_candidates(written: &str, unit: &Tree) -> Vec<S
     candidates
 }
 
-/// The candidates of [`type_name_candidates`] for each direct supertype of the class: the class it extends, the
-/// interfaces it implements or, for an interface, those it extends.
-pub(in crate::lint) fn supertype_candidates(class: &ClassDecl, unit: &Tree) -> Vec<Vec<String>> {
+/// The candidates of [`type_name_candidates`] for each direct supertype of the class of the qualified name `name`:
+/// the class it extends, the interfaces it implements or, for an interface, those it extends.
+pub(in crate::lint) fn supertype_candidates(name: &str, class: &ClassDecl, unit: &Tree) -> Vec<Vec<String>> {
     let supertypes = class.extends.as_deref().into_iter().chain(&class.implements);
-    supertypes.filter_map(qualified_name).map(|name| type_name_candidates(&name, unit)).collect()
+    supertypes.filter_map(qualified_name).map(|written| type_name_candidates(&written, name, unit)).collect()
 }

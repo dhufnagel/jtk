@@ -948,7 +948,7 @@ pub struct SupertypeRule {
     #[serde(deserialize_with = "type_name")]
     pub annotation: String,
     /// The class to extend or the interface to implement, by qualified name.
-    #[serde(deserialize_with = "type_name")]
+    #[serde(deserialize_with = "qualified_type_name")]
     pub extends: String,
     /// The reason, shown after the required supertype.
     pub message: Option<String>,
@@ -963,6 +963,15 @@ fn type_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Er
     };
     if !name.split('.').all(is_identifier) {
         return Err(de::Error::custom(format!("`{name}` is not a type name such as `a.b.C`")));
+    }
+    Ok(name)
+}
+
+/// A qualified type name such as `a.b.C`.
+fn qualified_type_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let name = type_name(deserializer)?;
+    if !name.contains('.') {
+        return Err(de::Error::custom(format!("`{name}` is not a qualified type name such as `a.b.C`")));
     }
     Ok(name)
 }
