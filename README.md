@@ -94,6 +94,7 @@ runs, chosen for few false alarms:
 | `M055`, `M056`, `M057` | from GitHub issue #38: Guava and Apache Commons helpers with an exact JDK counterpart, per the configured `java` level: IO (`IOUtils.toByteArray(in)` → `in.readAllBytes()`, `ByteStreams.copy` → `transferTo`, Guava `Files`/`FileUtils` → NIO `Files`), Commons Lang/Collections/Codec (`ObjectUtils.equals` → `Objects.equals`, `Validate.notNull` → `Objects.requireNonNull`, codec `Base64`/`Hex` → `java.util.Base64`/`HexFormat`), `Joiner`/`StringUtils.join` → `String.join` and `repeat` → `String.repeat`; helpers that accept `null` where the JDK method throws (`StringUtils.isBlank`) are reported without fix |
 | `M036` | from GitHub issues: `List.of()`, `Set.of(x)`, `Map.of(k, v)`, `List.of(a, b)` instead of `Collections.emptyList()`, `singleton(x)`, `singletonMap(k, v)`, `unmodifiableList(Arrays.asList(a, b))` and the like (Java 9; unsafe fix, the factories reject null) |
 | `M017`, `S130` | from GitHub issues: anonymous classes of functional interfaces that a lambda can replace (Java 8), lambdas that only pass their parameters to a method or constructor, as method references (`System.out::println`) |
+| `M021`, `M023` | from GitHub issues: `if`-`else if` chains over one variable with string literals, enum constants of the file or type patterns that could be a `switch` (Java 21, unsafe fix to an arrow switch with `case null` where `null` must not throw), `close()` in `finally` instead of try-with-resources (Java 7, fix keeps the declared type; unsafe with `catch` clauses) |
 
 The other rules are the remaining Checkstyle checks, with Checkstyle's default properties and limits, and PMD rules
 (B016–B019, B022, B028, S004, S005, S010, S019, A010, A011, C022) with PMD's defaults:
@@ -263,6 +264,7 @@ Rules with parameters, with their defaults:
 | `T068` | `allow-default-for-single-argument = false`; with `true`, parameterized tests with a single argument (one parameter besides an injected `TestInfo` or `TestReporter`) may keep the default name |
 | `M049` | `ignore-annotated = ["jakarta.persistence.Temporal", "javax.persistence.Temporal"]`, the annotations by qualified name, matched as in `A002`, of the classes, methods, fields and parameters skipped together with the code they enclose, such as JDBC or JPA mappings of legacy columns (`"jakarta.persistence.Entity"` skips whole entities); a configured list replaces the default |
 | `A056` | `suffixes = ["Ms", "Millis", "Seconds", "Nanos"]`, the name endings, in camel case, of numeric variables that hold a time value: `Ms` matches `timeoutMs`, `timeoutMS`, `TIMEOUT_MS`, `timeout_ms`, `ms` and `MS`, not `items` |
+| `M021` | `min-branches = 3`, the number of conditions over the same variable, from the start of the chain, that make an `if`-`else if` chain reported |
 
 Violations are suppressed by `// jtk:ignore` or `// jtk:ignore[S001]` on their line, and by
 `@SuppressWarnings("jtk:S001")` on an enclosing declaration. Existing Checkstyle and PMD suppressions apply to the

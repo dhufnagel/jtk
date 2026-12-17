@@ -1741,3 +1741,27 @@ fn primitive_time_value_suffixes() {
     let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
     assert_eq!(line_numbers(&out), ["3"], "{out}");
 }
+
+#[test]
+fn if_chain_to_switch_options() {
+    let source = r#"class A {
+    void f(String s) {
+        if ("a".equals(s)) g(1);
+        else if ("b".equals(s)) g(2);
+    }
+}
+"#;
+    let d = Dir::new("if-chain-to-switch", &[("jtk.toml", "[lint]\nselect = [\"M021\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert!(line_numbers(&out).is_empty(), "{out}");
+
+    let config = "[lint]\nselect = [\"M021\"]\n\n[lint.options]\nM021 = { min-branches = 2 }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["3"], "{out}");
+
+    std::fs::write(d.path("jtk.toml"), "[lint.options.M021]\nmin = 2\n").unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown field `min`"), "{err}");
+}

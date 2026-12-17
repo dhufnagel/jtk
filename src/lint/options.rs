@@ -112,6 +112,8 @@ pub struct RuleOptions {
     pub legacy_date_time: LegacyDateTime,
     #[serde(rename = "A056")]
     pub primitive_time_value: PrimitiveTimeValue,
+    #[serde(rename = "M021")]
+    pub if_chain_to_switch: IfChainToSwitch,
 }
 
 impl Default for RuleOptions {
@@ -167,6 +169,7 @@ impl Default for RuleOptions {
             import_control: ImportControl::default(),
             legacy_date_time: LegacyDateTime::default(),
             primitive_time_value: PrimitiveTimeValue::default(),
+            if_chain_to_switch: IfChainToSwitch::default(),
         }
     }
 }
@@ -207,6 +210,20 @@ pub struct PrimitiveTimeValue {
 impl Default for PrimitiveTimeValue {
     fn default() -> Self {
         PrimitiveTimeValue { suffixes: strings(&["Ms", "Millis", "Seconds", "Nanos"]) }
+    }
+}
+
+/// The option `min-branches` of M021, asked for in GitHub issue #45.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct IfChainToSwitch {
+    /// The number of conditions over the same variable that make an `if`-`else if` chain reported.
+    pub min_branches: usize,
+}
+
+impl Default for IfChainToSwitch {
+    fn default() -> Self {
+        IfChainToSwitch { min_branches: 3 }
     }
 }
 

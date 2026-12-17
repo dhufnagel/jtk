@@ -37,6 +37,9 @@ mod collection_factory;
 
 mod anonymous_class_to_lambda;
 
+mod if_chain_to_switch;
+mod try_with_resources;
+
 use super::Rule;
 use jtk_parser::ast::Tag;
 
@@ -89,4 +92,6 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::JoinRepeatHelper, &[Tag::MethodInvocation], jdk_helpers::check_join_repeat),
     (Rule::CollectionFactory, &[Tag::MethodInvocation], collection_factory::check),
     (Rule::AnonymousClassToLambda, &[Tag::NewClass], anonymous_class_to_lambda::check),
+    (Rule::IfChainToSwitch, &[Tag::If], if_chain_to_switch::check),
+    (Rule::TryWithResources, &[Tag::Try], try_with_resources::check),
 ];

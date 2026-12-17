@@ -45,7 +45,7 @@ pub fn check(statement: &Tree, context: &Context, diagnostics: &mut Vec<Diagnost
 }
 
 /// A name or field access (`a`, `this.a`, `a.b`), not `this` or a class literal.
-fn is_name_or_field(tree: &Tree) -> bool {
+pub(super) fn is_name_or_field(tree: &Tree) -> bool {
     match &tree.kind {
         K::Ident(name) => name != "this" && name != "super",
         K::MemberSelect { name, .. } => name != "class",

@@ -76,7 +76,7 @@ fn last_case(group: &[Case]) -> &Case {
 }
 
 /// The statements of a group or block without empty statements.
-fn statements(statements: &[Tree]) -> Vec<&Tree> {
+pub(super) fn statements(statements: &[Tree]) -> Vec<&Tree> {
     statements.iter().filter(|s| !matches!(s.kind, K::Empty)).collect()
 }
 
@@ -194,7 +194,7 @@ fn rule_labels(labels: &[&Case], context: &Context) -> Option<String> {
 }
 
 /// Whether a `break` in the statement ends the switch (not a loop or switch inside it).
-fn breaks_switch(statement: &Tree) -> bool {
+pub(super) fn breaks_switch(statement: &Tree) -> bool {
     match &statement.kind {
         K::Break(label) => label.is_none(),
         K::Lambda { .. } | K::Class(_) | K::NewClass { .. } => false,
