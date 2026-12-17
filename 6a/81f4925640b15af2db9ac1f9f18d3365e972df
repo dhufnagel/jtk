@@ -1,0 +1,21 @@
+tests/lint_m055_m056_m057.rs
+  s_522b27a9b8706c::t_7b09bb3556411d 407-422
+src/lint/modernization/jdk_helpers.rs
+  s_522b27a9b8706c::t_69d34ac595180e 46,306-307,319-326
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6a81f4925640b15af2db9ac1f9f18d3365e972df",
+  "prompts": {},
+  "sessions": {
+    "s_522b27a9b8706c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0390025d-f561-4f03-8871-72cce4785c47",
+        "model": "unknown"
+      },
+      "human_author": "Dominik Hufnagel <dominik.hufnagel@buchner.de>"
+    }
+  }
+}
