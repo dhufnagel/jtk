@@ -34,11 +34,11 @@
 //! `stream` and `asList` are not reported.
 
 use crate::lint::class_reference::class_name;
-use crate::lint::declarations::{Declared, declaration};
+use crate::lint::declarations::{declared_variable, is_certainly_no_array};
 use crate::lint::names::{names_type, simple_name};
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Edit, Rule};
-use jtk_parser::ast::{K, LitKind, Tree, VarDecl};
+use jtk_parser::ast::{K, LitKind, Tree};
 
 use super::shared_batch3::{is_declared_as, without_whitespace};
 
@@ -225,27 +225,6 @@ fn has_type(element: &Tree, ty: &str, call: &Tree, context: &Context) -> bool {
 fn may_be_array(element: &Tree, component: &str, call: &Tree, context: &Context) -> bool {
     let is_array_supertype = matches!(simple_name(component), "Object" | "Serializable" | "Cloneable");
     is_array_supertype && !is_certainly_no_array(element, call, context)
-}
-
-/// Whether the expression's type is known not to be an array type: a literal other than `null`, the creation of an
-/// object, or a variable declared with another type.
-fn is_certainly_no_array(expression: &Tree, call: &Tree, context: &Context) -> bool {
-    match &expression.kind {
-        K::Literal(kind) => *kind != LitKind::Null,
-        K::NewClass { .. } => true,
-        K::Ident(name) => declared_variable(name, call, context)
-            .and_then(|var| var.ty.as_deref())
-            .is_some_and(|ty| !matches!(ty.kind, K::ArrayType { .. })),
-        _ => false,
-    }
-}
-
-/// The declaration of the variable `name` used in `call`.
-fn declared_variable<'t>(name: &str, call: &'t Tree, context: &Context<'t>) -> Option<&'t VarDecl> {
-    match declaration(call, &context.ancestors, name, context) {
-        Some(Declared::Var(var)) => Some(var),
-        _ => None,
-    }
 }
 
 fn is_null(tree: &Tree) -> bool {

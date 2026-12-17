@@ -89,6 +89,7 @@ runs, chosen for few false alarms:
 | `V008`, `V014` | hard-coded crypto keys, Unicode bidi control characters |
 | `A020`, `A101`, `B148`, `B174`, `L008`, `S030`, `S155` | issues SonarQube also reports: public constructors of abstract classes, commented-out code, `now()` without time zone, `return null` for collections, concatenated log messages, unnecessary default constructors, `collect(Collectors.toList())` (Java 16) |
 | `A065`, `E007`, `E008`, `J001`, `L012`, `M038`, `R001`, `R004`, `S165`, `S188`, `S189`, `T006` | from GitHub issues: methods that always return the same constant, `catch` clauses that only rethrow the caught exception (fix removes them), exceptions wrapped in a new instance of the same type, JPA enum attributes persisted by their ordinal (without `@Enumerated(EnumType.STRING)`), unescaped `'` in `MessageFormat` patterns of JBoss Logging and Quarkus `Log.infov(...)` calls, `"...".formatted` instead of `String.format` (Java 15), `@NotNull`/`@NotEmpty` on REST path parameters, `@QueryParam`, `@PathParam`, `@HeaderParam` and the like instead of `@RestQuery`, `@RestPath`, `@RestHeader`, ... in files that import from Quarkus REST, `opt.get()` in a lambda of `opt.map(...)` and the like, record accessors that only return their component, `Stream.of(a, b)` instead of `Arrays.stream(new T[] {a, b})` or `Arrays.asList(a, b).stream()`, `public` or `protected` JUnit 5 test classes, `@Nested` classes, test and lifecycle methods, which JUnit runs package-private |
+| `M036` | from GitHub issues: `List.of()`, `Set.of(x)`, `Map.of(k, v)`, `List.of(a, b)` instead of `Collections.emptyList()`, `singleton(x)`, `singletonMap(k, v)`, `unmodifiableList(Arrays.asList(a, b))` and the like (Java 9; unsafe fix, the factories reject null) |
 
 The other rules are the remaining Checkstyle checks, with Checkstyle's default properties and limits, and PMD rules
 (B016–B019, B022, B028, S004, S005, S010, S019, A010, A011, C022) with PMD's defaults:
@@ -154,7 +155,8 @@ Options:
   code (A101), `List.of()` instead of `return null` (B174), `{}` placeholders (`%s` with `infof` for JBoss
   Logging and Quarkus's `Log`) instead of concatenated log messages (L008), `Stream.toList()`, whose list is
   unmodifiable (S155), the lambda parameter for `field.get()` in a lambda of `field.map(...)` (S165), and removing
-  `final` from fields and local variables that may be constants (M063, M064). Review their changes.
+  `final` from fields and local variables that may be constants (M063, M064), and `List.of(...)` and the like
+  instead of the `Collections` helpers, whose collections allow `contains(null)` (M036). Review their changes.
 - `--select` and `--ignore` take comma-separated code prefixes (`--select B,S001`); `--select ALL` checks all rules,
   `--extend-select` adds rules to the selected or default set; see also [Conflicting rules](#conflicting-rules).
 - `--java VERSION` skips rules that suggest newer language features than the project's Java version.
