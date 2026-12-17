@@ -282,6 +282,7 @@ rules! {
     PathSegmentName "R003" [] [],
     QueryParamName "R002" [] [],
     OrdinalEnumAttribute "J001" [] [],
+    EntityConstructorVisibility "J002" [] [],
 }
 
 impl Rule {

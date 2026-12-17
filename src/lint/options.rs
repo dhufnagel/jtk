@@ -83,6 +83,8 @@ pub struct RuleOptions {
     pub path_segment_name: RestNamePattern,
     #[serde(rename = "R002", deserialize_with = "query_param_name")]
     pub query_param_name: RestNamePattern,
+    #[serde(rename = "J002")]
+    pub entity_constructor_visibility: EntityConstructorVisibility,
 }
 
 impl Default for RuleOptions {
@@ -124,6 +126,7 @@ impl Default for RuleOptions {
             test_method_prefix: TestMethodPrefix::default(),
             path_segment_name: RestNamePattern::new(PATH_SEGMENT_NAME),
             query_param_name: RestNamePattern::new(QUERY_PARAM_NAME),
+            entity_constructor_visibility: EntityConstructorVisibility::default(),
         }
     }
 }
@@ -827,4 +830,19 @@ fn path_segment_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<RestN
 
 fn strings(values: &[&str]) -> Vec<String> {
     values.iter().map(|v| v.to_string()).collect()
+}
+
+/// The options of J002: the most visible access the no-arg constructor of an entity may have, by default `protected`
+/// as the JPA specification requires, and whether public constructors are forbidden altogether.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct EntityConstructorVisibility {
+    pub no_arg_visibility: AccessModifier,
+    pub forbid_public: bool,
+}
+
+impl Default for EntityConstructorVisibility {
+    fn default() -> Self {
+        EntityConstructorVisibility { no_arg_visibility: AccessModifier::Protected, forbid_public: false }
+    }
 }

@@ -1116,3 +1116,19 @@ fn query_param_name_options() {
         assert!(err.contains(error), "{err}");
     }
 }
+
+#[test]
+fn entity_constructor_visibility_options() {
+    let source = "@jakarta.persistence.Entity\npublic class A {\n    protected A() {}\n    public A(int i) {}\n}\n";
+    let config = "[lint]\nselect = [\"J002\"]\n\n[lint.options]\nJ002 = { no-arg-visibility = \"private\", forbid-public = true }\n";
+    let d = Dir::new("entity-constructor-visibility", &[("jtk.toml", config), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert!(out.contains(":3:15: J002 No-arg constructor of entity 'A' is protected"), "{out}");
+    assert!(out.contains(":4:12: J002 Public constructor of entity 'A'"), "{out}");
+
+    let config = "[lint]\nselect = [\"J002\"]\n\n[lint.options]\nJ002 = { no-arg-visibility = \"package\" }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown variant `package`"), "{err}");
+}

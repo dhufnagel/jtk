@@ -3,8 +3,8 @@
 mod common;
 use std::sync::Arc;
 
-use common::{fixed, lines_of, messages, unsafe_fixed, violations};
-use jtk::lint::{ProjectIndex, Selection, Settings, fix_with, lint_file};
+use common::{fixed, lines_of, messages, unsafe_fixed, violations, violations_with_options};
+use jtk::lint::{ProjectIndex, RuleOptions, Selection, Settings, fix_with, lint_file};
 use jtk::newlines::line_column;
 
 /// The lines with violations of the rule in `source`, linted with the names of the project's files `others` (and
@@ -300,4 +300,147 @@ fn ordinal_enum_attribute_is_default() {
     let source = "import jakarta.persistence.Entity;\n\n@Entity\nclass A {\n    E e;\n\n    enum E { X }\n}\n";
     let diagnostics = jtk::lint::lint(source, &Selection::default()).unwrap();
     assert!(diagnostics.iter().any(|d| d.rule.code() == "J001"));
+}
+
+/// The source after applying the safe and unsafe fixes of the rule, with the options written as in `[lint.options]`.
+fn unsafe_fixed_with_options(code: &str, options: &str, source: &str) -> String {
+    let options: RuleOptions = toml::from_str(options).unwrap();
+    let selection = Selection::new(vec![code.to_string()], vec![]).unwrap();
+    fix_with(source, &Settings { options, ..selection.into() }, true).unwrap()
+}
+
+#[test]
+fn entity_constructor_visibility() {
+    let source = r#"import jakarta.persistence.*;
+
+@Entity
+public class Invoice {
+    public Invoice() {}
+    public Invoice(Customer customer) {}
+}
+
+@Entity
+class Shielded {
+    protected Shielded() {}
+}
+
+@Entity
+class Hidden {
+    Hidden() {}
+    private Hidden(int i) {}
+}
+
+@Entity
+public abstract class Base {
+    public Base() {}
+}
+
+@Embeddable
+public class Address {
+    public Address() {}
+}
+
+@javax.persistence.MappedSuperclass
+public class Audited {
+    public Audited() {}
+}
+
+public class NotAnEntity {
+    public NotAnEntity() {}
+}
+
+@Entity
+public class Implicit {}
+"#;
+    assert_eq!(lines_of("J002", source), [5, 27, 32]);
+    assert_eq!(
+        messages("J002", source)[0],
+        "No-arg constructor of entity 'Invoice' is public: only the JPA provider needs it, make it protected"
+    );
+}
+
+#[test]
+fn entity_constructor_visibility_forbid_public() {
+    let source = r#"import jakarta.persistence.Entity;
+
+@Entity
+public class Invoice {
+    public Invoice() {}
+    public Invoice(Customer customer) {}
+    protected Invoice(int number) {}
+}
+
+@Entity
+public abstract class Base {
+    public Base(String id) {}
+}
+"#;
+    assert_eq!(
+        violations_with_options("J002", "J002 = { forbid-public = true }", source),
+        [
+            "5:12 J002 No-arg constructor of entity 'Invoice' is public: only the JPA provider needs it, make it \
+             protected",
+            "6:12 J002 Public constructor of entity 'Invoice': create entities through factory methods or non-public \
+             constructors (forbid-public)",
+            "12:12 J002 Public constructor of entity 'Base': create entities through factory methods or non-public \
+             constructors (forbid-public)",
+        ]
+    );
+}
+
+#[test]
+fn entity_constructor_visibility_private_no_arg() {
+    let source = r#"import jakarta.persistence.Entity;
+
+@Entity
+class A {
+    protected A() {}
+}
+
+@Entity
+class B {
+    B() {}
+}
+
+@Entity
+class C {
+    private C() {}
+}
+"#;
+    let options = "J002 = { no-arg-visibility = \"private\" }";
+    assert_eq!(
+        violations_with_options("J002", options, source),
+        [
+            "5:15 J002 No-arg constructor of entity 'A' is protected: only the JPA provider needs it, make it private",
+            "10:5 J002 No-arg constructor of entity 'B' is package-private: only the JPA provider needs it, make it \
+             private",
+        ]
+    );
+    let expected = source.replace("protected A()", "private A()").replace("    B() {}", "    private B() {}");
+    assert_eq!(unsafe_fixed_with_options("J002", options, source), expected);
+    let package_private = "J002 = { no-arg-visibility = \"package-private\" }";
+    assert_eq!(unsafe_fixed_with_options("J002", package_private, source), source.replace("protected A()", "A()"));
+}
+
+#[test]
+fn entity_constructor_visibility_fix() {
+    let source = r#"import jakarta.persistence.Entity;
+
+@Entity
+public class Invoice {
+    /** For the JPA provider. */
+    @Deprecated public /* keep */ Invoice() {}
+}
+"#;
+    let expected = source.replace("public /* keep */ Invoice", "protected /* keep */ Invoice");
+    assert_eq!(fixed("J002", source), source);
+    assert_eq!(unsafe_fixed("J002", source), expected);
+    assert_eq!(unsafe_fixed("J002", &expected), expected);
+}
+
+#[test]
+fn entity_constructor_visibility_is_not_default() {
+    let source = "@jakarta.persistence.Entity\npublic class A {\n    public A() {}\n}\n";
+    let diagnostics = jtk::lint::lint(source, &Selection::default()).unwrap();
+    assert!(!diagnostics.iter().any(|d| d.rule.code() == "J002"));
 }

@@ -60,7 +60,7 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 
 **Nachtrag 15.12.2026:** M038 (`String.format` statt `formatted`, GitHub-Issue #39) ist umgesetzt und laut Issue im Standard-Set, obwohl der Katalog sie nicht mit ★ markiert. Wie im Katalog gilt sie ab Java 15 und meldet nur Aufrufe mit einem String-Literal oder Textblock als Format: `s.formatted(a)` liest sich, als würde `s` formatiert, und Verkettungen oder Casts bräuchten Klammern. Aufrufe mit `Locale` und statisch importiertes `format(...)` bleiben ungemeldet; der Fix ist sicher.
 
-**Nachtrag 17.12.2026:** Neue Kategorie **J** JPA (Jakarta Persistence und `javax.persistence`, Hibernate), Modul `src/lint/jpa.rs`. J001 (Enum-Attribut wird über seine Ordinalzahl gespeichert, GitHub-Issue #31) ist umgesetzt und laut Issue im Standard-Set: gemeldet werden `@Enumerated` ohne Argument oder mit `ORDINAL` und Felder von Entities, Embeddables und Mapped Superclasses ohne `@Enumerated`, deren Typ ein Enum ist. Ob ein Typ ein Enum ist, weiß die Regel aus der Datei, aus den Typen des ganzen Projekts (Stufe 3, wie B285; der Language Server kennt nur die Datei) und für gängige JDK-Enums (`DayOfWeek`, `TimeUnit`, …); unbekannte Typen meldet sie nicht. Ausgenommen sind `@Transient`, `@Convert`, Hibernates `@Type`/`@JdbcType`/`@JdbcTypeCode`, Typen eines Konverters mit `@Converter(autoApply = true)` und Klassen mit Property-Zugriff. Der Fix ist unsicher, weil er das gespeicherte Format ändert. Neue J-Regeln beginnen bei J002.
+**Nachtrag 17.12.2026:** Neue Kategorie **J** JPA (Jakarta Persistence und `javax.persistence`, Hibernate), Modul `src/lint/jpa.rs`. J001 (Enum-Attribut wird über seine Ordinalzahl gespeichert, GitHub-Issue #31) ist umgesetzt und laut Issue im Standard-Set: gemeldet werden `@Enumerated` ohne Argument oder mit `ORDINAL` und Felder von Entities, Embeddables und Mapped Superclasses ohne `@Enumerated`, deren Typ ein Enum ist. Ob ein Typ ein Enum ist, weiß die Regel aus der Datei, aus den Typen des ganzen Projekts (Stufe 3, wie B285; der Language Server kennt nur die Datei) und für gängige JDK-Enums (`DayOfWeek`, `TimeUnit`, …); unbekannte Typen meldet sie nicht. Ausgenommen sind `@Transient`, `@Convert`, Hibernates `@Type`/`@JdbcType`/`@JdbcTypeCode`, Typen eines Konverters mit `@Converter(autoApply = true)` und Klassen mit Property-Zugriff. Der Fix ist unsicher, weil er das gespeicherte Format ändert. J002 (Sichtbarkeit der Konstruktoren von Entities, GitHub-Issue #29) ist umgesetzt, nicht im Standard-Set, mit den Optionen `no-arg-visibility` (Standard `protected`) und `forbid-public` (Standard `false`). Abweichend vom Issue prüft sie auch Embeddables und Mapped Superclasses, für die die Spezifikation denselben Konstruktor verlangt, und meldet den impliziten Standardkonstruktor einer Klasse ohne Konstruktoren nicht. Der unsichere Fix gibt dem parameterlosen Konstruktor die Sichtbarkeit der Option. Neue J-Regeln beginnen bei J003.
 
 | Kategorie | Neue Regeln | Codes | ★ |
 |---|---:|---|---:|
@@ -80,7 +80,7 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 | K Nebenläufigkeit (neu) | 64 | K001–K064 | 13 |
 | V Sicherheit (neu) | 14 | V001–V014 | 2 |
 | R REST (neu) | 3 | R001–R003 | 1 |
-| J JPA (neu) | 1 | J001 | 1 |
+| J JPA (neu) | 2 | J001–J002 | 1 |
 | **Summe** | **845** | | **70** |
 
 Regeln je Quelle (eine Regel zählt bei jedem Tool, aus dem sie stammt): IntelliJ IDEA Community 491, Error Prone 323, PMD 7 144, Apache NetBeans java.hints 92, Picnic Error Prone Support 79, Palantir baseline-error-prone 52, Modernizer Maven Plugin 19, forbidden-apis 4, javac `-Xlint` 20, Eclipse JDT Compiler 21, Eclipse JDT Clean-Ups 11.
@@ -1021,6 +1021,7 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | Code | Regel | Stufe | Fix | Herkunft | Beispiel | Hinweis |
 |---|---|---|---|---|---|---|
 | J001 | Enum-Attribut wird über seine Ordinalzahl gespeichert ★ ✅ umgesetzt | 3 | ⚠️ | GitHub-Issue #31 | `@Entity class Payment { PaymentType type; }` | `@Enumerated` ohne Argument oder mit `ORDINAL` immer; ohne `@Enumerated` nur, wenn der Typ als Enum bekannt ist (Datei, Projekt, JDK-Enums), auch `@ElementCollection` von Enums; nicht `@Transient`, `@Convert`, Hibernate-`@Type`/`@JdbcType(Code)`, Auto-Apply-Konverter, Property-Zugriff; Fix ergänzt `@Enumerated(EnumType.STRING)` |
+| J002 | Konstruktor einer Entity ist zu sichtbar ✅ umgesetzt | 1 | ⚠️ | GitHub-Issue #29 | `@Entity public class Invoice { public Invoice() {} }` | Parameterloser Konstruktor sichtbarer als `no-arg-visibility` (Standard `protected`), nicht in abstrakten Klassen; mit `forbid-public` jeder public Konstruktor; auch Embeddables und Mapped Superclasses; impliziter Standardkonstruktor nicht; Fix nur für den parameterlosen; nicht im Standard-Set |
 
 ## 4. Durch bestehende jtk-Regeln abgedeckt
 
