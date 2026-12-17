@@ -83,6 +83,8 @@ pub struct RuleOptions {
     pub path_segment_name: RestNamePattern,
     #[serde(rename = "R002", deserialize_with = "query_param_name")]
     pub query_param_name: RestNamePattern,
+    #[serde(rename = "R005")]
+    pub implicitly_nullable: ImplicitlyNullable,
 }
 
 impl Default for RuleOptions {
@@ -124,6 +126,7 @@ impl Default for RuleOptions {
             test_method_prefix: TestMethodPrefix::default(),
             path_segment_name: RestNamePattern::new(PATH_SEGMENT_NAME),
             query_param_name: RestNamePattern::new(QUERY_PARAM_NAME),
+            implicitly_nullable: ImplicitlyNullable::default(),
         }
     }
 }
@@ -827,4 +830,40 @@ fn path_segment_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<RestN
 
 fn strings(values: &[&str]) -> Vec<String> {
     values.iter().map(|v| v.to_string()).collect()
+}
+
+/// R005's `record-packages`: the packages whose records' components are checked besides query parameters.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct ImplicitlyNullable {
+    pub record_packages: PackagePatterns,
+}
+
+/// Patterns of package names, segments separated by dots: `*` matches within a segment, and `**` any segments, so
+/// `**.api` matches `api` and `com.acme.api`, and `com.acme.*` matches `com.acme.items` but not `com.acme.items.api`.
+#[derive(Debug, Clone, Default)]
+pub struct PackagePatterns {
+    globs: globset::GlobSet,
+    configured: Vec<String>,
+}
+
+impl PackagePatterns {
+    pub fn matches(&self, package: &str) -> bool {
+        !package.is_empty() && self.globs.is_match(package.replace('.', "/"))
+    }
+}
+
+impl PartialEq for PackagePatterns {
+    fn eq(&self, other: &Self) -> bool {
+        self.configured == other.configured
+    }
+}
+
+impl<'de> Deserialize<'de> for PackagePatterns {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let configured = Vec::<String>::deserialize(deserializer)?;
+        let paths: Vec<String> = configured.iter().map(|pattern| pattern.replace('.', "/")).collect();
+        let globs = crate::config::glob_set(&paths).map_err(de::Error::custom)?;
+        Ok(PackagePatterns { globs, configured })
+    }
 }

@@ -144,7 +144,7 @@ pub(in crate::lint) fn has_annotation<S: AsRef<str>>(annotations: &[Tree], names
 
 /// Whether the type, as written, refers to one of the names (qualified): by its qualified name, or by its simple name
 /// unless a single-type import of the compilation unit names another type so.
-fn refers_to_one_of<S: AsRef<str>>(ty: &Tree, names: &[S], unit: &Tree) -> bool {
+pub(in crate::lint) fn refers_to_one_of<S: AsRef<str>>(ty: &Tree, names: &[S], unit: &Tree) -> bool {
     let name = qualified_name(ty).unwrap_or_default();
     is_one_of(&name, names)
         || (names.iter().any(|n| simple_name(n.as_ref()) == name) && !imports_other_type(&name, names, unit))

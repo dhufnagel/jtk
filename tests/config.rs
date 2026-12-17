@@ -1116,3 +1116,27 @@ fn query_param_name_options() {
         assert!(err.contains(error), "{err}");
     }
 }
+
+#[test]
+fn implicitly_nullable_options() {
+    let source = "package com.acme.api;\n\nrecord A(String name) {}\n";
+    let d = Dir::new("implicitly-nullable", &[("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert!(!out.contains("R005"), "not in the default set: {out}");
+
+    let config = "[lint]\nselect = [\"R005\"]\n\n[lint.options]\nR005 = { record-packages = [\"**.api\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert!(out.contains(":3:17: R005 Record component 'name' may be null"), "{out}");
+
+    for (options, error) in [
+        ("record-packages = [\"com.{acme\"]", "unclosed alternate group"),
+        ("packages = []", "unknown field `packages`"),
+    ] {
+        let config = format!("[lint]\nselect = [\"R005\"]\n\n[lint.options]\nR005 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{err}");
+    }
+}
