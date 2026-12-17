@@ -17,9 +17,18 @@
 //! or backslash (escapes would change the placeholders), no value is locally known to be a throwable, a single
 //! `String.format` argument is not known to be an array (it would be the varargs array), and the message has no
 //! comments.
+//!
+//! Also checks JBoss Logging's `Logger` and Quarkus's static `io.quarkus.logging.Log` (GitHub issue #60, see
+//! `shared::log_call`): the message is the first argument of all their level methods, or the second after a throwable
+//! for the formatting methods (`errorf(e, ...)`). Their unsafe fix writes `%s` specifiers instead of `{}`: a plain
+//! `Log.info("a " + x)` becomes `Log.infof("a %s", x)` and `Log.debug(String.format("n=%d", n))` becomes
+//! `Log.debugf("n=%d", n)` (any specifiers are kept, as `infof` formats with `String.format` too). It is offered for
+//! plain methods with the message as only argument and for `infof` and the like with no arguments after the message,
+//! under the conditions above, with `%` instead of `{}` forbidden in the literals; not for `MessageFormat` style
+//! methods (`infov`), whose `{0}` placeholders and quoting rules would need more care.
 
 use crate::lint::declarations::{Declared, declaration};
-use crate::lint::logging::shared::{Api, Kind, kind, log_call};
+use crate::lint::logging::shared::{Api, Kind, Style, kind, log_call, message_index};
 use crate::lint::names::{is_java_lang_string, names_type};
 use crate::lint::tree::{Context, constant_string, strip_parens};
 use crate::lint::{Diagnostic, Edit, Rule};
@@ -32,23 +41,64 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     }
     let mut ancestors = context.ancestors.clone();
     ancestors.push(tree);
-    let index = usize::from(call.args.len() >= 2 && is_marker(&call.args[0], &ancestors, context));
+    let index = match call.style {
+        Style::Braces => usize::from(call.args.len() >= 2 && is_marker(&call.args[0], &ancestors, context)),
+        _ => message_index(&call, &ancestors, context),
+    };
     let Some(message) = call.args.get(index) else { return };
     let expression = strip_parens(message);
-    let (description, fix) = if let Some(operands) = concatenation(expression) {
-        ("concatenation", concatenation_fix(&operands, &ancestors, context))
+    // JBoss Logging's methods format only without further arguments: a plain `info` becomes `infof`.
+    let is_last = index + 1 == call.args.len();
+    let target = match call.style {
+        Style::Braces => Some(Target::Braces),
+        Style::Printf if is_last => Some(Target::Printf { rename: false }),
+        Style::Plain if call.args.len() == 1 => Some(Target::Printf { rename: true }),
+        _ => None,
+    };
+    let (description, replacement) = if let Some(operands) = concatenation(expression) {
+        ("concatenation", target.and_then(|t| concatenation_fix(&operands, t, &ancestors, context)))
     } else if let Some((format, values)) = format_call(expression, &ancestors) {
-        ("String.format", format_fix(format, values, &ancestors, context))
+        ("String.format", target.and_then(|t| format_fix(format, values, t, &ancestors, context)))
     } else {
         return;
     };
     let text = format!("log message built by {description} instead of with placeholders");
     let diagnostic = Diagnostic::new(Rule::ConcatenatedLogMessage, message.start, text);
-    let fix = fix.filter(|_| !context.tokens().has_comment(message.start..message.end));
-    diagnostics.push(match fix {
-        Some(replacement) => diagnostic.with_unsafe_fix(vec![Edit::new(message.start..message.end, replacement)]),
-        None => diagnostic,
-    });
+    let replacement = replacement.filter(|_| !context.tokens().has_comment(message.start..message.end));
+    let mut edits: Vec<Edit> = replacement.map(|r| Edit::new(message.start..message.end, r)).into_iter().collect();
+    if let (Some(Target::Printf { rename: true }), false) = (target, edits.is_empty()) {
+        let K::MethodInvocation { select, .. } = &tree.kind else { return };
+        let K::MemberSelect { name, .. } = &select.kind else { return };
+        let Some(name_range) = context.tokens().previous(select.end) else { return };
+        edits.push(Edit::new(name_range, format!("{name}f")));
+    }
+    diagnostics.push(if edits.is_empty() { diagnostic } else { diagnostic.with_unsafe_fix(edits) });
+}
+
+/// The message format that the fix writes.
+#[derive(Clone, Copy)]
+enum Target {
+    /// `{}` placeholders, for SLF4J and Log4j 2.
+    Braces,
+    /// `%s` specifiers, for JBoss Logging's `infof`; whether the method has to be renamed from `info`.
+    Printf { rename: bool },
+}
+
+impl Target {
+    fn placeholder(self) -> &'static str {
+        match self {
+            Target::Braces => "{}",
+            Target::Printf { .. } => "%s",
+        }
+    }
+
+    /// The text that literals must not have, as it would be taken for a placeholder.
+    fn forbidden(self) -> &'static str {
+        match self {
+            Target::Braces => "{}",
+            Target::Printf { .. } => "%",
+        }
+    }
 }
 
 /// Whether the argument is locally known to be a SLF4J or Log4j 2 `Marker`: a variable of that type or a call of
@@ -107,7 +157,7 @@ fn is_constant(tree: &Tree) -> bool {
 }
 
 /// The message with placeholders and the values for a concatenation, if the fix is possible.
-fn concatenation_fix(operands: &[&Tree], ancestors: &[&Tree], context: &Context) -> Option<String> {
+fn concatenation_fix(operands: &[&Tree], target: Target, ancestors: &[&Tree], context: &Context) -> Option<String> {
     if !operands.iter().take(2).any(|o| is_string_literal(o)) {
         return None;
     }
@@ -115,12 +165,12 @@ fn concatenation_fix(operands: &[&Tree], ancestors: &[&Tree], context: &Context)
     let mut values = Vec::new();
     for operand in operands {
         if is_string_literal(operand) {
-            pattern.push_str(&literal_content(operand, context)?);
+            pattern.push_str(&literal_content(operand, target, context)?);
         } else {
             if kind(operand, ancestors, context) == Kind::Throwable {
                 return None;
             }
-            pattern.push_str("{}");
+            pattern.push_str(target.placeholder());
             values.push(context.source(operand));
         }
     }
@@ -144,11 +194,23 @@ fn format_call<'t>(expression: &'t Tree, ancestors: &[&Tree]) -> Option<(&'t Tre
 }
 
 /// The message with placeholders and the values for a format call, if the fix is possible.
-fn format_fix(format: &Tree, values: &[Tree], ancestors: &[&Tree], context: &Context) -> Option<String> {
+fn format_fix(
+    format: &Tree,
+    values: &[Tree],
+    target: Target,
+    ancestors: &[&Tree],
+    context: &Context,
+) -> Option<String> {
+    if let Target::Printf { .. } = target {
+        // JBoss Logging formats with `String.format` too; a first argument that is no string may be a `Locale`.
+        constant_string(format, context.text)?;
+        let values: Vec<&str> = values.iter().map(|v| context.source(v)).collect();
+        return Some(context.source(format).to_string() + &values.iter().map(|v| format!(", {v}")).collect::<String>());
+    }
     if !is_string_literal(format) {
         return None;
     }
-    let content = literal_content(format, context)?;
+    let content = literal_content(format, target, context)?;
     let specifiers = content.matches("%s").count();
     if specifiers != values.len() || content.matches('%').count() != specifiers {
         return None;
@@ -161,10 +223,11 @@ fn format_fix(format: &Tree, values: &[Tree], ancestors: &[&Tree], context: &Con
     Some(arguments(&content.replace("%s", "{}"), &values))
 }
 
-/// The source between the quotes of a string literal, if its value has no `{}` and no backslash.
-fn literal_content(literal: &Tree, context: &Context) -> Option<String> {
+/// The source between the quotes of a string literal, if its value has no backslash and nothing that the target
+/// format would take for a placeholder (`{}` resp. `%`).
+fn literal_content(literal: &Tree, target: Target, context: &Context) -> Option<String> {
     let value = constant_string(literal, context.text)?;
-    if value.contains("{}") || value.contains('\\') {
+    if value.contains(target.forbidden()) || value.contains('\\') {
         return None;
     }
     let source = context.source(strip_parens(literal));

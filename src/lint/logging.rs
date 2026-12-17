@@ -9,6 +9,9 @@ mod throwable_not_last;
 // Batch 7.
 mod concatenated_log_message;
 
+// GitHub issues.
+mod message_format_quote;
+
 use super::Rule;
 
 use jtk_parser::ast::Tag;
@@ -21,4 +24,6 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::LogGuardLevel, &[Tag::If], log_guard_level::check),
     // Batch 7.
     (Rule::ConcatenatedLogMessage, &[Tag::MethodInvocation], concatenated_log_message::check),
+    // GitHub issues.
+    (Rule::UnescapedMessageFormatQuote, &[Tag::MethodInvocation], message_format_quote::check),
 ];

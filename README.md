@@ -84,11 +84,11 @@ runs, chosen for few false alarms:
 | `S028`–`S137` (11 rules), `M043` | `extends Object`, duplicate `throws`, static access via instance, unnecessary `break`/`continue`, unused labels, `!(a == b)`, `size() == 0`, `new T[] {...}` in initializers, `Path.of` (Java 11) |
 | `A044`, `A059`, `N015` | `protected` in final classes, public static arrays, methods named like their class |
 | `T001`–`T062` (13 rules) | tests: JUnit 4/5 tests that do not run, mixed JUnit versions, swallowed or swapped assertions, simpler JUnit and AssertJ assertions, Mockito misuse |
-| `L002`–`L009` | logging: foreign logger class, placeholder count, exception not last, guard level |
+| `L002`–`L009` | logging: foreign logger class, placeholder count, exception not last, guard level (placeholder count and exception position also for JBoss Logging and Quarkus's `Log`, per format style) |
 | `K001`–`K058` (13 rules) | concurrency: `Thread.run()`, threads never started, `wait()` outside loops, locks without `try`/`finally`, `synchronized` on non-final fields or boxed values, static formatters, ... |
 | `V008`, `V014` | hard-coded crypto keys, Unicode bidi control characters |
 | `A020`, `A101`, `B148`, `B174`, `L008`, `S030`, `S155` | issues SonarQube also reports: public constructors of abstract classes, commented-out code, `now()` without time zone, `return null` for collections, concatenated log messages, unnecessary default constructors, `collect(Collectors.toList())` (Java 16) |
-| `A065`, `M038`, `R001`, `S165`, `S188`, `S189` | from GitHub issues: methods that always return the same constant, `"...".formatted` instead of `String.format` (Java 15), `@NotNull`/`@NotEmpty` on REST path parameters, `opt.get()` in a lambda of `opt.map(...)` and the like, record accessors that only return their component, `Stream.of(a, b)` instead of `Arrays.stream(new T[] {a, b})` or `Arrays.asList(a, b).stream()` |
+| `A065`, `M038`, `R001`, `S165`, `S188`, `S189`, `L012` | from GitHub issues: methods that always return the same constant, `"...".formatted` instead of `String.format` (Java 15), `@NotNull`/`@NotEmpty` on REST path parameters, `opt.get()` in a lambda of `opt.map(...)` and the like, record accessors that only return their component, `Stream.of(a, b)` instead of `Arrays.stream(new T[] {a, b})` or `Arrays.asList(a, b).stream()`, unescaped `'` in `MessageFormat` patterns of JBoss Logging and Quarkus `Log.infov(...)` calls |
 
 The other rules are the remaining Checkstyle checks, with Checkstyle's default properties and limits, and PMD rules
 (B016–B019, B022, B028, S004, S005, S010, S019, A010, A011, C022) with PMD's defaults:
@@ -134,8 +134,8 @@ Options:
   multi-catch (M010), and among the rules from further tools `x % 2 != 0` (B090), `L` suffixes against overflow
   (B093), `throw` for exceptions created but not thrown (B219), `@Test` for JUnit 3 style methods (T001),
   `start()` for `Thread.run()` (K001), `protected` constructors in abstract classes (A020), deleting commented-out
-  code (A101), `List.of()` instead of `return null` (B174), `{}` placeholders instead of concatenated log messages
-  (L008), `Stream.toList()`, whose list is unmodifiable (S155), and the lambda parameter for `field.get()` in a
+  code (A101), `List.of()` instead of `return null` (B174), `{}` placeholders (`%s` with `infof` for JBoss Logging and Quarkus's
+  `Log`) instead of concatenated log messages (L008), `Stream.toList()`, whose list is unmodifiable (S155), and the lambda parameter for `field.get()` in a
   lambda of `field.map(...)` (S165). Review their changes.
 - `--select` and `--ignore` take comma-separated code prefixes (`--select B,S001`); `--select ALL` checks all rules,
   `--extend-select` adds rules to the selected or default set.

@@ -7,20 +7,35 @@
 //! result is surely meant: the message is a constant with one placeholder less than arguments (so the exception
 //! took the place of a value), the arguments after the exception are known not to be throwables, and moving does not
 //! reorder side effects (all moved arguments are names or literals) or comments.
+//!
+//! JBoss Logging's `Logger` and Quarkus's static `io.quarkus.logging.Log` (GitHub issue #60, see `shared::log_call`)
+//! take the exception first instead: `Log.errorf(e, "failed %s", id)`. For their formatting methods (`infof`,
+//! `infov` and the like) it reports a throwable among the format's arguments, as they format it like any value and
+//! log no stack trace, if the format refers to one argument less than given (so the throwable took no specifier's
+//! place). Safe fix: moves the exception before the format, under the same conditions as above. Their plain
+//! methods (`error(Object, Throwable)`) take the exception last and are left out.
 
-use crate::lint::logging::shared::{Api, Kind, count_placeholders, kind, log_call};
+use crate::lint::logging::shared::{
+    Kind, LogCall, Style, count_arguments, count_placeholders, kind, log_call, message_index,
+};
 use crate::lint::tree::{Context, constant_string, strip_parens};
 use crate::lint::{Diagnostic, Edit, Rule};
 use jtk_parser::ast::{K, Tree};
 
 pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
     let Some(call) = log_call(tree, &context.ancestors, context) else { return };
-    if call.api == Api::Jul || call.args.len() < 3 {
-        return;
-    }
     let mut ancestors = context.ancestors.clone();
     ancestors.push(tree);
-    let kinds: Vec<Kind> = call.args.iter().map(|a| kind(a, &ancestors, context)).collect();
+    match call.style {
+        Style::Braces if call.args.len() >= 3 => check_last(&call, &ancestors, context, diagnostics),
+        Style::Printf | Style::MessageFormat => check_first(&call, &ancestors, context, diagnostics),
+        _ => {}
+    }
+}
+
+/// SLF4J and Log4j 2: the exception belongs last.
+fn check_last(call: &LogCall, ancestors: &[&Tree], context: &Context, diagnostics: &mut Vec<Diagnostic>) {
+    let kinds: Vec<Kind> = call.args.iter().map(|a| kind(a, ancestors, context)).collect();
     let last = kinds.len() - 1;
     let Some(index) = (1..last).find(|&i| kinds[i] == Kind::Throwable) else { return };
     let throwable = &call.args[index];
@@ -50,4 +65,34 @@ fn is_name_or_literal(tree: &Tree) -> bool {
         K::MemberSelect { expr, .. } => is_name_or_literal(expr),
         _ => false,
     }
+}
+
+/// JBoss Logging's `infof` and `infov`: the exception belongs first, before the format; among the format's arguments
+/// it is formatted like any value.
+fn check_first(call: &LogCall, ancestors: &[&Tree], context: &Context, diagnostics: &mut Vec<Diagnostic>) {
+    if message_index(call, ancestors, context) != 0 {
+        return;
+    }
+    let Some((format, values)) = call.args.split_first() else { return };
+    let arguments = constant_string(format, context.text).and_then(|f| count_arguments(call.style, &f));
+    if arguments.is_none_or(|a| a + 1 != values.len()) {
+        return;
+    }
+    let kinds: Vec<Kind> = values.iter().map(|v| kind(v, ancestors, context)).collect();
+    let Some(index) = kinds.iter().position(|k| *k == Kind::Throwable) else { return };
+    let throwable = &values[index];
+    let diagnostic = Diagnostic::new(Rule::ThrowableNotLast, throwable.start, "exception is not the first argument");
+    // The exception and the arguments before it, from the format on, each move one place to the right.
+    let moved = &call.args[..=index + 1];
+    let fixable = kinds.iter().enumerate().all(|(i, k)| i == index || matches!(k, Kind::Other { .. }))
+        && moved.iter().all(is_name_or_literal)
+        && !context.tokens().has_comment(format.start..throwable.end);
+    if !fixable {
+        diagnostics.push(diagnostic);
+        return;
+    }
+    let source = |t: &Tree| context.source(t).to_string();
+    let mut edits = vec![Edit::new(format.start..format.end, source(throwable))];
+    edits.extend(moved.windows(2).map(|pair| Edit::new(pair[1].start..pair[1].end, source(&pair[0]))));
+    diagnostics.push(diagnostic.with_fix(edits));
 }
