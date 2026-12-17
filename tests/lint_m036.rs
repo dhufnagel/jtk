@@ -1,4 +1,4 @@
-//! M036: `List.of`, `Set.of` and `Map.of` instead of the `Collections` helpers (GitHub issue #40).
+//! M036: `Collections` helpers instead of `List.of`, `Set.of` and `Map.of` (GitHub issue #40).
 
 mod common;
 use common::{fixed, messages, unsafe_fixed, violations, violations_in_java};
@@ -164,7 +164,6 @@ fn unmodifiable_copies_of_listed_elements_are_reported_with_an_unsafe_fix() {
 #[test]
 fn copies_that_may_differ_are_not_reported_or_not_fixed() {
     for code in [
-        "Collections.unmodifiableList(Arrays.asList(array))",
         "Collections.unmodifiableList(Arrays.asList(null))",
         "Collections.unmodifiableList(list)",
         "Collections.unmodifiableList(new ArrayList<>(list))",
@@ -224,4 +223,43 @@ fn nested_calls_are_fixed_in_rounds() {
         )
     );
     assert_eq!(unsafe_fixed("M036", &result), result);
+}
+
+#[test]
+fn singletons_of_arrays_are_not_fixed() {
+    let source = class(
+        "import java.util.Collections;\n",
+        "String[] array = {\"x\"};\n        return Collections.singletonList(array) + Collections.singleton(new int[] {1})\n            + Collections.singletonList((Object[]) a);",
+    );
+
+    assert_eq!(violations("M036", &source).len(), 3);
+    assert_eq!(unsafe_fixed("M036", &source), source);
+}
+
+#[test]
+fn a_wrapped_list_of_an_array_lists_its_elements_like_list_of() {
+    let source =
+        class(WRAPPER_IMPORTS, "String[] array = {}; return Collections.unmodifiableList(Arrays.asList(array));");
+
+    assert_eq!(
+        unsafe_fixed("M036", &source),
+        class(&format!("{WRAPPER_IMPORTS}import java.util.List;\n"), "String[] array = {}; return List.of(array);")
+    );
+}
+
+#[test]
+fn arrays_as_list_alone_is_not_reported() {
+    let source = class(WRAPPER_IMPORTS, "return Arrays.asList(a, b);");
+
+    assert!(violations("M036", &source).is_empty());
+}
+
+#[test]
+fn an_on_demand_import_provides_the_factory_once_the_file_uses_its_simple_name() {
+    let source = class("import java.util.*;\n", "Set<?> s = Collections.singleton(a); return Collections.emptyList();");
+
+    assert_eq!(
+        unsafe_fixed("M036", &source),
+        class("import java.util.*;\nimport java.util.List;\n", "Set<?> s = Set.of(a); return List.of();")
+    );
 }

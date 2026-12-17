@@ -9,9 +9,8 @@
 //! - `Collections.unmodifiableList(Arrays.asList(a, b))` and `unmodifiableList(new ArrayList<>(Arrays.asList(a, b)))`
 //!   instead of `List.of(a, b)`, and `unmodifiableSet(new HashSet<>(Arrays.asList(a, b)))` instead of
 //!   `Set.of(a, b)`. `Arrays` must be `java.util.Arrays`, the copy a plain `java.util.ArrayList` or
-//!   `java.util.HashSet` (other sets keep an order or sort). A single argument of `Arrays.asList` must certainly be no
-//!   array (a literal, `new C(...)` or a variable declared with another type), as `asList` lists the elements of an
-//!   array while `List.of` takes it as its one element.
+//!   `java.util.HashSet` (other sets keep an order or sort). Like `Arrays.asList(array)`, `List.of(array)` lists the
+//!   elements of an object array and takes a primitive array as its one element.
 //!
 //! Not reported: calls with a literal `null` element, which the factories reject; statically imported helpers;
 //! `Collections.EMPTY_LIST` and the like (raw constants, M035); helpers without a factory (`emptySortedSet()`,
@@ -22,18 +21,23 @@
 //! or of `Arrays.<T>asList`, so that the type of the result stays the same. Unsafe even for `emptyList()` and for
 //! non-null elements: the collections of the factories throw a `NullPointerException` on `contains(null)`,
 //! `indexOf(null)`, `containsKey(null)` and the like, where those of `Collections` return false or -1, and they
-//! reject null elements that variables may hold at run time. `Set.of` throws on duplicate elements: there is no fix if
-//! two elements are written alike, and duplicate values of different expressions are another reason why the fix is
-//! unsafe. Also no fix with comments in the replaced code outside the elements. `List`, `Set` and `Map` are written by
-//! their simple name if it refers to them, else imported like S189 imports `Stream`, or written qualified where the
-//! simple name may refer to another type (`java.awt.List`). Imports of `Collections`, `Arrays`, `ArrayList` or
+//! reject null elements that variables may hold at run time. This deviates from issue #40, which calls the fix safe
+//! for non-null literals and `new` expressions: their collections still differ on `contains(null)`. `Set.of` throws
+//! on duplicate elements: there is no fix if two elements are written alike, and duplicate values of different
+//! expressions are another reason why the fix is unsafe, as is the iteration order of `Set.of`, which changes from
+//! run to run, unlike that of a `HashSet`. No fix for `singletonList(x)` and `singleton(x)` if `x` is an array (an
+//! array creation, a cast to an array type or a variable declared with an array type): `List.of(array)` lists the
+//! elements of the array instead of the array itself; other expressions of an array type are left to the review of
+//! the unsafe fix. Also no fix with comments in the replaced code outside the elements. `List`, `Set` and `Map` are
+//! written by their simple name if it refers to them, else imported like S189 imports `Stream`, or written qualified
+//! where the simple name may refer to another type (`java.awt.List`). Imports of `Collections`, `Arrays`, `ArrayList` or
 //! `HashSet` that become unused are left to the formatter, which removes unused imports.
 //!
 //! B174 (`return null` instead of an empty collection) also writes `List.of()` and the like; it reports `null`, not the
 //! helpers, so the rules do not overlap.
 
 use crate::lint::class_reference::class_name;
-use crate::lint::declarations::is_certainly_no_array;
+use crate::lint::declarations::{Declared, declaration};
 use crate::lint::names::{names_type, simple_name};
 use crate::lint::tree::{Context, strip_parens};
 use crate::lint::{Diagnostic, Edit, Rule};
@@ -78,7 +82,7 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     let K::MethodInvocation { select, type_args, args } = &tree.kind else { return };
     let K::MemberSelect { expr: qualifier, name } = &select.kind else { return };
     let Some(unit) = context.ancestors.first() else { return };
-    let replaced = helper(tree, name, type_args, args).or_else(|| wrapper(tree, name, type_args, args, context));
+    let replaced = helper(tree, name, type_args, args, context).or_else(|| wrapper(name, type_args, args, context));
     let Some(replaced) = replaced else { return };
     let has_null = replaced.elements.iter().any(|e| matches!(strip_parens(e).kind, K::Literal(LitKind::Null)));
     if has_null || !names_type(qualifier, COLLECTIONS, unit) {
@@ -99,7 +103,13 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
 }
 
 /// `Collections.emptyList()`, `Collections.singletonList(x)` and the like.
-fn helper<'t>(call: &Tree, name: &str, type_args: &'t [Tree], args: &'t [Tree]) -> Option<Replaced<'t>> {
+fn helper<'t>(
+    call: &Tree,
+    name: &str,
+    type_args: &'t [Tree],
+    args: &'t [Tree],
+    context: &Context,
+) -> Option<Replaced<'t>> {
     let (_, _, factory) = HELPERS.iter().find(|(helper, count, _)| *helper == name && *count == args.len())?;
     let dots = if args.is_empty() { "" } else { "..." };
     Some(Replaced {
@@ -108,19 +118,14 @@ fn helper<'t>(call: &Tree, name: &str, type_args: &'t [Tree], args: &'t [Tree]) 
         type_args,
         elements: args,
         elements_range: elements_range(args, call),
-        fixable: true,
+        // `Map.of(k, v)` has no variable arity.
+        fixable: !matches!(args, [single] if is_array(single, call, context)),
     })
 }
 
 /// `Collections.unmodifiableList(Arrays.asList(...))`, `Collections.unmodifiableSet(new HashSet<>(Arrays.asList(...)))`
-/// and the like, with listed elements that are certainly not a single array.
-fn wrapper<'t>(
-    call: &'t Tree,
-    name: &str,
-    type_args: &'t [Tree],
-    args: &'t [Tree],
-    context: &Context<'t>,
-) -> Option<Replaced<'t>> {
+/// and the like.
+fn wrapper<'t>(name: &str, type_args: &'t [Tree], args: &'t [Tree], context: &Context<'t>) -> Option<Replaced<'t>> {
     let (_, copy, factory) = WRAPPERS.iter().find(|(wrapper, _, _)| *wrapper == name)?;
     let [wrapped] = args else { return None };
     let unit = context.ancestors.first()?;
@@ -141,7 +146,7 @@ fn wrapper<'t>(
     };
     let K::MethodInvocation { select, type_args: list_type_args, args: elements } = &list.kind else { return None };
     let K::MemberSelect { expr: arrays, name: as_list } = &select.kind else { return None };
-    if as_list != "asList" || !names_type(arrays, ARRAYS, unit) || !lists_elements(elements, call, context) {
+    if as_list != "asList" || !names_type(arrays, ARRAYS, unit) {
         return None;
     }
     let copied = match copy_type_args {
@@ -163,12 +168,18 @@ fn wrapper<'t>(
     })
 }
 
-/// Whether the arguments of `Arrays.asList` are its elements: not a single array (or `null`) whose elements `asList`
-/// would list, but `List.of` would take as its one element.
-fn lists_elements(args: &[Tree], call: &Tree, context: &Context) -> bool {
-    match args {
-        [single] => is_certainly_no_array(single, call, context),
-        _ => true,
+/// Whether the expression is or may well be an array: an array creation, a cast to an array type, or a variable
+/// declared with an array type. `List.of(array)` and `Set.of(array)` take its elements, where `singletonList(array)`
+/// and `singleton(array)` take the array as their one element.
+fn is_array(expression: &Tree, call: &Tree, context: &Context) -> bool {
+    match &strip_parens(expression).kind {
+        K::NewArray { .. } => true,
+        K::Cast { ty, .. } => matches!(ty.kind, K::ArrayType { .. }),
+        K::Ident(name) => match declaration(call, &context.ancestors, name, context) {
+            Some(Declared::Var(var)) => var.ty.as_deref().is_some_and(|ty| matches!(ty.kind, K::ArrayType { .. })),
+            _ => false,
+        },
+        _ => false,
     }
 }
 

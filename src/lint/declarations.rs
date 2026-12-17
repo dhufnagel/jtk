@@ -3,7 +3,7 @@
 
 use crate::lint::names::has_annotation_of_type;
 use crate::lint::tree::Context;
-use jtk_parser::ast::{ClassDecl, ClassKind, K, LitKind, Tree, VarDecl};
+use jtk_parser::ast::{ClassDecl, ClassKind, K, Tree, VarDecl};
 
 pub(in crate::lint) const LOMBOK_SLF4J: &str = "lombok.extern.slf4j.Slf4j";
 pub(in crate::lint) const LOMBOK_LOG4J2: &str = "lombok.extern.log4j.Log4j2";
@@ -132,25 +132,4 @@ fn usable(var: &VarDecl) -> bool {
 fn parameter<'t>(param: &'t VarDecl, context: &Context) -> Option<Declared<'t>> {
     let is_variable_arity = context.tokens().previous(param.name_pos).is_some_and(|t| &context.text[t] == "...");
     (usable(param) && !is_variable_arity).then_some(Declared::Var(param))
-}
-
-/// Whether the expression's type is known not to be an array type: a literal other than `null`, the creation of an
-/// object, or a variable declared with another type.
-pub(in crate::lint) fn is_certainly_no_array(expression: &Tree, call: &Tree, context: &Context) -> bool {
-    match &expression.kind {
-        K::Literal(kind) => *kind != LitKind::Null,
-        K::NewClass { .. } => true,
-        K::Ident(name) => declared_variable(name, call, context)
-            .and_then(|var| var.ty.as_deref())
-            .is_some_and(|ty| !matches!(ty.kind, K::ArrayType { .. })),
-        _ => false,
-    }
-}
-
-/// The declaration of the local variable, parameter or field `name` used in `call`, if [`declaration`] finds one.
-pub(in crate::lint) fn declared_variable<'t>(name: &str, call: &'t Tree, context: &Context<'t>) -> Option<&'t VarDecl> {
-    match declaration(call, &context.ancestors, name, context) {
-        Some(Declared::Var(var)) => Some(var),
-        _ => None,
-    }
 }

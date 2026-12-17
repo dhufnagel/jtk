@@ -312,7 +312,6 @@ impl Rule {
             Rule::PathOf => 11,
             Rule::CollectorToList => 16,
             Rule::ReturnNullCollection => 9,
-            Rule::CollectionFactory => 9,
             Rule::DiamondOperator => 7,
             Rule::EnhancedSwitch => 14,
             Rule::UseVar => 10,
@@ -322,6 +321,7 @@ impl Rule {
             Rule::SealedPermits | Rule::UnnecessaryPermits => 17,
             Rule::WhenGuard | Rule::RecordPatternTypeArguments => 21,
             Rule::UnnamedVariable => 22,
+            Rule::CollectionFactory => 9,
             _ => 1,
         }
     }
