@@ -108,6 +108,10 @@ pub struct RuleOptions {
     pub package_type_constraint: PackageTypeConstraint,
     #[serde(rename = "X011")]
     pub import_control: ImportControl,
+    #[serde(rename = "M049")]
+    pub legacy_date_time: LegacyDateTime,
+    #[serde(rename = "A056")]
+    pub primitive_time_value: PrimitiveTimeValue,
 }
 
 impl Default for RuleOptions {
@@ -161,6 +165,8 @@ impl Default for RuleOptions {
             required_supertype: RequiredSupertype::default(),
             package_type_constraint: PackageTypeConstraint::default(),
             import_control: ImportControl::default(),
+            legacy_date_time: LegacyDateTime::default(),
+            primitive_time_value: PrimitiveTimeValue::default(),
         }
     }
 }
@@ -172,6 +178,36 @@ pub struct NoFinalField {
     /// The annotations, by qualified name, of the classes whose fields are checked, such as CDI scopes; all classes
     /// if empty.
     pub only_annotated: Vec<String>,
+}
+
+/// The option `ignore-annotated` of M049, asked for in GitHub issue #36.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct LegacyDateTime {
+    /// The annotations, by qualified name, of the declarations to skip together with what they enclose, such as JPA
+    /// mappings of legacy columns. A configured list replaces the default.
+    pub ignore_annotated: Vec<String>,
+}
+
+impl Default for LegacyDateTime {
+    fn default() -> Self {
+        LegacyDateTime { ignore_annotated: strings(&["jakarta.persistence.Temporal", "javax.persistence.Temporal"]) }
+    }
+}
+
+/// The option `suffixes` of A056, asked for in GitHub issue #36.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct PrimitiveTimeValue {
+    /// The suffixes, in camel case, of the names of variables that hold a time value: `Ms` matches `timeoutMs`,
+    /// `TIMEOUT_MS`, `timeout_ms` and `ms`.
+    pub suffixes: Vec<String>,
+}
+
+impl Default for PrimitiveTimeValue {
+    fn default() -> Self {
+        PrimitiveTimeValue { suffixes: strings(&["Ms", "Millis", "Seconds", "Nanos"]) }
+    }
 }
 
 /// The most of something a rule allows.

@@ -24,6 +24,8 @@ mod when_guard;
 mod path_of;
 mod string_formatted;
 
+mod legacy_date_time;
+
 use super::Rule;
 use jtk_parser::ast::Tag;
 
@@ -55,4 +57,18 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
         no_final_local_variable::check,
     ),
     (Rule::NoFinalField, &[Tag::Vars], no_final_field::check),
+    (
+        Rule::LegacyDateTime,
+        &[
+            Tag::Vars,
+            Tag::Var,
+            Tag::Method,
+            Tag::ForEach,
+            Tag::Lambda,
+            Tag::Class,
+            Tag::NewClass,
+            Tag::MethodInvocation,
+        ],
+        legacy_date_time::check,
+    ),
 ];

@@ -1711,3 +1711,33 @@ fn package_type_constraint_option_errors() {
         assert!(err.contains(error), "{options}: {err}");
     }
 }
+
+#[test]
+fn legacy_date_time_ignore_annotated() {
+    let source = r#"import jakarta.persistence.Entity;
+import jakarta.persistence.Temporal;
+import java.util.Date;
+
+@Entity
+class Order {
+    Date created;
+}
+
+class Dto {
+    @Temporal Date created;
+}
+"#;
+    let config = "[lint]\nselect = [\"M049\"]\n\n[lint.options]\nM049 = { ignore-annotated = [\"jakarta.persistence.Entity\"] }\n";
+    let d = Dir::new("legacy-date-time", &[("jtk.toml", config), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["11"], "{out}");
+}
+
+#[test]
+fn primitive_time_value_suffixes() {
+    let source = "class A {\n    long timeoutMs;\n    long delayMinutes;\n}\n";
+    let config = "[lint]\nselect = [\"A056\"]\n\n[lint.options]\nA056 = { suffixes = [\"Minutes\"] }\n";
+    let d = Dir::new("primitive-time-value", &[("jtk.toml", config), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["3"], "{out}");
+}

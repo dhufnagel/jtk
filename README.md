@@ -89,6 +89,7 @@ runs, chosen for few false alarms:
 | `V008`, `V014` | hard-coded crypto keys, Unicode bidi control characters |
 | `A020`, `A101`, `B148`, `B174`, `L008`, `S030`, `S155` | issues SonarQube also reports: public constructors of abstract classes, commented-out code, `now()` without time zone, `return null` for collections, concatenated log messages, unnecessary default constructors, `collect(Collectors.toList())` (Java 16) |
 | `A065`, `E007`, `E008`, `J001`, `L012`, `M038`, `R001`, `R004`, `S165`, `S188`, `S189`, `T006` | from GitHub issues: methods that always return the same constant, `catch` clauses that only rethrow the caught exception (fix removes them), exceptions wrapped in a new instance of the same type, JPA enum attributes persisted by their ordinal (without `@Enumerated(EnumType.STRING)`), unescaped `'` in `MessageFormat` patterns of JBoss Logging and Quarkus `Log.infov(...)` calls, `"...".formatted` instead of `String.format` (Java 15), `@NotNull`/`@NotEmpty` on REST path parameters, `@QueryParam`, `@PathParam`, `@HeaderParam` and the like instead of `@RestQuery`, `@RestPath`, `@RestHeader`, ... in files that import from Quarkus REST, `opt.get()` in a lambda of `opt.map(...)` and the like, record accessors that only return their component, `Stream.of(a, b)` instead of `Arrays.stream(new T[] {a, b})` or `Arrays.asList(a, b).stream()`, `public` or `protected` JUnit 5 test classes, `@Nested` classes, test and lifecycle methods, which JUnit runs package-private |
+| `M049` | from GitHub issues: `java.util.Date`, `Calendar`, `TimeZone`, `SimpleDateFormat` and the like instead of `java.time` (Java 8), in declarations, constructor calls and static factories such as `Calendar.getInstance()`, without JPA `@Temporal` mappings |
 
 The other rules are the remaining Checkstyle checks, with Checkstyle's default properties and limits, and PMD rules
 (B016–B019, B022, B028, S004, S005, S010, S019, A010, A011, C022) with PMD's defaults:
@@ -118,6 +119,7 @@ The other rules are the remaining Checkstyle checks, with Checkstyle's default p
 | `J002` | JPA (Jakarta Persistence, `javax.persistence`): no-arg constructors of entities more visible than `protected`, optionally all public constructors |
 | `M062`–`M064` | from GitHub issues: `final` on parameters, local variables and instance fields, the opposites of `M011`, `M015` and `M012`, with fixes that remove it |
 | `T068` | JUnit 5 `@ParameterizedTest` without a `name` (or with an empty or default one), whose cases are reported as `[1] a, b` |
+| `A056` | from GitHub issues: time values in numbers, such as `long TIMEOUT_MS` or a `long` only passed to `Duration.ofMillis`, instead of `Duration` or `Instant` (Java 8) |
 
 Each module in `src/lint/` documents its rule. `scripts/compare-with-checkstyle.sh` compares the rules with their
 Checkstyle equivalents; on the Checkstyle test inputs, they report 99% of Checkstyle's violations on the same line.
@@ -254,6 +256,8 @@ Rules with parameters, with their defaults:
 | `J002` | `no-arg-visibility = "protected"`, the most visible access of the no-arg constructor of entities, embeddables and mapped superclasses (`public`, `protected`, `package-private` or `private`; Hibernate also works with `private`), not checked in abstract classes; `forbid-public = false`, whether all other public constructors are reported too |
 | `M064` | `only-annotated = []`, the annotations by qualified name of the classes whose fields are checked (all classes if empty), such as `"jakarta.enterprise.context.ApplicationScoped"`, matched as in `A002` |
 | `T068` | `allow-default-for-single-argument = false`; with `true`, parameterized tests with a single argument (one parameter besides an injected `TestInfo` or `TestReporter`) may keep the default name |
+| `M049` | `ignore-annotated = ["jakarta.persistence.Temporal", "javax.persistence.Temporal"]`, the annotations by qualified name, matched as in `A002`, of the classes, methods, fields and parameters skipped together with the code they enclose, such as JDBC or JPA mappings of legacy columns (`"jakarta.persistence.Entity"` skips whole entities); a configured list replaces the default |
+| `A056` | `suffixes = ["Ms", "Millis", "Seconds", "Nanos"]`, the name endings, in camel case, of numeric variables that hold a time value: `Ms` matches `timeoutMs`, `TIMEOUT_MS`, `timeout_ms`, `ms` and `MS`, not `items` |
 
 Violations are suppressed by `// jtk:ignore` or `// jtk:ignore[S001]` on their line, and by
 `@SuppressWarnings("jtk:S001")` on an enclosing declaration. Existing Checkstyle and PMD suppressions apply to the
