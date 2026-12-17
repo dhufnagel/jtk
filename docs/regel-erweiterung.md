@@ -79,7 +79,7 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 | B Fehlerquellen | 252 | B035–B286 | 19 |
 | E Exceptions und Ressourcen (neu) | 15 | E001–E015 | 0 |
 | S Vereinfachungen | 167 | S023–S189 | 12 |
-| M Modernisierung | 45 | M017–M061 | 2 |
+| M Modernisierung | 48 | M017–M064 | 2 |
 | P Performance (neu) | 49 | P001–P049 | 1 |
 | A Design und Aufbau | 91 | A018–A108 | 2 |
 | N Namen | 24 | N015–N038 | 1 |
@@ -91,9 +91,9 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 | L Logging (neu) | 12 | L001–L012 | 5 |
 | K Nebenläufigkeit (neu) | 64 | K001–K064 | 13 |
 | V Sicherheit (neu) | 14 | V001–V014 | 2 |
-| R REST (neu) | 3 | R001–R003 | 1 |
+| R REST (neu) | 5 | R001–R005 | 2 |
 | J JPA (neu) | 2 | J001–J002 | 1 |
-| **Summe** | **845** | | **70** |
+| **Summe** | **854** | | **73** |
 
 Regeln je Quelle (eine Regel zählt bei jedem Tool, aus dem sie stammt): IntelliJ IDEA Community 491, Error Prone 323, PMD 7 144, Apache NetBeans java.hints 92, Picnic Error Prone Support 79, Palantir baseline-error-prone 52, Modernizer Maven Plugin 19, forbidden-apis 4, javac `-Xlint` 20, Eclipse JDT Compiler 21, Eclipse JDT Clean-Ups 11.
 
