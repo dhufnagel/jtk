@@ -89,6 +89,7 @@ runs, chosen for few false alarms:
 | `V008`, `V014` | hard-coded crypto keys, Unicode bidi control characters |
 | `A020`, `A101`, `B148`, `B174`, `L008`, `S030`, `S155` | issues SonarQube also reports: public constructors of abstract classes, commented-out code, `now()` without time zone, `return null` for collections, concatenated log messages, unnecessary default constructors, `collect(Collectors.toList())` (Java 16) |
 | `A065`, `M038`, `R001`, `S165`, `S188`, `S189` | from GitHub issues: methods that always return the same constant, `"...".formatted` instead of `String.format` (Java 15), `@NotNull`/`@NotEmpty` on REST path parameters, `opt.get()` in a lambda of `opt.map(...)` and the like, record accessors that only return their component, `Stream.of(a, b)` instead of `Arrays.stream(new T[] {a, b})` or `Arrays.asList(a, b).stream()` |
+| `J001` | JPA (Jakarta Persistence, `javax.persistence`): enum attributes of entities persisted by their ordinal, without `@Enumerated(EnumType.STRING)` |
 
 The other rules are the remaining Checkstyle checks, with Checkstyle's default properties and limits, and PMD rules
 (B016–B019, B022, B028, S004, S005, S010, S019, A010, A011, C022) with PMD's defaults:
@@ -120,6 +121,9 @@ given if there is none), and the templates and resources of the option `used-in`
 only. Annotated methods and the entry points of Jakarta EE and Quarkus are not reported: CDI observers, JAX-RS
 providers, JPA converters, servlets, `@RegisterForReflection` and `@TemplateData` classes, implementations of
 `@Path` interfaces, and getters and setters of the types that JSON-B or Jackson bind in REST resources.
+
+`J001` also reads the whole project, to know which attribute types are enums, when a checked file may declare a JPA
+entity; the language server knows only the enums of the file and of the JDK.
 
 `jtk`, `jtk lint` and `jtk check` take files and directories; in directories they check the `.java` files that no
 `.gitignore` file ignores. `jtk check` changes no files and so takes no fix options.

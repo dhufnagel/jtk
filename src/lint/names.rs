@@ -5,7 +5,7 @@
 //! [`has_plain_or_java_lang_override`]).
 
 use crate::lint::tree::for_each_descendant;
-use jtk_parser::ast::{K, Mods, Tree, VarDecl};
+use jtk_parser::ast::{ClassKind, K, Mods, Tree, VarDecl};
 
 /// The qualified name of a type, package, annotation or name expression without type arguments and annotations
 /// (`a.b.C<D>` is `a.b.C`, an import's `a.b.*` is `a.b.*`, `A.this` is `A.this`), or the name of a primitive type;
@@ -187,4 +187,23 @@ pub(in crate::lint) fn has_plain_or_java_lang_override(mods: &Mods) -> bool {
         K::Annotation { ty, .. } => matches!(qualified_name(ty).as_deref(), Some("Override" | "java.lang.Override")),
         _ => false,
     })
+}
+
+/// The top-level and member types the compilation unit declares, by qualified name (`a.b.Outer.Inner`), with their
+/// kinds. Local and anonymous classes are left out.
+pub(in crate::lint) fn declared_types(unit: &Tree) -> Vec<(String, ClassKind)> {
+    fn visit(types: &[Tree], prefix: &str, found: &mut Vec<(String, ClassKind)>) {
+        for tree in types {
+            if let K::Class(class) = &tree.kind {
+                let name = if prefix.is_empty() { class.name.clone() } else { format!("{prefix}.{}", class.name) };
+                visit(&class.members, &name, found);
+                found.push((name, class.kind));
+            }
+        }
+    }
+    let mut found = Vec::new();
+    if let K::CompilationUnit { types, .. } = &unit.kind {
+        visit(types, &package_name(unit), &mut found);
+    }
+    found
 }

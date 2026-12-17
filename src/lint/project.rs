@@ -1,11 +1,12 @@
-//! What rules that look beyond the checked file know about the project: the method names used in all its files.
+//! What rules that look beyond the checked file know about the project: the method names used in all its files, and
+//! the types they declare.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use super::bugs::UsedNames;
-use super::names::simple_name;
+use super::names::{declared_types, qualified_name, simple_name};
 use super::tree::for_each_descendant;
-use jtk_parser::ast::{K, LitKind, Tree};
+use jtk_parser::ast::{ClassKind, K, LitKind, Tree};
 
 /// The JAX-RS annotations of resource methods, whose return type is serialized and whose request body (the
 /// parameter without a parameter annotation) is deserialized.
@@ -51,6 +52,10 @@ pub struct ProjectIndex {
     /// the return types and request bodies of JAX-RS resource methods, and the classes given to `fromJson` and the
     /// like.
     json_types: HashSet<String>,
+    /// The top-level and member types declared in the project, by qualified name, and whether each is an enum.
+    types: HashMap<String, bool>,
+    /// The simple names of the types that a JPA attribute converter with `@Converter(autoApply = true)` converts.
+    auto_converted: HashSet<String>,
 }
 
 impl ProjectIndex {
@@ -59,7 +64,8 @@ impl ProjectIndex {
         crate::formatter::with_large_stack(|| {
             let Ok(unit) = jtk_parser::parser::parse(text) else { return ProjectIndex::default() };
             let used_methods = UsedNames::find(&unit, text).methods.into_iter().map(str::to_string).collect();
-            let mut index = ProjectIndex { used_methods, ..ProjectIndex::default() };
+            let types = declared_types(&unit).into_iter().map(|(name, kind)| (name, kind == ClassKind::Enum)).collect();
+            let mut index = ProjectIndex { used_methods, types, ..ProjectIndex::default() };
             index.visit(&unit, text);
             index
         })
@@ -79,6 +85,8 @@ impl ProjectIndex {
             merged.resource_words.extend(index.resource_words);
             merged.json_types.extend(index.json_types);
             merged.annotated_abstract_methods.extend(index.annotated_abstract_methods);
+            merged.types.extend(index.types);
+            merged.auto_converted.extend(index.auto_converted);
         }
         merged
     }
@@ -100,8 +108,24 @@ impl ProjectIndex {
         self.annotated_abstract_methods.contains(name)
     }
 
+    /// Whether the type of the qualified name (`a.b.Outer.Inner`) is an enum; `None` if the project declares no type of
+    /// that name.
+    pub(super) fn is_enum(&self, qualified: &str) -> Option<bool> {
+        self.types.get(qualified).copied()
+    }
+
+    /// Whether an attribute converter with `@Converter(autoApply = true)` converts a type of the simple name.
+    pub(super) fn is_auto_converted(&self, simple: &str) -> bool {
+        self.auto_converted.contains(simple)
+    }
+
     fn visit(&mut self, unit: &Tree, text: &str) {
         for_each_descendant(unit, &mut |tree, _| {
+            if let K::Class(class) = &tree.kind
+                && is_auto_applied_converter(&class.mods.annotations, text)
+            {
+                self.auto_converted.extend(class.implements.iter().filter_map(converted_type));
+            }
             if let K::Method(method) = &tree.kind
                 && method.body.is_none()
                 && !method.mods.annotations.is_empty()
@@ -137,6 +161,30 @@ impl ProjectIndex {
             true
         });
     }
+}
+
+/// Whether one of the annotations is `@Converter(autoApply = true)`, by simple name.
+fn is_auto_applied_converter(annotations: &[Tree], text: &str) -> bool {
+    annotations.iter().any(|annotation| match &annotation.kind {
+        K::Annotation { ty, args } => {
+            qualified_name(ty).is_some_and(|name| simple_name(&name) == "Converter")
+                && args.iter().any(|arg| {
+                    matches!(&arg.kind, K::Assign { lhs, rhs, .. }
+                        if matches!(&lhs.kind, K::Ident(name) if name == "autoApply")
+                            && &text[rhs.start..rhs.end] == "true")
+                })
+        }
+        _ => false,
+    })
+}
+
+/// The simple name of the type that an implemented `AttributeConverter<X, Y>` converts: `X`.
+fn converted_type(implemented: &Tree) -> Option<String> {
+    let K::Parameterized { base, args } = &implemented.kind else { return None };
+    if simple_name(&qualified_name(base)?) != "AttributeConverter" {
+        return None;
+    }
+    Some(simple_name(&qualified_name(args.first()?)?).to_string())
 }
 
 /// The property of a getter as templates name it: `name` for `getName` and `isName`.

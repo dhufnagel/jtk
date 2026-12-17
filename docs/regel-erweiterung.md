@@ -60,6 +60,8 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 
 **Nachtrag 15.12.2026:** M038 (`String.format` statt `formatted`, GitHub-Issue #39) ist umgesetzt und laut Issue im Standard-Set, obwohl der Katalog sie nicht mit ★ markiert. Wie im Katalog gilt sie ab Java 15 und meldet nur Aufrufe mit einem String-Literal oder Textblock als Format: `s.formatted(a)` liest sich, als würde `s` formatiert, und Verkettungen oder Casts bräuchten Klammern. Aufrufe mit `Locale` und statisch importiertes `format(...)` bleiben ungemeldet; der Fix ist sicher.
 
+**Nachtrag 17.12.2026:** Neue Kategorie **J** JPA (Jakarta Persistence und `javax.persistence`, Hibernate), Modul `src/lint/jpa.rs`. J001 (Enum-Attribut wird über seine Ordinalzahl gespeichert, GitHub-Issue #31) ist umgesetzt und laut Issue im Standard-Set: gemeldet werden `@Enumerated` ohne Argument oder mit `ORDINAL` und Felder von Entities, Embeddables und Mapped Superclasses ohne `@Enumerated`, deren Typ ein Enum ist. Ob ein Typ ein Enum ist, weiß die Regel aus der Datei, aus den Typen des ganzen Projekts (Stufe 3, wie B285; der Language Server kennt nur die Datei) und für gängige JDK-Enums (`DayOfWeek`, `TimeUnit`, …); unbekannte Typen meldet sie nicht. Ausgenommen sind `@Transient`, `@Convert`, Hibernates `@Type`/`@JdbcType`/`@JdbcTypeCode`, Typen eines Konverters mit `@Converter(autoApply = true)` und Klassen mit Property-Zugriff. Der Fix ist unsicher, weil er das gespeicherte Format ändert. Neue J-Regeln beginnen bei J002.
+
 | Kategorie | Neue Regeln | Codes | ★ |
 |---|---:|---|---:|
 | B Fehlerquellen | 252 | B035–B286 | 19 |
@@ -78,13 +80,14 @@ Die Einstufung ist eine Schätzung aus den Regelbeschreibungen, nicht aus einer 
 | K Nebenläufigkeit (neu) | 64 | K001–K064 | 13 |
 | V Sicherheit (neu) | 14 | V001–V014 | 2 |
 | R REST (neu) | 3 | R001–R003 | 1 |
+| J JPA (neu) | 1 | J001 | 1 |
 | **Summe** | **845** | | **70** |
 
 Regeln je Quelle (eine Regel zählt bei jedem Tool, aus dem sie stammt): IntelliJ IDEA Community 491, Error Prone 323, PMD 7 144, Apache NetBeans java.hints 92, Picnic Error Prone Support 79, Palantir baseline-error-prone 52, Modernizer Maven Plugin 19, forbidden-apis 4, javac `-Xlint` 20, Eclipse JDT Compiler 21, Eclipse JDT Clean-Ups 11.
 
 Legende: **Stufe** 1 = rein syntaktisch, 2 = Symboltabelle der Datei bzw. Import-Auflösung, 3 = Namen aller Dateien des Projekts (nur `jtk lint`, `jtk check` und `jtk`, nicht der Language Server), 2* = nur für Ausdrücke mit lokal bekanntem Typ (Literal, `new X()`, lokal deklarierte Variable, Feld, Parameter), also mit geringerer Trefferquote als im Original, aber ohne Fehlalarme. **Fix** ✅ sicher, ⚠️ unsicher (nur mit `--unsafe-fixes`), – keiner. **★** Kandidat für das Standard-Regelset. **Herkunft** nennt alle Tools und Regelnamen, aus denen die Regel zusammengeführt ist.
 
-Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T** Tests (JUnit 4/5, TestNG, AssertJ, Hamcrest, Mockito), **L** Logging (SLF4J, Log4j 2, java.util.logging), **K** Nebenläufigkeit, **V** Sicherheit, **R** REST (Jakarta REST, Quarkus REST).
+Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T** Tests (JUnit 4/5, TestNG, AssertJ, Hamcrest, Mockito), **L** Logging (SLF4J, Log4j 2, java.util.logging), **K** Nebenläufigkeit, **V** Sicherheit, **R** REST (Jakarta REST, Quarkus REST), **J** JPA (Jakarta Persistence, `javax.persistence`, Hibernate).
 
 ## 3. Regeln
 
@@ -1012,6 +1015,12 @@ Neue Kategorien: **E** Exception- und Ressourcen-Design, **P** Performance, **T*
 | R001 | Redundante Not-null-Bedingung auf Pfadparameter ★ ✅ umgesetzt | 2 | ✅ | GitHub-Issue #20 | `Item get(@RestPath @NotNull UUID id)` | `@NotEmpty` nur bei Template ohne Regex, `@NotBlank` nie (`%20`); `@NotNull` nicht, wenn alle `@Path` in Sicht (Methode und deklarierende Klasse) konstant sind, die Methode kein `@Path` erben kann und keines das Template deklariert; nicht in REST-Clients |
 | R002 | Name eines Query-Parameters entspricht nicht dem Muster ✅ umgesetzt | 2 | – | GitHub-Issue #19 | `List<Item> list(@RestQuery("page_size") int pageSize)` | Optionen `pattern` (ganzer Name, Standard `[a-z][a-zA-Z0-9]*`) und `ignore-annotated` (Standard `@RegisterRestClient`); nur explizite Namen von `@RestQuery`/`@QueryParam`, auch Felder, Record-Komponenten (Bean-Parameter), Setter und Text-Blöcke; nicht im Standard-Set |
 | R003 | Pfadsegment passt nicht auf das Muster ✅ umgesetzt | 1 | – | GitHub-Issue #61 | `@Path("/serviceItems/{itemId}")` → `/service-items/{itemId}` | Optionen `pattern` (Standard kebab-case) und `ignore-annotated` (Standard `@RegisterRestClient`); Templates und gemischte Segmente (`v{version}`) übersprungen, `}` ohne `{` ist Text; auch Text-Blöcke; nicht im Standard-Set |
+
+### J: JPA (neu)
+
+| Code | Regel | Stufe | Fix | Herkunft | Beispiel | Hinweis |
+|---|---|---|---|---|---|---|
+| J001 | Enum-Attribut wird über seine Ordinalzahl gespeichert ★ ✅ umgesetzt | 3 | ⚠️ | GitHub-Issue #31 | `@Entity class Payment { PaymentType type; }` | `@Enumerated` ohne Argument oder mit `ORDINAL` immer; ohne `@Enumerated` nur, wenn der Typ als Enum bekannt ist (Datei, Projekt, JDK-Enums), auch `@ElementCollection` von Enums; nicht `@Transient`, `@Convert`, Hibernate-`@Type`/`@JdbcType(Code)`, Auto-Apply-Konverter, Property-Zugriff; Fix ergänzt `@Enumerated(EnumType.STRING)` |
 
 ## 4. Durch bestehende jtk-Regeln abgedeckt
 
