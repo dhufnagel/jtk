@@ -4,6 +4,9 @@
 //! - M016: a `permits` clause that only names types declared in the same file (Checkstyle UnnecessaryPermitsClause):
 //!   the compiler infers it. As in Checkstyle, types are compared by simple name with all classes, interfaces, enums
 //!   and records of the file. The fix removes the clause.
+//!
+//! The two are opposites when the subtypes are declared in the same file, so only one of them is selected (see
+//! `Rule::OPPOSITES`); with neither named by its full code, M014 wins.
 
 use crate::lint::tree::{Context, for_each_descendant};
 use crate::lint::{Diagnostic, Edit, Rule};

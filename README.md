@@ -84,11 +84,11 @@ runs, chosen for few false alarms:
 | `S028`–`S137` (11 rules), `M043` | `extends Object`, duplicate `throws`, static access via instance, unnecessary `break`/`continue`, unused labels, `!(a == b)`, `size() == 0`, `new T[] {...}` in initializers, `Path.of` (Java 11) |
 | `A044`, `A059`, `N015` | `protected` in final classes, public static arrays, methods named like their class |
 | `T001`–`T062` (13 rules) | tests: JUnit 4/5 tests that do not run, mixed JUnit versions, swallowed or swapped assertions, simpler JUnit and AssertJ assertions, Mockito misuse |
-| `L002`–`L009` | logging: foreign logger class, placeholder count, exception not last, guard level |
+| `L002`–`L009` | logging: foreign logger class, placeholder count, exception not last, guard level (placeholder count and exception position also for JBoss Logging and Quarkus's `Log`, per format style) |
 | `K001`–`K058` (13 rules) | concurrency: `Thread.run()`, threads never started, `wait()` outside loops, locks without `try`/`finally`, `synchronized` on non-final fields or boxed values, static formatters, ... |
 | `V008`, `V014` | hard-coded crypto keys, Unicode bidi control characters |
 | `A020`, `A101`, `B148`, `B174`, `L008`, `S030`, `S155` | issues SonarQube also reports: public constructors of abstract classes, commented-out code, `now()` without time zone, `return null` for collections, concatenated log messages, unnecessary default constructors, `collect(Collectors.toList())` (Java 16) |
-| `A065`, `M038`, `R001`, `S165`, `S188`, `S189` | from GitHub issues: methods that always return the same constant, `"...".formatted` instead of `String.format` (Java 15), `@NotNull`/`@NotEmpty` on REST path parameters, `opt.get()` in a lambda of `opt.map(...)` and the like, record accessors that only return their component, `Stream.of(a, b)` instead of `Arrays.stream(new T[] {a, b})` or `Arrays.asList(a, b).stream()` |
+| `A065`, `E007`, `E008`, `J001`, `L012`, `M038`, `R001`, `R004`, `S165`, `S188`, `S189`, `T006` | from GitHub issues: methods that always return the same constant, `catch` clauses that only rethrow the caught exception (fix removes them), exceptions wrapped in a new instance of the same type, JPA enum attributes persisted by their ordinal (without `@Enumerated(EnumType.STRING)`), unescaped `'` in `MessageFormat` patterns of JBoss Logging and Quarkus `Log.infov(...)` calls, `"...".formatted` instead of `String.format` (Java 15), `@NotNull`/`@NotEmpty` on REST path parameters, `@QueryParam`, `@PathParam`, `@HeaderParam` and the like instead of `@RestQuery`, `@RestPath`, `@RestHeader`, ... in files that import from Quarkus REST, `opt.get()` in a lambda of `opt.map(...)` and the like, record accessors that only return their component, `Stream.of(a, b)` instead of `Arrays.stream(new T[] {a, b})` or `Arrays.asList(a, b).stream()`, `public` or `protected` JUnit 5 test classes, `@Nested` classes, test and lifecycle methods, which JUnit runs package-private |
 
 The other rules are the remaining Checkstyle checks, with Checkstyle's default properties and limits, and PMD rules
 (B016–B019, B022, B028, S004, S005, S010, S019, A010, A011, C022) with PMD's defaults:
@@ -107,6 +107,10 @@ The other rules are the remaining Checkstyle checks, with Checkstyle's default p
 | `T007` | `test` prefix of JUnit 4/5 test method names (`testSum` → `sum`), other prefixes such as `should` configurable; the unsafe fix renames the method and its calls in the file |
 | `R002` | REST (Jakarta REST, Quarkus REST): query parameter names that do not match a pattern, such as `@RestQuery("page_size")` |
 | `R003` | REST (Jakarta REST, Quarkus REST): `@Path` segments that do not match a pattern, by default kebab-case (`/service-items`) |
+| `R005` | REST (Jakarta REST, Quarkus REST): implicitly nullable query parameters, such as `@RestQuery String filter` instead of `Optional<String>` or `@NotNull String`, and optionally the components of records in configured packages |
+| `J002` | JPA (Jakarta Persistence, `javax.persistence`): no-arg constructors of entities more visible than `protected`, optionally all public constructors |
+| `M062`–`M064` | from GitHub issues: `final` on parameters, local variables and instance fields, the opposites of `M011`, `M015` and `M012`, with fixes that remove it |
+| `T068` | JUnit 5 `@ParameterizedTest` without a `name` (or with an empty or default one), whose cases are reported as `[1] a, b` |
 
 Each module in `src/lint/` documents its rule. `scripts/compare-with-checkstyle.sh` compares the rules with their
 Checkstyle equivalents; on the Checkstyle test inputs, they report 99% of Checkstyle's violations on the same line.
@@ -121,6 +125,12 @@ only. Annotated methods and the entry points of Jakarta EE and Quarkus are not r
 providers, JPA converters, servlets, `@RegisterForReflection` and `@TemplateData` classes, implementations of
 `@Path` interfaces, and getters and setters of the types that JSON-B or Jackson bind in REST resources.
 
+`J001` also reads the whole project, to know which attribute types are enums, when a checked file may declare a JPA
+entity; the language server knows only the enums of the file and of the JDK.
+
+`T006` reads the same files to keep test classes that another file mentions (a subclass in another package)
+`public`; the language server reports only its test methods.
+
 `jtk`, `jtk lint` and `jtk check` take files and directories; in directories they check the `.java` files that no
 `.gitignore` file ignores. `jtk check` changes no files and so takes no fix options.
 
@@ -134,11 +144,12 @@ Options:
   multi-catch (M010), and among the rules from further tools `x % 2 != 0` (B090), `L` suffixes against overflow
   (B093), `throw` for exceptions created but not thrown (B219), `@Test` for JUnit 3 style methods (T001),
   `start()` for `Thread.run()` (K001), `protected` constructors in abstract classes (A020), deleting commented-out
-  code (A101), `List.of()` instead of `return null` (B174), `{}` placeholders instead of concatenated log messages
-  (L008), `Stream.toList()`, whose list is unmodifiable (S155), and the lambda parameter for `field.get()` in a
-  lambda of `field.map(...)` (S165). Review their changes.
+  code (A101), `List.of()` instead of `return null` (B174), `{}` placeholders (`%s` with `infof` for JBoss
+  Logging and Quarkus's `Log`) instead of concatenated log messages (L008), `Stream.toList()`, whose list is
+  unmodifiable (S155), the lambda parameter for `field.get()` in a lambda of `field.map(...)` (S165), and removing
+  `final` from fields and local variables that may be constants (M063, M064). Review their changes.
 - `--select` and `--ignore` take comma-separated code prefixes (`--select B,S001`); `--select ALL` checks all rules,
-  `--extend-select` adds rules to the selected or default set.
+  `--extend-select` adds rules to the selected or default set; see also [Conflicting rules](#conflicting-rules).
 - `--java VERSION` skips rules that suggest newer language features than the project's Java version.
 - `--config FILE` uses the given `jtk.toml` for all files.
 - `--output-format json` prints one JSON object instead of text lines, for CI and AI agents:
@@ -148,6 +159,23 @@ Options:
   one; `--no-baseline` reports the frozen ones too. `--write-baseline` freezes the current violations: it writes them
   to the baseline instead of reporting them (see
   [Introducing rules into existing code](#introducing-rules-into-existing-code)).
+
+### Conflicting rules
+
+Some rules demand the opposite of others, so at most one rule of each pair is checked:
+
+| Rule | Opposite |
+|---|---|
+| `M011` `final` parameters | `M062` no `final` on parameters |
+| `M015` `final` local variables | `M063` no `final` on local variables |
+| `M012` `final` fields | `M064` no `final` on instance fields |
+| `M014` `permits` for sealed types | `M016` unnecessary `permits` (subtypes in the same file) |
+
+Naming both rules of a pair by their full code (in `select` or `extend-select`, in the configuration or on the command
+line, unless `ignore` or `--ignore` drops one of them; `per-file-ignores` do not count) is an error. If only one of them
+is named by its full code, it wins over the other from a prefix or `ALL`: `--select M --extend-select M062` checks
+`M062`, not `M011`. If neither is named, the rule in the left column wins, so `--select ALL` checks `M011`, `M012`,
+`M014` and `M015`.
 
 ### Configuration
 
@@ -205,8 +233,13 @@ Rules with parameters, with their defaults:
 | `T007` | `prefixes = ["test"]`, the prefixes reported at the start of test method names, case-sensitive and followed by an uppercase letter, a digit or `_`, such as `["test", "should", "when", "given"]`; with several matching, the longest is reported; only the leading prefix is removed (`givenX_whenY` → `x_whenY`) |
 | `R002` | `pattern = "[a-z][a-zA-Z0-9]*"`, a regular expression that the explicit names of `@RestQuery` and `@QueryParam` must match as a whole (as in `C011`; `^…$` is allowed but not needed); `ignore-annotated = ["org.eclipse.microprofile.rest.client.inject.RegisterRestClient"]`, the annotations by qualified name of the types (and their nested types) to skip, as in `A002`, by default REST clients, whose names the called API dictates (a configured list replaces the default) |
 | `R003` | `pattern = "[a-z0-9]+(-[a-z0-9]+)*"`, the regular expression that each literal `@Path` segment matches as a whole (as in `C011`); templates (`{id}`) and segments that mix text and a template (`v{version}`) are skipped; `ignore-annotated = ["org.eclipse.microprofile.rest.client.inject.RegisterRestClient"]`, the annotations by qualified name of types whose paths, and those of their methods and nested types, are skipped (a configured list replaces the default) |
+| `R004` | `quarkus-rest = false`, whether all files are checked, not only those that import from `org.jboss.resteasy.reactive`; `ignore-annotated = ["org.eclipse.microprofile.rest.client.inject.RegisterRestClient"]`, the annotations by qualified name of the types (and their nested types) to skip, as in `R002` (a configured list replaces the default) |
+| `R005` | `record-packages = []`, globs of the packages whose records' components are checked like query parameters, such as `["**.api"]`: segments separated by dots, `*` matches within a segment and `**` any segments, otherwise as in `exclude`; collection components of these records are reported too, as a JSON body without the property binds null |
 | other `C` rules | `max`: C001 10, C003 3, C005 30, C006 150, C007 2000, C008 10, C009 20, C013 1, C014–C016 1, C021 4 |
 | `A065` | `ignore-annotated = []`, the annotations by qualified name of methods to skip, as in `A002`; `visibilities = ["package-private", "private"]`, the access modifiers of the methods checked, as in `C011`, of those that can not be overridden |
+| `J002` | `no-arg-visibility = "protected"`, the most visible access of the no-arg constructor of entities, embeddables and mapped superclasses (`public`, `protected`, `package-private` or `private`; Hibernate also works with `private`), not checked in abstract classes; `forbid-public = false`, whether all other public constructors are reported too |
+| `M064` | `only-annotated = []`, the annotations by qualified name of the classes whose fields are checked (all classes if empty), such as `"jakarta.enterprise.context.ApplicationScoped"`, matched as in `A002` |
+| `T068` | `allow-default-for-single-argument = false`; with `true`, parameterized tests with a single argument (one parameter besides an injected `TestInfo` or `TestReporter`) may keep the default name |
 
 Violations are suppressed by `// jtk:ignore` or `// jtk:ignore[S001]` on their line, and by
 `@SuppressWarnings("jtk:S001")` on an enclosing declaration. Existing Checkstyle and PMD suppressions apply to the

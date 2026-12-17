@@ -9,6 +9,9 @@ mod final_parameters;
 mod identical_catch;
 mod instanceof_pattern;
 mod missing_deprecated;
+mod no_final_field;
+mod no_final_local_variable;
+mod no_final_parameters;
 mod record_pattern_type_arguments;
 mod sealed_permits;
 mod shared_a;
@@ -45,4 +48,11 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
     (Rule::FinalField, &[Tag::CompilationUnit], final_field::check),
     (Rule::PathOf, &[Tag::MethodInvocation], path_of::check),
     (Rule::StringFormatted, &[Tag::MethodInvocation], string_formatted::check),
+    (Rule::NoFinalParameters, &[Tag::Method, Tag::Lambda, Tag::Try], no_final_parameters::check),
+    (
+        Rule::NoFinalLocalVariable,
+        &[Tag::Vars, Tag::Var, Tag::ForEach, Tag::BindingPattern],
+        no_final_local_variable::check,
+    ),
+    (Rule::NoFinalField, &[Tag::Vars], no_final_field::check),
 ];

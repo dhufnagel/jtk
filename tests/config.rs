@@ -1116,3 +1116,240 @@ fn query_param_name_options() {
         assert!(err.contains(error), "{err}");
     }
 }
+
+/// A class with a violation of M011 (parameter not final) and one of M062 (final parameter).
+const FINAL_PARAMETERS: &str = "class A {\n    void f(int a) {}\n    void g(final int b) {}\n}\n";
+
+/// The rule codes in the output of `jtk lint`.
+
+#[test]
+fn jax_rs_param_annotation_options() {
+    let quarkus = "import org.jboss.resteasy.reactive.RestPath;\nclass A {\n    Object get(@jakarta.ws.rs.QueryParam(\"q\") String q) { return null; }\n}\n";
+    let plain = "class B {\n    Object get(@jakarta.ws.rs.QueryParam(\"q\") String q) { return null; }\n}\n";
+    let d = Dir::new("jax-rs-param-annotation", &[("A.java", quarkus), ("B.java", plain)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert!(out.contains(":3:16: R004 Use @RestQuery instead of @QueryParam"), "in the default set: {out}");
+    let (_, out, _) = jtk(&d, &["lint", &d.path("B.java")]);
+    assert!(!out.contains("R004"), "only in files that use Quarkus REST: {out}");
+
+    std::fs::write(d.path("jtk.toml"), "[lint.options]\nR004 = { quarkus-rest = true }\n").unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("B.java")]);
+    assert!(out.contains(":2:16: R004 Use @RestQuery instead of @QueryParam"), "{out}");
+
+    std::fs::write(d.path("jtk.toml"), "[lint.options]\nR004 = { quarkus = true }\n").unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("B.java")]);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown field `quarkus`"), "{err}");
+}
+
+#[test]
+fn implicitly_nullable_options() {
+    let source = "package com.acme.api;\n\nrecord A(String name) {}\n";
+    let d = Dir::new("implicitly-nullable", &[("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert!(!out.contains("R005"), "not in the default set: {out}");
+
+    let config = "[lint]\nselect = [\"R005\"]\n\n[lint.options]\nR005 = { record-packages = [\"**.api\"] }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert!(out.contains(":3:17: R005 Record component 'name' may be null"), "{out}");
+
+    for (options, error) in [
+        ("record-packages = [\"com.{acme\"]", "unclosed alternate group"),
+        ("packages = []", "unknown field `packages`"),
+    ] {
+        let config = format!("[lint]\nselect = [\"R005\"]\n\n[lint.options]\nR005 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{err}");
+    }
+}
+
+#[test]
+fn entity_constructor_visibility_options() {
+    let source = "@jakarta.persistence.Entity\npublic class A {\n    protected A() {}\n    public A(int i) {}\n}\n";
+    let config = "[lint]\nselect = [\"J002\"]\n\n[lint.options]\nJ002 = { no-arg-visibility = \"private\", forbid-public = true }\n";
+    let d = Dir::new("entity-constructor-visibility", &[("jtk.toml", config), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert!(out.contains(":3:15: J002 No-arg constructor of entity 'A' is protected"), "{out}");
+    assert!(out.contains(":4:12: J002 Public constructor of entity 'A'"), "{out}");
+
+    let config = "[lint]\nselect = [\"J002\"]\n\n[lint.options]\nJ002 = { no-arg-visibility = \"package\" }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown variant `package`"), "{err}");
+}
+
+fn codes(out: &str) -> Vec<&str> {
+    out.lines().filter_map(|l| l.split(": ").nth(1)?.split(' ').next()).collect()
+}
+
+#[test]
+fn opposite_rules_named_explicitly_are_an_error() {
+    let d = Dir::new("opposites-explicit", &[("A.java", FINAL_PARAMETERS)]);
+    let error = "rules M011 and M062 contradict each other: select only one of them\n";
+    // A usage error on the command line, followed by the usage.
+    let (code, _, err) = jtk(&d, &["lint", "--select", "M011,M062", &d.path("A.java")]);
+    assert_eq!((code, err.lines().next()), (2, error.lines().next()), "{err}");
+    let (code, _, err) = jtk(&d, &["lint", "--select", "M062", "--extend-select", "M011", &d.path("A.java")]);
+    assert_eq!((code, err.lines().next()), (2, error.lines().next()), "{err}");
+
+    std::fs::write(d.path("jtk.toml"), "[lint]\nselect = [\"M011\"]\nextend-select = [\"M062\"]\n").unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!((code, err), (2, format!("{}: {error}", d.path("jtk.toml"))));
+
+    // One named in the configuration, the other on the command line.
+    std::fs::write(d.path("jtk.toml"), "[lint]\nextend-select = [\"M011\"]\n").unwrap();
+    let (code, _, err) = jtk(&d, &["lint", "--extend-select", "M062", &d.path("A.java")]);
+    assert_eq!((code, err.as_str()), (2, error));
+    // `--select` replaces the configured `select`, so that only M062 is named.
+    std::fs::write(d.path("jtk.toml"), "[lint]\nselect = [\"M011\"]\n").unwrap();
+    let (_, out, err) = jtk(&d, &["lint", "--select", "M062", &d.path("A.java")]);
+    assert_eq!(codes(&out), ["M062"], "{err}");
+    for (pair, error) in [
+        ("M015,M063", "rules M015 and M063"),
+        ("M064,M012", "rules M012 and M064"),
+        ("M016,M014", "rules M014 and M016"),
+    ] {
+        let (code, _, err) = jtk(&d, &["lint", "--select", pair, &d.path("A.java")]);
+        assert!(code == 2 && err.starts_with(error), "{err}");
+    }
+    // An ignored rule is no conflict.
+    let (_, out, err) = jtk(&d, &["lint", "--select", "M011,M062", "--ignore", "M011", &d.path("A.java")]);
+    assert_eq!(codes(&out), ["M062"], "{err}");
+}
+
+#[test]
+fn explicitly_named_rule_wins_over_its_opposite_from_a_prefix() {
+    let d = Dir::new("opposites-prefix", &[("A.java", FINAL_PARAMETERS)]);
+    let (_, out, _) = jtk(&d, &["lint", "--select", "M01,M06", &d.path("A.java")]);
+    assert_eq!(codes(&out), ["M011"], "neither named: the established rule");
+    let (_, out, _) = jtk(&d, &["lint", "--select", "ALL", &d.path("A.java")]);
+    assert!(out.contains("M011") && !out.contains("M062"), "{out}");
+    let (_, out, _) = jtk(&d, &["lint", "--select", "M", "--extend-select", "M062", &d.path("A.java")]);
+    assert_eq!(codes(&out), ["M062"]);
+    let (_, out, _) = jtk(&d, &["lint", "--select", "M062", "--extend-select", "M", &d.path("A.java")]);
+    assert_eq!(codes(&out), ["M062"]);
+    let (_, out, _) = jtk(&d, &["lint", "--select", "M06", "--extend-select", "M011", &d.path("A.java")]);
+    assert_eq!(codes(&out), ["M011"]);
+}
+
+#[test]
+fn public_test_classes_are_kept_if_used_in_other_files() {
+    let invoice_test = "import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
+public class InvoiceTest {
+    @Test public void sums() {}
+
+    @Nested
+    protected class WhenEmpty {
+        @Test void isZero() {}
+    }
+}
+";
+    let base_test = "import org.junit.jupiter.api.Test;
+
+public class BaseTest {
+    @Test public void base() {}
+}
+";
+    let sub_test = "package other;
+
+import org.junit.jupiter.api.Test;
+
+public class SubTest extends BaseTest {
+    @Test void sub() {}
+}
+";
+    let files = [
+        ("jtk.toml", "[lint]\nselect = [\"T006\"]\n"),
+        ("src/test/java/InvoiceTest.java", invoice_test),
+        ("src/test/java/BaseTest.java", base_test),
+        ("src/test/java/other/SubTest.java", sub_test),
+    ];
+    let d = Dir::new("public-tests", &files);
+    // The subclass in another file keeps `BaseTest` and its members as they are.
+    let expected = "src/test/java/InvoiceTest.java:4:1: T006 Test class `InvoiceTest` is unnecessarily public
+src/test/java/InvoiceTest.java:5:11: T006 Test method `sums` is unnecessarily public
+src/test/java/InvoiceTest.java:8:5: T006 Test class `WhenEmpty` is unnecessarily protected
+";
+    let (code, out, _) =
+        jtk(&d, &["lint", &d.path("src/test/java/InvoiceTest.java"), &d.path("src/test/java/BaseTest.java")]);
+    assert_eq!((code, out.as_str()), (1, expected));
+    let (_, out, _) = jtk(&d, &["lint", &d.path("")]);
+    assert_eq!(
+        out,
+        format!("{expected}src/test/java/other/SubTest.java:5:1: T006 Test class `SubTest` is unnecessarily public\n")
+    );
+    jtk(&d, &["lint", "--fix", &d.path("src/test/java/InvoiceTest.java")]);
+    let fixed = std::fs::read_to_string(d.path("src/test/java/InvoiceTest.java")).unwrap();
+    assert!(fixed.contains("\nclass InvoiceTest {\n    @Test void sums() {}"), "{fixed}");
+    assert!(fixed.contains("\n    class WhenEmpty {"), "{fixed}");
+}
+
+#[test]
+fn public_test_classes_are_kept_if_a_class_of_the_same_name_extends_them() {
+    let base = "package base;
+
+import org.junit.jupiter.api.Test;
+
+public class InvoiceTest {
+    @Test public void sums() {}
+}
+";
+    let sub = "package sub;
+
+import org.junit.jupiter.api.Test;
+
+class InvoiceTest extends base.InvoiceTest {
+    @Test void more() {}
+}
+";
+    let files = [
+        ("jtk.toml", "[lint]\nselect = [\"T006\"]\n"),
+        ("src/test/java/base/InvoiceTest.java", base),
+        ("src/test/java/sub/InvoiceTest.java", sub),
+    ];
+    let d = Dir::new("public-tests-same-name", &files);
+    let (code, out, _) = jtk(&d, &["lint", &d.path("")]);
+    assert_eq!((code, out.as_str()), (0, ""));
+}
+
+#[test]
+fn parameterized_test_name_options() {
+    let source = r#"import org.junit.jupiter.params.ParameterizedTest;
+
+class DueDateTest {
+    @ParameterizedTest void one(String invoice) {}
+    @ParameterizedTest void two(String invoice, int days) {}
+}
+"#;
+    let d = Dir::new("parameterized-test-name", &[("jtk.toml", "[lint]\nselect = [\"T068\"]\n"), ("A.java", source)]);
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["4", "5"], "{out}");
+
+    let config = "[lint]\nselect = [\"T068\"]\n\n[lint.options]\nT068 = { allow-default-for-single-argument = true }\n";
+    std::fs::write(d.path("jtk.toml"), config).unwrap();
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(line_numbers(&out), ["5"], "{out}");
+
+    std::fs::write(d.path("jtk.toml"), "[lint.options.T068]\nallow-default = true\n").unwrap();
+    let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+    assert_eq!(code, 2);
+    assert!(err.contains("unknown field `allow-default`"), "{err}");
+}
+
+#[test]
+fn required_and_unnecessary_permits_are_opposites() {
+    let source = "sealed interface Shape permits Circle {}\n\nfinal class Circle implements Shape {}\n";
+    let d = Dir::new("opposites-permits", &[("A.java", source)]);
+    // M016 would remove the clause that M014 asks for, so `ALL` keeps M014 only.
+    let (_, out, err) = jtk(&d, &["lint", "--java", "17", "--select", "ALL", &d.path("A.java")]);
+    assert!(!codes(&out).contains(&"M016"), "{out}{err}");
+    let (_, out, err) =
+        jtk(&d, &["lint", "--java", "17", "--select", "M", "--extend-select", "M016", &d.path("A.java")]);
+    assert_eq!(codes(&out), ["M016"], "{err}");
+}

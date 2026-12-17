@@ -83,6 +83,16 @@ pub struct RuleOptions {
     pub path_segment_name: RestNamePattern,
     #[serde(rename = "R002", deserialize_with = "query_param_name")]
     pub query_param_name: RestNamePattern,
+    #[serde(rename = "R004")]
+    pub jax_rs_param_annotation: JaxRsParamAnnotation,
+    #[serde(rename = "R005")]
+    pub implicitly_nullable: ImplicitlyNullable,
+    #[serde(rename = "J002")]
+    pub entity_constructor_visibility: EntityConstructorVisibility,
+    #[serde(rename = "M064")]
+    pub no_final_field: NoFinalField,
+    #[serde(rename = "T068")]
+    pub parameterized_test_name: ParameterizedTestName,
 }
 
 impl Default for RuleOptions {
@@ -124,8 +134,22 @@ impl Default for RuleOptions {
             test_method_prefix: TestMethodPrefix::default(),
             path_segment_name: RestNamePattern::new(PATH_SEGMENT_NAME),
             query_param_name: RestNamePattern::new(QUERY_PARAM_NAME),
+            jax_rs_param_annotation: JaxRsParamAnnotation::default(),
+            implicitly_nullable: ImplicitlyNullable::default(),
+            entity_constructor_visibility: EntityConstructorVisibility::default(),
+            no_final_field: NoFinalField::default(),
+            parameterized_test_name: ParameterizedTestName::default(),
         }
     }
+}
+
+/// The option `only-annotated` of M064, asked for in GitHub issue #16.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct NoFinalField {
+    /// The annotations, by qualified name, of the classes whose fields are checked, such as CDI scopes; all classes
+    /// if empty.
+    pub only_annotated: Vec<String>,
 }
 
 /// The most of something a rule allows.
@@ -291,6 +315,14 @@ impl Default for TestMethodPrefix {
     fn default() -> Self {
         TestMethodPrefix { prefixes: strings(&["test"]) }
     }
+}
+
+/// Whether T068 allows the default display name for parameterized tests with a single argument, as GitHub issue #56
+/// asks.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct ParameterizedTestName {
+    pub allow_default_for_single_argument: bool,
 }
 
 /// The option `ignore-annotated` of A002, which has no counterpart in Checkstyle FinalClass or PMD
@@ -825,6 +857,75 @@ fn path_segment_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<RestN
     RestNamePattern::deserialize_over(deserializer, RestNamePattern::new(PATH_SEGMENT_NAME))
 }
 
+/// The options of R004, which prefers Quarkus REST's parameter annotations to Jakarta REST's.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct JaxRsParamAnnotation {
+    /// Whether every file is checked, not only those that import from `org.jboss.resteasy.reactive`.
+    pub quarkus_rest: bool,
+    /// The annotations, by qualified name, of types skipped with their nested types, by default REST clients. A
+    /// configured list replaces the default.
+    pub ignore_annotated: Vec<String>,
+}
+
+impl Default for JaxRsParamAnnotation {
+    fn default() -> Self {
+        JaxRsParamAnnotation { quarkus_rest: false, ignore_annotated: strings(&[super::rest::REGISTER_REST_CLIENT]) }
+    }
+}
+
 fn strings(values: &[&str]) -> Vec<String> {
     values.iter().map(|v| v.to_string()).collect()
+}
+
+/// The option `record-packages` of R005, the packages whose records' components are checked besides query
+/// parameters.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct ImplicitlyNullable {
+    pub record_packages: PackagePatterns,
+}
+
+/// Globs of package names, segments separated by dots: `*` matches within a segment, and `**` any segments, so
+/// `**.api` matches `api` and `com.acme.api`, and `com.acme.*` matches `com.acme.items` but not `com.acme.items.api`.
+#[derive(Debug, Clone, Default)]
+pub struct PackagePatterns {
+    globs: globset::GlobSet,
+    configured: Vec<String>,
+}
+
+impl PackagePatterns {
+    pub fn matches(&self, package: &str) -> bool {
+        !package.is_empty() && self.globs.is_match(package.replace('.', "/"))
+    }
+}
+
+impl PartialEq for PackagePatterns {
+    fn eq(&self, other: &Self) -> bool {
+        self.configured == other.configured
+    }
+}
+
+impl<'de> Deserialize<'de> for PackagePatterns {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let configured = Vec::<String>::deserialize(deserializer)?;
+        let paths: Vec<String> = configured.iter().map(|pattern| pattern.replace('.', "/")).collect();
+        let globs = crate::config::glob_set(&paths).map_err(de::Error::custom)?;
+        Ok(PackagePatterns { globs, configured })
+    }
+}
+
+/// The options of J002: the most visible access the no-arg constructor of an entity may have, by default `protected`
+/// as the JPA specification requires, and whether public constructors are forbidden altogether.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct EntityConstructorVisibility {
+    pub no_arg_visibility: AccessModifier,
+    pub forbid_public: bool,
+}
+
+impl Default for EntityConstructorVisibility {
+    fn default() -> Self {
+        EntityConstructorVisibility { no_arg_visibility: AccessModifier::Protected, forbid_public: false }
+    }
 }

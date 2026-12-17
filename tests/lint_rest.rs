@@ -1,7 +1,7 @@
 //! The rules of group R: REST resources (Jakarta REST, Quarkus REST).
 
 mod common;
-use common::{fixed, lines_of, messages, violations, violations_with_options};
+use common::{fixed, fixed_with_options, lines_of, messages, violations, violations_with_options};
 
 #[test]
 fn redundant_path_param_constraint() {
@@ -485,4 +485,326 @@ class ItemResource implements ItemApi {
 }
 "#;
     assert_eq!(lines_of("R001", source), [7]);
+}
+
+#[test]
+fn jax_rs_param_annotation() {
+    let source = r#"import jakarta.ws.rs.QueryParam;
+import org.jboss.resteasy.reactive.RestPath;
+
+class ItemResource {
+    Item get(@RestPath String id, @QueryParam("page") int page) { return null; }
+}
+"#;
+    assert_eq!(violations("R004", source), ["5:35 R004"]);
+    assert_eq!(messages("R004", source), ["Use @RestQuery instead of @QueryParam"]);
+}
+
+#[test]
+fn jax_rs_param_annotation_elements() {
+    let source = r#"import jakarta.ws.rs.*;
+import org.jboss.resteasy.reactive.RestResponse;
+
+class ItemResource {
+    @HeaderParam("X-Tenant") String tenant;
+
+    ItemResource(@javax.ws.rs.CookieParam("session") String session) {}
+
+    Item get(@PathParam("id") String id, @FormParam("name") String name, @MatrixParam("v") int v) { return null; }
+
+    @QueryParam("sort")
+    void setSort(String sort) {}
+
+    record Filter(@QueryParam("q") String q) {}
+}
+"#;
+    assert_eq!(lines_of("R004", source), [5, 7, 9, 9, 9, 14]);
+    assert_eq!(
+        messages("R004", source),
+        [
+            "Use @RestHeader instead of @HeaderParam",
+            "Use @RestCookie instead of @CookieParam",
+            "Use @RestPath instead of @PathParam",
+            "Use @RestForm instead of @FormParam",
+            "Use @RestMatrix instead of @MatrixParam",
+            "Use @RestQuery instead of @QueryParam",
+        ]
+    );
+}
+
+#[test]
+fn jax_rs_param_annotation_only_with_quarkus_rest() {
+    let source = r#"import jakarta.ws.rs.QueryParam;
+
+class ItemResource {
+    Item get(@QueryParam("page") int page) { return null; }
+}
+"#;
+    assert!(lines_of("R004", source).is_empty());
+    let options = "R004 = { quarkus-rest = true }";
+    assert_eq!(violations_with_options("R004", options, source), ["4:14 R004 Use @RestQuery instead of @QueryParam"]);
+    let on_demand = format!("import org.jboss.resteasy.reactive.*;\n{source}");
+    assert_eq!(lines_of("R004", &on_demand), [5]);
+    let static_import = format!("import static org.jboss.resteasy.reactive.RestResponse.ok;\n{source}");
+    assert_eq!(lines_of("R004", &static_import), [5]);
+}
+
+#[test]
+fn jax_rs_param_annotation_rest_client() {
+    let source = r#"import jakarta.ws.rs.QueryParam;
+import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
+import org.jboss.resteasy.reactive.RestQuery;
+
+@RegisterRestClient
+interface ItemClient {
+    List<Item> list(@QueryParam("page") int page);
+
+    class Nested {
+        @QueryParam("q") String q;
+    }
+}
+"#;
+    assert!(lines_of("R004", source).is_empty());
+    assert_eq!(violations_with_options("R004", "R004 = { ignore-annotated = [] }", source).len(), 2);
+}
+
+#[test]
+fn jax_rs_param_annotation_fix() {
+    let source = r#"import jakarta.ws.rs.GET;
+import jakarta.ws.rs.QueryParam;
+import org.jboss.resteasy.reactive.RestPath;
+
+class ItemResource {
+    @GET
+    List<Item> list(@RestPath String id, @QueryParam("page") int page) { return null; }
+}
+"#;
+    let expected = r#"import jakarta.ws.rs.GET;
+import org.jboss.resteasy.reactive.RestPath;
+import org.jboss.resteasy.reactive.RestQuery;
+
+class ItemResource {
+    @GET
+    List<Item> list(@RestPath String id, @RestQuery int page) { return null; }
+}
+"#;
+    assert_eq!(fixed("R004", source), expected);
+    assert_eq!(fixed("R004", expected), expected);
+}
+
+#[test]
+fn jax_rs_param_annotation_fix_keeps_names() {
+    let source = r#"import jakarta.ws.rs.*;
+import org.jboss.resteasy.reactive.RestForm;
+import org.jboss.resteasy.reactive.RestHeader;
+import org.jboss.resteasy.reactive.RestPath;
+import org.jboss.resteasy.reactive.RestQuery;
+
+class ItemResource {
+    @HeaderParam("X-Request-ID") String xRequestId;
+    @HeaderParam("authorization") String authorization;
+    @HeaderParam("tenant") String tenantId;
+    @HeaderParam("X-URL") String xURL;
+    @HeaderParam("Request_id") String request_id;
+    @QueryParam("q") String q, query;
+
+    List<Item> list(@QueryParam("page_size") int pageSize, @QueryParam(value = "page") int page,
+            @QueryParam(Names.SORT) String sort, @QueryParam(/* the id */ "id") String id,
+            @PathParam("") String empty, @javax.ws.rs.FormParam("name") String name) { return null; }
+
+    record Filter(@QueryParam("text") String text) {}
+}
+"#;
+    let expected = r#"import jakarta.ws.rs.*;
+import org.jboss.resteasy.reactive.RestForm;
+import org.jboss.resteasy.reactive.RestHeader;
+import org.jboss.resteasy.reactive.RestPath;
+import org.jboss.resteasy.reactive.RestQuery;
+
+class ItemResource {
+    @RestHeader String xRequestId;
+    @RestHeader String authorization;
+    @RestHeader("tenant") String tenantId;
+    @RestHeader("X-URL") String xURL;
+    @RestHeader("Request_id") String request_id;
+    @RestQuery("q") String q, query;
+
+    List<Item> list(@RestQuery("page_size") int pageSize, @RestQuery int page,
+            @RestQuery(Names.SORT) String sort, @RestQuery(/* the id */ "id") String id,
+            @PathParam("") String empty, @RestForm String name) { return null; }
+
+    record Filter(@RestQuery String text) {}
+}
+"#;
+    assert_eq!(fixed("R004", source), expected);
+    assert_eq!(lines_of("R004", expected), [17]);
+}
+
+#[test]
+fn jax_rs_param_annotation_fix_imports() {
+    let source = r#"import jakarta.ws.rs.QueryParam;
+
+class ItemResource {
+    List<Item> list(@QueryParam("page") int page, @QueryParam("size") int size) { return null; }
+}
+"#;
+    let expected = r#"import org.jboss.resteasy.reactive.RestQuery;
+
+class ItemResource {
+    List<Item> list(@RestQuery int page, @RestQuery int size) { return null; }
+}
+"#;
+    assert_eq!(fixed_with_options("R004", "R004 = { quarkus-rest = true }", source), expected);
+
+    let clash = r#"import com.example.RestQuery;
+import jakarta.ws.rs.QueryParam;
+import org.jboss.resteasy.reactive.RestPath;
+
+class ItemResource {
+    List<Item> list(@QueryParam("page") int page) { return RestQuery.all(); }
+}
+"#;
+    let expected = r#"import com.example.RestQuery;
+import org.jboss.resteasy.reactive.RestPath;
+
+class ItemResource {
+    List<Item> list(@org.jboss.resteasy.reactive.RestQuery int page) { return RestQuery.all(); }
+}
+"#;
+    assert_eq!(fixed("R004", clash), expected);
+}
+
+#[test]
+fn implicitly_nullable() {
+    let source = r#"import jakarta.validation.constraints.NotNull;
+import jakarta.ws.rs.QueryParam;
+import java.util.Optional;
+import org.jboss.resteasy.reactive.RestQuery;
+
+class ItemResource {
+    List<Item> list(@RestQuery String filter, @RestQuery Optional<String> sort, @RestQuery @NotNull String tag) {
+        return null;
+    }
+
+    List<Item> search(@QueryParam("q") String query, String other) { return null; }
+}
+"#;
+    assert_eq!(violations("R005", source), ["7:39 R005", "11:47 R005"]);
+    assert_eq!(
+        messages("R005", source),
+        [
+            "Query parameter 'filter' may be null: declare it @NotNull or Optional",
+            "Query parameter 'query' may be null: declare it @NotNull or Optional",
+        ]
+    );
+}
+
+#[test]
+fn implicitly_nullable_exemptions() {
+    let source = r#"import jakarta.annotation.Nullable;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import java.util.*;
+import javax.ws.rs.DefaultValue;
+import javax.ws.rs.QueryParam;
+
+class ItemResource {
+    List<Item> list(
+            @QueryParam("page") int page,
+            @QueryParam("size") @DefaultValue("20") Integer size,
+            @QueryParam("from") OptionalInt from,
+            @QueryParam("to") java.util.OptionalLong to,
+            @QueryParam("q") @NotBlank String query,
+            @QueryParam("t") @NotEmpty String tag,
+            @QueryParam("c") @javax.validation.constraints.NotNull String category,
+            @QueryParam("ids") List<UUID> ids,
+            @QueryParam("states") Set<String> states,
+            @QueryParam("sorted") SortedSet<String> sorted,
+            @QueryParam("names") String[] names,
+            @QueryParam("n") @Nullable String note,
+            @QueryParam("limit") Long limit,
+            @QueryParam("all") Collection<String> all,
+            @QueryParam("k") java.lang.@NotBlank String key,
+            @QueryParam("v") String @Size(max = 3) [] values,
+            @QueryParam("j") @org.jetbrains.annotations.NotNull String checked) {
+        return null;
+    }
+}
+"#;
+    assert_eq!(lines_of("R005", source), [22, 23, 26]);
+}
+
+#[test]
+fn implicitly_nullable_bean_params_and_clients() {
+    let source = r#"import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
+import org.jboss.resteasy.reactive.RestQuery;
+
+record Filter(@RestQuery String name, @RestQuery int page, String other) {}
+
+class Paging {
+    @RestQuery Integer size;
+    @RestQuery("from") String from, to;
+    String cursor;
+
+    Paging(@RestQuery String sort) {}
+}
+
+@RegisterRestClient
+interface ItemClient {
+    List<Item> list(@RestQuery String filter);
+
+    record Query(@RestQuery String name) {}
+}
+"#;
+    assert_eq!(violations("R005", source), ["4:33 R005", "7:24 R005", "8:31 R005", "8:37 R005", "11:30 R005"]);
+}
+
+#[test]
+fn implicitly_nullable_record_packages() {
+    let source = r#"package com.acme.items.api;
+
+import jakarta.validation.constraints.NotNull;
+import java.util.*;
+import org.jboss.resteasy.reactive.RestQuery;
+
+public record ItemRequest(String name, int count, Optional<String> note, @NotNull UUID id, List<String> tags,
+        @RestQuery List<String> q) {
+
+    record Line(Long amount) {}
+}
+
+class Holder {
+    String value;
+}
+"#;
+    assert!(violations_with_options("R005", "", source).is_empty());
+    let options = r#"R005 = { record-packages = ["**.api"] }"#;
+    let message = "may be null: declare it @NotNull or Optional";
+    assert_eq!(
+        violations_with_options("R005", options, source),
+        [
+            format!("7:34 R005 Record component 'name' {message}"),
+            format!("7:105 R005 Record component 'tags' {message}"),
+            format!("10:22 R005 Record component 'amount' {message}"),
+        ]
+    );
+    for other in [r#"["com.acme.*"]"#, r#"["**.dto"]"#, r#"["api"]"#] {
+        let options = format!("R005 = {{ record-packages = {other} }}");
+        assert!(violations_with_options("R005", &options, source).is_empty(), "{other}");
+    }
+    let options = r#"R005 = { record-packages = ["com.acme.*.api"] }"#;
+    assert_eq!(violations_with_options("R005", options, source).len(), 3);
+}
+
+#[test]
+fn implicitly_nullable_package_patterns() {
+    let matching = [("api", "**.api"), ("com.acme.api.v1", "**.api.**"), ("com.acme.items", "com.acme.*")];
+    let not_matching = [("com.acme.api.v1", "**.api"), ("com.acme.items.api", "com.acme.*"), ("", "**")];
+    for (package, pattern) in matching.into_iter().chain(not_matching) {
+        let declaration = if package.is_empty() { String::new() } else { format!("package {package};\n") };
+        let source = format!("{declaration}record A(String name) {{}}\n");
+        let options = format!("R005 = {{ record-packages = [\"{pattern}\"] }}");
+        let reported = !violations_with_options("R005", &options, &source).is_empty();
+        assert_eq!(reported, matching.contains(&(package, pattern)), "{package} {pattern}");
+    }
 }

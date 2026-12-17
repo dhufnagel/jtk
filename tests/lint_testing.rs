@@ -1,7 +1,7 @@
 //! The rules of group T: test code (JUnit, TestNG, AssertJ, Mockito).
 
 mod common;
-use common::{fixed, lines_of, messages, unsafe_fixed, violations};
+use common::{fixed, lines_of, messages, unsafe_fixed, violations, violations_with_options};
 
 #[test]
 fn test_without_annotation() {
@@ -1051,4 +1051,302 @@ class SumTest {
 }
 "#;
     assert_eq!(lines_of("T007", unknown), Vec::<usize>::new());
+}
+
+#[test]
+fn public_test_members() {
+    let source = r#"import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+
+public class InvoiceTest {
+    @BeforeAll public static void init() {}
+    @BeforeEach protected void setUp() {}
+    @AfterEach public void tearDown() {}
+    @AfterAll public static void done() {}
+    @Test public void sums() {}
+    @ParameterizedTest
+    public void parameterized(int x) {}
+    @RepeatedTest(2) public void repeated() {}
+    @TestFactory public Object factory() { return null; }
+    @TestTemplate public void template() {}
+    @Test void packagePrivate() {}
+    @Test @Override public void inherited() {}
+    public void helper() {}
+    @Test private void hidden() {}
+
+    @Nested
+    public class WhenEmpty {
+        @Test public void isZero() {}
+    }
+
+    static class Fixture {
+        @Test public void insideStaticClass() {}
+    }
+}
+"#;
+    let expected = r#"import org.junit.jupiter.api.*;
+import org.junit.jupiter.params.ParameterizedTest;
+
+public class InvoiceTest {
+    @BeforeAll static void init() {}
+    @BeforeEach void setUp() {}
+    @AfterEach void tearDown() {}
+    @AfterAll static void done() {}
+    @Test void sums() {}
+    @ParameterizedTest
+    void parameterized(int x) {}
+    @RepeatedTest(2) void repeated() {}
+    @TestFactory Object factory() { return null; }
+    @TestTemplate void template() {}
+    @Test void packagePrivate() {}
+    @Test @Override public void inherited() {}
+    public void helper() {}
+    @Test private void hidden() {}
+
+    @Nested
+    public class WhenEmpty {
+        @Test void isZero() {}
+    }
+
+    static class Fixture {
+        @Test void insideStaticClass() {}
+    }
+}
+"#;
+    // Classes are only reported with the names used in the project, which `jtk lint` reads.
+    assert_eq!(lines_of("T006", source), [5, 6, 7, 8, 9, 11, 12, 13, 14, 22, 26]);
+    assert_eq!(
+        messages("T006", source)[..2],
+        ["Test method `init` is unnecessarily public", "Test method `setUp` is unnecessarily protected"]
+    );
+    assert_eq!(fixed("T006", source), expected);
+    assert_eq!(fixed("T006", &fixed("T006", source)), expected);
+}
+
+#[test]
+fn public_test_members_of_open_classes_are_kept() {
+    // Abstract bases, classes without tests, extended classes, JUnit 4 tests and classes with JUnit 4 annotations
+    // need their visibility for subclasses or their runner.
+    let source = r#"import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.runner.RunWith;
+
+abstract class AbstractTest {
+    @BeforeEach public void setUp() {}
+    @Test public void inherited() {}
+}
+
+class LifecycleOnly {
+    @BeforeEach public void setUp() {}
+}
+
+class Extended {
+    @Test public void base() {}
+}
+
+class Subclass extends Extended {
+    @Test void sub() {}
+}
+
+class Junit4 {
+    @org.junit.Test public void four() {}
+    @Test public void five() {}
+}
+
+class Mixed {
+    @org.junit.Before public void before() {}
+    @Test public void five() {}
+}
+
+@RunWith(Runner.class)
+class Run {
+    @Test public void five() {}
+}
+
+interface Contract {
+    @Test default void inInterface() {}
+}
+
+class Outer {
+    @Test void outer() {}
+    @org.junit.jupiter.api.Nested
+    abstract class Inner {
+        @Test public void inner() {}
+    }
+}
+"#;
+    assert_eq!(violations("T006", source), Vec::<String>::new());
+    let unknown = "import com.example.Test;\n\nclass A {\n    @Test public void t() {}\n}\n";
+    assert_eq!(violations("T006", unknown), Vec::<String>::new());
+}
+
+#[test]
+fn public_test_members_keep_comments() {
+    let source =
+        "import org.junit.jupiter.api.Test;\n\nclass A {\n    @Test /* why */ public /* not */ void t() {}\n}\n";
+    let expected = "import org.junit.jupiter.api.Test;\n\nclass A {\n    @Test /* why */ /* not */ void t() {}\n}\n";
+    assert_eq!(fixed("T006", source), expected);
+}
+
+#[test]
+fn public_test_members_of_subclasses_have_an_unsafe_fix() {
+    // Without `@Override`, a method of a class with a supertype may implement or override one, whose visibility it
+    // must keep.
+    let source = r#"import org.junit.jupiter.api.Test;
+
+class RunTest implements Runnable {
+    @Test public void run() {}
+}
+
+class SubTest extends BaseTest {
+    @Test public void sub() {}
+}
+"#;
+    assert_eq!(lines_of("T006", source), [4, 8]);
+    assert_eq!(fixed("T006", source), source);
+    let expected = source.replace("public ", "");
+    assert_eq!(unsafe_fixed("T006", source), expected);
+}
+
+#[test]
+fn parameterized_test_name() {
+    let source = r#"import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+class DueDateTest {
+    @ParameterizedTest
+    @CsvSource({"a, 1", "b, 2"})
+    void unnamed(String invoice, int days) {}
+
+    @ParameterizedTest(name = "{0} is due on {1}")
+    @CsvSource({"a, 1"})
+    void named(String invoice, int days) {}
+
+    @ParameterizedTest(name = "")
+    void empty(String invoice, int days) {}
+
+    @ParameterizedTest(name = "  ")
+    void blank(String invoice, int days) {}
+
+    @ParameterizedTest(name = "[{index}] {argumentsWithNames}")
+    void defaultPattern(String invoice, int days) {}
+
+    @ParameterizedTest(name = "[{index}] " + "{arguments}")
+    void oldDefaultPattern(String invoice, int days) {}
+
+    @ParameterizedTest(name = ParameterizedTest.DEFAULT_DISPLAY_NAME)
+    void defaultConstant(String invoice, int days) {}
+
+    @ParameterizedTest(name = NAME)
+    void constant(String invoice, int days) {}
+
+    @ParameterizedTest(allowZeroInvocations = true)
+    void otherElement(String invoice) {}
+
+    @org.junit.jupiter.params.ParameterizedTest
+    void qualified(String invoice) {}
+
+    @org.junit.jupiter.api.Test
+    void plain() {}
+}
+"#;
+    assert_eq!(lines_of("T068", source), [5, 13, 16, 19, 22, 25, 31, 34]);
+    assert_eq!(
+        messages("T068", source)[..2],
+        [
+            "`@ParameterizedTest` without a `name`: its cases are reported as `[1] a, b`",
+            "`@ParameterizedTest` with an empty or default `name`: its cases are reported as `[1] a, b`",
+        ]
+    );
+    assert_eq!(fixed("T068", source), source);
+    assert_eq!(unsafe_fixed("T068", source), source);
+}
+
+#[test]
+fn parameterized_test_name_unknown_annotation() {
+    let source = r#"import com.example.ParameterizedTest;
+
+class DueDateTest {
+    @ParameterizedTest
+    void unnamed(String invoice) {}
+}
+"#;
+    assert_eq!(lines_of("T068", source), Vec::<usize>::new());
+}
+
+#[test]
+fn parameterized_test_name_default_constants() {
+    let source = r#"import static org.junit.jupiter.params.ParameterizedTest.DEFAULT_DISPLAY_NAME;
+
+import org.junit.jupiter.params.ParameterizedTest;
+
+class DueDateTest {
+    @ParameterizedTest(name = DEFAULT_DISPLAY_NAME)
+    void imported(String invoice) {}
+
+    @ParameterizedTest(name = DEFAULT_DISPLAY_NAME_PLACEHOLDER)
+    void notImported(String invoice) {}
+
+    @ParameterizedTest(name = ParameterizedTest.DEFAULT_DISPLAY_NAME_PLACEHOLDER)
+    void placeholder(String invoice) {}
+
+    @ParameterizedTest(name = "[{index}] {argumentSetNameOrArgumentsWithNames}")
+    void currentDefaultPattern(String invoice) {}
+
+    @ParameterizedTest(name = "{default_display_name}")
+    void placeholderValue(String invoice) {}
+}
+"#;
+    assert_eq!(lines_of("T068", source), [6, 12, 15, 18]);
+    let on_demand = r#"import static org.junit.jupiter.params.ParameterizedTest.*;
+
+import org.junit.jupiter.params.ParameterizedTest;
+
+class DueDateTest {
+    @ParameterizedTest(name = DEFAULT_DISPLAY_NAME_PLACEHOLDER)
+    void unnamed(String invoice) {}
+}
+"#;
+    assert_eq!(lines_of("T068", on_demand), [6]);
+}
+
+#[test]
+fn parameterized_test_name_single_argument() {
+    let source = r#"import org.junit.jupiter.api.TestInfo;
+import org.junit.jupiter.api.TestReporter;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.aggregator.AggregateWith;
+import org.junit.jupiter.params.aggregator.ArgumentsAccessor;
+
+class DueDateTest {
+    @ParameterizedTest
+    void one(String invoice) {}
+
+    @ParameterizedTest
+    void oneAndInjected(String invoice, TestInfo info) {}
+
+    @ParameterizedTest(name = "")
+    void oneWithEmptyName(String invoice) {}
+
+    @ParameterizedTest
+    void two(String invoice, int days) {}
+
+    @ParameterizedTest
+    void accessor(ArgumentsAccessor arguments) {}
+
+    @ParameterizedTest
+    void none() {}
+
+    @ParameterizedTest
+    void oneAndReporter(TestInfo info, String invoice, TestReporter reporter) {}
+
+    @ParameterizedTest
+    void aggregated(@AggregateWith(InvoiceAggregator.class) Invoice invoice) {}
+}
+"#;
+    assert_eq!(lines_of("T068", source), [8, 11, 14, 17, 20, 23, 26, 29]);
+    let options = "T068 = { allow-default-for-single-argument = true }";
+    let lines: Vec<String> =
+        violations_with_options("T068", options, source).iter().map(|v| v.split(':').next().unwrap().into()).collect();
+    assert_eq!(lines, ["17", "20", "23", "29"]);
 }

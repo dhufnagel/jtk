@@ -67,6 +67,15 @@ fn in_package(package: &str, root: &str) -> bool {
     package.strip_prefix(root).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'))
 }
 
+/// The annotations of JUnit 5 test methods, fully qualified.
+pub(super) const JUNIT5_TESTS: &[&str] = &[
+    "org.junit.jupiter.api.Test",
+    "org.junit.jupiter.api.RepeatedTest",
+    "org.junit.jupiter.api.TestFactory",
+    "org.junit.jupiter.api.TestTemplate",
+    "org.junit.jupiter.params.ParameterizedTest",
+];
+
 /// The classes with JUnit-style assertions (`assertEquals`, `assertTrue`, `fail`).
 pub(super) const ASSERTION_CLASSES: &[&str] = &[
     "junit.framework.Assert",
@@ -388,6 +397,11 @@ impl<'t> Names<'t> {
             !found
         });
         found
+    }
+
+    /// Whether the file imports the static member of the class (fully qualified), by name or on demand.
+    pub fn imports_static_member(&self, class: &str, member: &str) -> bool {
+        self.members.iter().any(|(c, m)| c == class && m == member) || self.classes.iter().any(|c| c == class)
     }
 
     /// Whether the file declares a method of that name.

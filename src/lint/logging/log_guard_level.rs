@@ -32,7 +32,8 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     let message = format!("guard checks level {} for {} calls", levels[guard.level], levels[level]);
     let replacement = match guard.api {
         Api::Jul => levels[level].to_uppercase(),
-        Api::Slf4j | Api::Log4j2 => format!("is{}Enabled", capitalized(levels[level])),
+        // JBoss Logging has no guards of all levels; `guard_in` leaves them out.
+        Api::Slf4j | Api::Log4j2 | Api::JBoss => format!("is{}Enabled", capitalized(levels[level])),
     };
     let fix = vec![Edit::new(guard.name.clone(), replacement)];
     diagnostics.push(Diagnostic::new(Rule::LogGuardLevel, tree.start, message).with_unsafe_fix(fix));

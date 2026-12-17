@@ -5,7 +5,7 @@
 //! [`has_plain_or_java_lang_override`]).
 
 use crate::lint::tree::for_each_descendant;
-use jtk_parser::ast::{K, Mods, Tree, VarDecl};
+use jtk_parser::ast::{ClassKind, K, Mods, Tree, VarDecl};
 
 /// The qualified name of a type, package, annotation or name expression without type arguments and annotations
 /// (`a.b.C<D>` is `a.b.C`, an import's `a.b.*` is `a.b.*`, `A.this` is `A.this`), or the name of a primitive type;
@@ -17,6 +17,20 @@ pub(in crate::lint) fn qualified_name(tree: &Tree) -> Option<String> {
         K::Parameterized { base, .. } | K::Annotated { base, .. } => qualified_name(base),
         _ => None,
     }
+}
+
+/// The simple names of the classes that the classes of the compilation unit, at any depth, extend.
+pub(in crate::lint) fn extended_class_names(unit: &Tree) -> Vec<String> {
+    let mut extended = Vec::new();
+    for_each_descendant(unit, &mut |tree, _| {
+        if let K::Class(class) = &tree.kind
+            && let Some(name) = class.extends.as_deref().and_then(qualified_name)
+        {
+            extended.push(simple_name(&name).to_string());
+        }
+        true
+    });
+    extended
 }
 
 /// The last segment of a qualified name.
@@ -99,9 +113,18 @@ pub(in crate::lint) fn names_type(tree: &Tree, qualified: &str, unit: &Tree) -> 
 
 /// Whether the qualifier is `String` or `java.lang.String`, and `String` is not declared or imported in the file.
 pub(in crate::lint) fn is_java_lang_string(tree: &Tree, unit: &Tree) -> bool {
+    is_java_lang_type(tree, "java.lang.String", unit)
+}
+
+/// Whether the type or qualifier names the `java.lang` type `qualified`: by its qualified name, or by its simple name
+/// when the file neither declares nor imports another type of that name.
+pub(in crate::lint) fn is_java_lang_type(tree: &Tree, qualified: &str, unit: &Tree) -> bool {
     match &tree.kind {
-        K::Ident(name) => name == "String" && !declares_type(unit, name) && !imports_simple_name(unit, name),
-        K::MemberSelect { .. } => names_type(tree, "java.lang.String", unit),
+        K::Ident(name) => {
+            simple_name(qualified) == name && !declares_type(unit, name) && !imports_simple_name(unit, name)
+        }
+        K::MemberSelect { .. } => names_type(tree, qualified, unit),
+        K::Parameterized { base, .. } | K::Annotated { base, .. } => is_java_lang_type(base, qualified, unit),
         _ => false,
     }
 }
@@ -144,7 +167,7 @@ pub(in crate::lint) fn has_annotation<S: AsRef<str>>(annotations: &[Tree], names
 
 /// Whether the type, as written, refers to one of the names (qualified): by its qualified name, or by its simple name
 /// unless a single-type import of the compilation unit names another type so.
-fn refers_to_one_of<S: AsRef<str>>(ty: &Tree, names: &[S], unit: &Tree) -> bool {
+pub(in crate::lint) fn refers_to_one_of<S: AsRef<str>>(ty: &Tree, names: &[S], unit: &Tree) -> bool {
     let name = qualified_name(ty).unwrap_or_default();
     is_one_of(&name, names)
         || (names.iter().any(|n| simple_name(n.as_ref()) == name) && !imports_other_type(&name, names, unit))
@@ -187,4 +210,23 @@ pub(in crate::lint) fn has_plain_or_java_lang_override(mods: &Mods) -> bool {
         K::Annotation { ty, .. } => matches!(qualified_name(ty).as_deref(), Some("Override" | "java.lang.Override")),
         _ => false,
     })
+}
+
+/// The top-level and member types the compilation unit declares, by qualified name (`a.b.Outer.Inner`), with their
+/// kinds. Local and anonymous classes are left out.
+pub(in crate::lint) fn declared_types(unit: &Tree) -> Vec<(String, ClassKind)> {
+    fn visit(types: &[Tree], prefix: &str, found: &mut Vec<(String, ClassKind)>) {
+        for tree in types {
+            if let K::Class(class) = &tree.kind {
+                let name = if prefix.is_empty() { class.name.clone() } else { format!("{prefix}.{}", class.name) };
+                visit(&class.members, &name, found);
+                found.push((name, class.kind));
+            }
+        }
+    }
+    let mut found = Vec::new();
+    if let K::CompilationUnit { types, .. } = &unit.kind {
+        visit(types, &package_name(unit), &mut found);
+    }
+    found
 }

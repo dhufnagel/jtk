@@ -717,7 +717,7 @@ fn lint_jobs(o: &LintOptions, err: &mut dyn Write) -> Result<(Vec<LintJob>, bool
         };
         jobs.push(LintJob { file: file.to_string(), text, settings, format, baseline });
     }
-    if jobs.iter().any(|job| job.settings.needs_project()) {
+    if jobs.iter().any(|job| job.settings.needs_project(&job.text)) {
         let project = Arc::new(project_index(&jobs, &mut configs)?);
         for job in &mut jobs {
             job.settings.project = Some(project.clone());

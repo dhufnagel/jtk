@@ -14,7 +14,7 @@
 //!
 //! No fix: replacing an annotation needs its counterpart's import, and some have none (`@Rule`).
 
-use super::shared::Names;
+use super::shared::{JUNIT5_TESTS, Names};
 use crate::lint::tree::Context;
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{K, Mods, Tree};
@@ -45,14 +45,6 @@ const JUNIT4: &[&str] = &[
     "org.junit.Ignore",
     "org.junit.Rule",
     "org.junit.ClassRule",
-];
-
-const JUNIT5_TESTS: &[&str] = &[
-    "org.junit.jupiter.api.Test",
-    "org.junit.jupiter.api.RepeatedTest",
-    "org.junit.jupiter.api.TestFactory",
-    "org.junit.jupiter.api.TestTemplate",
-    "org.junit.jupiter.params.ParameterizedTest",
 ];
 
 /// The version of a JUnit annotation (fully qualified).
