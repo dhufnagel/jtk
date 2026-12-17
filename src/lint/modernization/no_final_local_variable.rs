@@ -5,8 +5,10 @@
 //!
 //! The fix removes the keyword and keeps annotations, other modifiers and comments; `final var` becomes `var`. It is
 //! safe, except for a variable that may be a constant (of a primitive type or `String`, with a value of literals,
-//! names and operators) whose name a `case` label in its scope mentions: without `final` that label would not
-//! compile. M063 is never selected together with M015 (see "Conflicting rules" in the README).
+//! names and operators) whose name a `case` label or an annotation value in its scope mentions: without `final` these
+//! would not compile. Code that relies on such a variable in a constant condition (`while (t)` without a `return`
+//! after it) may not compile either; that is too rare to make every fix unsafe. M063 is never selected together with
+//! M015 (see "Conflicting rules" in the README).
 
 use crate::lint::tree::{Context, for_each_descendant};
 use crate::lint::{Diagnostic, Rule};
@@ -36,28 +38,34 @@ pub fn check<'t>(tree: &'t Tree, context: &Context<'t>, diagnostics: &mut Vec<Di
         _ => format!("Variables {} should not be final", names.join(", ")),
     };
     // The variables are visible in the parent: a block, a `for` loop or a `try` statement.
-    let constant_in_case = context.parent().is_some_and(|scope| {
-        vars.iter().any(|v| may_be_constant(v, context.ancestors[0]) && is_in_case_label(scope, &v.name))
+    let needs_constant = context.parent().is_some_and(|scope| {
+        vars.iter().any(|v| may_be_constant(v, context.ancestors[0]) && is_used_as_constant(scope, &v.name))
     });
     for keyword in final_keywords(&first.mods) {
         let fix = vec![modifier_removal(keyword.clone(), context.text)];
         let diagnostic = Diagnostic::new(Rule::NoFinalLocalVariable, keyword.start, message.clone());
-        diagnostics.push(if constant_in_case { diagnostic.with_unsafe_fix(fix) } else { diagnostic.with_fix(fix) });
+        diagnostics.push(if needs_constant { diagnostic.with_unsafe_fix(fix) } else { diagnostic.with_fix(fix) });
     }
 }
 
-/// Whether a `case` label of a `switch` below `scope` mentions the name, which then may need to be a constant.
-fn is_in_case_label(scope: &Tree, name: &str) -> bool {
+/// Whether a `case` label or an annotation value below `scope` mentions the name, which then may need to be a
+/// constant.
+fn is_used_as_constant(scope: &Tree, name: &str) -> bool {
     let mut found = false;
     for_each_descendant(scope, &mut |tree, _| {
-        if let K::Switch { cases, .. } | K::SwitchExpr { cases, .. } = &tree.kind {
-            found |= cases.iter().flat_map(|c| &c.labels).any(|label| mentions(label, name));
-        }
+        found |= match &tree.kind {
+            K::Switch { cases, .. } | K::SwitchExpr { cases, .. } => {
+                cases.iter().flat_map(|c| &c.labels).any(|label| mentions(label, name))
+            }
+            K::Annotation { args, .. } => args.iter().any(|arg| mentions(arg, name)),
+            _ => false,
+        };
         !found
     });
     found
 }
 
+/// Whether the tree is or contains the identifier.
 fn mentions(tree: &Tree, name: &str) -> bool {
     let mut found = matches!(&tree.kind, K::Ident(n) if n == name);
     for_each_descendant(tree, &mut |child, _| {

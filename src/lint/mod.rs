@@ -422,17 +422,17 @@ impl Selection {
             return false;
         };
         let other = if *established == rule { *opposite } else { *established };
-        self.enables(other) && !self.names(rule) && (self.names(other) || rule == *opposite)
+        self.enables(other) && !self.names_exactly(rule) && (self.names_exactly(other) || rule == *opposite)
     }
 
     /// Whether `select` or `extend` names the rule by its full code rather than a prefix.
-    fn names(&self, rule: Rule) -> bool {
+    fn names_exactly(&self, rule: Rule) -> bool {
         self.select.iter().chain(&self.extend).any(|code| code == rule.code())
     }
 
     /// Fails if both rules of an opposite pair are named and enabled.
     fn checked(self) -> Result<Selection, String> {
-        let named = |rule: Rule| self.names(rule) && self.enables(rule);
+        let named = |rule: Rule| self.names_exactly(rule) && self.enables(rule);
         match Rule::OPPOSITES.iter().find(|(a, b)| named(*a) && named(*b)) {
             Some((a, b)) => {
                 Err(format!("rules {} and {} contradict each other: select only one of them", a.code(), b.code()))

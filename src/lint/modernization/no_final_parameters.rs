@@ -20,7 +20,7 @@ pub fn check<'t>(tree: &'t Tree, context: &Context<'t>, diagnostics: &mut Vec<Di
     };
     for parameter in parameters {
         for keyword in final_keywords(&parameter.mods) {
-            let message = format!("Parameter {} should not be final", parameter.name);
+            let message = format!("Parameter '{}' should not be final", parameter.name);
             let fix = modifier_removal(keyword.clone(), context.text);
             diagnostics.push(Diagnostic::new(Rule::NoFinalParameters, keyword.start, message).with_fix(vec![fix]));
         }

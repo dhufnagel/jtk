@@ -20,7 +20,7 @@ fn final_parameters_of_methods_constructors_lambdas_and_catch() {
         violations("M062", source),
         ["2:7 M062", "3:12 M062", "3:35 M062", "4:21 M062", "5:17 M062", "5:33 M062", "8:24 M062"]
     );
-    assert_eq!(messages("M062", source)[1], "Parameter s should not be final");
+    assert_eq!(messages("M062", source)[1], "Parameter 's' should not be final");
 }
 
 #[test]
@@ -200,4 +200,17 @@ fn final_local_constant_in_case_label_has_an_unsafe_fix() {
     let expected = source.replace("final int two", "int two");
     assert_eq!(fixed("M063", source), expected);
     assert_eq!(unsafe_fixed("M063", source), expected.replace("final int one", "int one"));
+}
+
+#[test]
+fn final_local_constant_in_annotation_value_has_an_unsafe_fix() {
+    let source = "class A {
+    void f() {
+        final String unchecked = \"unchecked\";
+        @SuppressWarnings(unchecked) java.util.List<String> l = null;
+    }
+}
+";
+    assert_eq!(fixed("M063", source), source);
+    assert_eq!(unsafe_fixed("M063", source), source.replace("final String", "String"));
 }
