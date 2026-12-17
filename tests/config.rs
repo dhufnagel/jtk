@@ -985,6 +985,53 @@ fn forbidden_name_option_errors() {
 }
 
 #[test]
+fn import_control() {
+    let source = "package com.example.publicapi;\n\nimport com.example.internal.api.Store;\n\nclass A {}\n";
+    let config = r#"[lint]
+select = ["X011"]
+
+[lint.options]
+X011 = { rules = [
+  { from = "com.example.publicapi..", forbid = ["com.example..api.."], because = "the public API must not use internals" },
+] }
+"#;
+    let d = Dir::new("import-control", &[("jtk.toml", config), ("A.java", source)]);
+
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+
+    assert!(
+        out.contains(
+            ":3:8: X011 Forbidden dependency 'com.example.publicapi..' -> 'com.example.internal.api' \
+             (matches 'com.example..api..'): the public API must not use internals"
+        ),
+        "{out}"
+    );
+}
+
+#[test]
+fn import_control_option_errors() {
+    let d = Dir::new("import-control-errors", &[("A.java", "class A {}\n")]);
+    for (options, error) in [
+        ("rules = [{ from = \"app..\" }]", "the rule from `app..` needs `forbid` or `allow-only`"),
+        ("rules = [{ forbid = [\"lib\"] }]", "missing field `from`"),
+        ("rules = [{ from = \"app\", forbid = [\"lib...x\"] }]", "invalid package pattern `lib...x`: `...`"),
+        ("rules = [{ from = \"app.\", forbid = [\"lib\"] }]", "invalid package pattern `app.`: empty segment"),
+        ("rules = [{ from = \"app\", forbid = [\"[a|b]\"] }]", "invalid package pattern `[a|b]`: unexpected `[`"),
+        ("rules = [{ from = \"app\", allow-only = [\"lib\"], within = \"a b\" }]", "invalid package pattern `a b`"),
+        ("rules = [{ from = \"app\", forbid = [\"lib\"], message = \"m\" }]", "unknown field `message`"),
+        ("rules = [{ from = \"app\", allow-only = [\"lib\"], within = [] }]", "empty `within`"),
+    ] {
+        let config = format!("[lint]\nselect = [\"X011\"]\n\n[lint.options]\nX011 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{options}: {err}");
+    }
+}
+
+#[test]
 fn same_return_value_ignore_annotated() {
     let source = r#"import com.fasterxml.jackson.annotation.JsonValue;
 import other.Generated;
@@ -1352,4 +1399,315 @@ fn required_and_unnecessary_permits_are_opposites() {
     let (_, out, err) =
         jtk(&d, &["lint", "--java", "17", "--select", "M", "--extend-select", "M016", &d.path("A.java")]);
     assert_eq!(codes(&out), ["M016"], "{err}");
+}
+
+/// The configuration of GitHub issue #22, with a file where the call is allowed.
+#[test]
+fn restricted_call_options() {
+    let source = "import java.time.Clock;\n\nclass A {\n    Clock clock = Clock.systemUTC();\n    long t = System.currentTimeMillis();\n}\n";
+    let config = r#"[lint]
+select = ["X001"]
+
+[lint.options]
+X001 = { calls = [
+  { name = "java.time.Clock.system*", allowed-in = ["**/time/TimeSource.java"], message = "read the time through TimeSource" },
+  { name = "java.lang.System.currentTimeMillis" },
+] }
+"#;
+    let d = Dir::new("restricted-call", &[("jtk.toml", config), ("A.java", source), ("time/TimeSource.java", source)]);
+
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java"), &d.path("time/TimeSource.java")]);
+
+    assert!(
+        out.contains(
+            "A.java:4:19: X001 Call of 'java.time.Clock.systemUTC' is restricted: read the time through TimeSource"
+        ),
+        "{out}"
+    );
+    assert!(out.contains("A.java:5:14: X001 Call of 'java.lang.System.currentTimeMillis' is restricted"), "{out}");
+    assert!(out.contains("TimeSource.java:5:14: X001"), "{out}");
+    assert!(!out.contains("TimeSource.java:4"), "{out}");
+}
+
+#[test]
+fn restricted_call_option_errors() {
+    let d = Dir::new("restricted-call-errors", &[("A.java", "class A {}\n")]);
+    for (options, error) in [
+        ("calls = [{ name = \"currentTimeMillis\" }]", "invalid call `currentTimeMillis`"),
+        ("calls = [{ name = \"java.lang.System.currentTimeMillis()\" }]", "invalid call"),
+        ("calls = [{ name = \"new \" }]", "invalid call `new `"),
+        ("calls = [{ name = \"a.B.c\", allowed-in = [\"a/{b\"] }]", "unclosed alternate group"),
+        ("calls = [{ name = \"a.B.c\", allowed = [\"x\"] }]", "unknown field `allowed`"),
+        ("calls = [{ allowed-in = [\"x\"] }]", "missing field `name`"),
+        ("methods = []", "unknown field `methods`"),
+    ] {
+        let config = format!("[lint]\nselect = [\"X001\"]\n\n[lint.options]\nX001 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{err}");
+    }
+}
+
+#[test]
+fn annotated_type_name_options() {
+    let source = "import org.eclipse.microprofile.rest.client.inject.RegisterRestClient;
+
+@RegisterRestClient
+interface GreetingService {}
+";
+    let config = r#"[lint]
+select = ["X006"]
+
+[lint.options]
+X006 = { rules = [
+  { annotation = "RegisterRestClient", name = ".*Client" },
+  { annotation = "ConfigMapping", name = ".*Config" },
+] }
+"#;
+    let d = Dir::new("annotated-type-name", &[("jtk.toml", config), ("A.java", source)]);
+
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+
+    assert!(
+        out.contains(
+            ":4:11: X006 Type 'GreetingService' is annotated with @RegisterRestClient but does not match the name pattern '.*Client'"
+        ),
+        "{out}"
+    );
+}
+
+#[test]
+fn annotated_type_name_option_errors() {
+    let d = Dir::new("annotated-type-name-errors", &[("A.java", "class A {}\n")]);
+    for (options, error) in [
+        ("rules = [{ annotation = \"A\", name = \"(\" }]", "invalid pattern `(`"),
+        ("rules = [{ name = \".*Client\" }]", "missing field `annotation`"),
+        ("rules = [{ annotation = \"A\" }]", "missing field `name`"),
+        ("rules = [{ annotation = \"A\", name = \"x\", pattern = \"y\" }]", "unknown field `pattern`"),
+        ("annotations = []", "unknown field `annotations`"),
+        ("rules = [{ annotation = \"\", name = \"x\" }]", "invalid annotation name ``"),
+        ("rules = [{ annotation = \"@Path\", name = \"x\" }]", "invalid annotation name `@Path`"),
+        ("rules = [{ annotation = \"a..B\", name = \"x\" }]", "invalid annotation name `a..B`"),
+    ] {
+        let config = format!("[lint]\nselect = [\"X006\"]\n\n[lint.options]\nX006 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{err}");
+    }
+}
+
+#[test]
+fn annotation_constraint_options() {
+    let source = "class Jobs {
+    @ClusterWide @Scheduled(every = \"1s\") void a() {}
+}
+";
+    let config = r#"[lint]
+select = ["X007"]
+
+[lint.options]
+X007 = { rules = [
+  { annotation = "Scheduled", requires-one-of = ["ClusterWide", "NodeLocal"] },
+  { annotation = "NodeLocal", forbids = ["ClusterWide"] },
+  { annotation = "Scheduled", when = "ClusterWide", requires-attributes = ["cron", "executionMaxDelay"], forbids-attributes = ["every"] },
+  { annotation = "OneToMany", forbids-attribute-values = { orphanRemoval = "true" } },
+] }
+"#;
+    let d = Dir::new("annotation-constraint", &[("jtk.toml", config), ("A.java", source)]);
+
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+
+    assert!(out.contains(":2:18: X007 @Scheduled with @ClusterWide requires the attribute 'cron'"), "{out}");
+    assert!(out.contains(":2:18: X007 @Scheduled with @ClusterWide forbids the attribute 'every'"), "{out}");
+    assert!(!out.contains("requires one of"), "{out}");
+}
+
+#[test]
+fn annotation_constraint_option_errors() {
+    let d = Dir::new("annotation-constraint-errors", &[("A.java", "class A {}\n")]);
+    for (options, error) in [
+        ("rules = [{ annotation = \"Scheduled\" }]", "the rule for `Scheduled` needs a constraint"),
+        ("rules = [{ annotation = \"Scheduled\", when = \"ClusterWide\", message = \"m\" }]", "needs a constraint"),
+        ("rules = [{ requires = [\"A\"] }]", "missing field `annotation`"),
+        ("rules = [{ annotation = \"A\", require = [\"B\"] }]", "unknown field `require`"),
+        ("rules = [{ annotation = \"A\", forbids-attribute-values = { x = [1] } }]", "forbids-attribute-values"),
+        ("rules = [{ annotation = \"A\", forbids-attribute-values = { x = 1.0 } }]", "forbids-attribute-values"),
+    ] {
+        let config = format!("[lint]\nselect = [\"X007\"]\n\n[lint.options]\nX007 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{options}: {err}");
+    }
+}
+
+#[test]
+fn annotation_visibility_options() {
+    let source =
+        "class A {\n    @VisibleForInterception public void a() {}\n    @VisibleForInterception void b() {}\n}\n";
+    let config = r#"[lint]
+select = ["X008"]
+
+[lint.options]
+X008 = { rules = [
+  { annotation = "VisibleForInterception", visibility = "package-private" },
+] }
+"#;
+    let d = Dir::new("annotation-visibility", &[("jtk.toml", config), ("A.java", source)]);
+
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+
+    assert!(
+        out.contains(
+            ":2:41: X008 Method 'a' is annotated with @VisibleForInterception and must be package-private, not public"
+        ),
+        "{out}"
+    );
+    assert!(!out.contains("'b'"), "{out}");
+}
+
+#[test]
+fn annotation_visibility_option_errors() {
+    let d = Dir::new("annotation-visibility-errors", &[("A.java", "class A {}\n")]);
+    for (options, error) in [
+        ("rules = [{ annotation = \"A\", visibility = \"package\" }]", "unknown visibility `package`"),
+        ("rules = [{ annotation = \"A\", visibility = [\"public\", \"internal\"] }]", "unknown visibility `internal`"),
+        ("rules = [{ annotation = \"A\", visibility = [] }]", "`visibility` must name at least one visibility"),
+        ("rules = [{ annotation = \"A\" }]", "missing field `visibility`"),
+        ("rules = [{ visibility = \"public\" }]", "missing field `annotation`"),
+        ("rules = [{ annotation = \"A\", visibility = \"public\", fix = true }]", "unknown field `fix`"),
+    ] {
+        let config = format!("[lint]\nselect = [\"X008\"]\n\n[lint.options]\nX008 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{options}: {err}");
+    }
+}
+
+#[test]
+fn required_supertype_reads_the_project() {
+    let config = r#"[lint]
+select = ["X009"]
+
+[lint.options]
+X009 = { rules = [
+  { annotation = "QuarkusTest", extends = "com.example.testing.BaseIntegrationTest", message = "it manages the transactions" },
+] }
+"#;
+    let base = "package com.example.testing;\n\npublic abstract class BaseIntegrationTest {}\n";
+    let orders_base = "package com.example.orders;\n\nimport com.example.testing.BaseIntegrationTest;\n\nabstract class OrdersTestBase extends BaseIntegrationTest {}\n";
+    let fixtures = "package com.example.util;\n\npublic class Fixtures {}\n";
+    let source = "package com.example.orders;
+
+import com.example.util.Fixtures;
+import io.quarkus.test.junit.QuarkusTest;
+
+@QuarkusTest
+class OrderTest extends OrdersTestBase {}
+
+@QuarkusTest
+class FixtureTest extends Fixtures {}
+";
+    let d = Dir::new(
+        "required-supertype",
+        &[
+            ("jtk.toml", config),
+            ("src/test/java/com/example/testing/BaseIntegrationTest.java", base),
+            ("src/test/java/com/example/orders/OrdersTestBase.java", orders_base),
+            ("src/test/java/com/example/util/Fixtures.java", fixtures),
+            ("src/test/java/com/example/orders/OrderTest.java", source),
+        ],
+    );
+
+    let (_, out, _) = jtk(&d, &["lint", &d.path("src/test/java/com/example/orders/OrderTest.java")]);
+
+    assert!(
+        out.ends_with(
+            ":10:7: X009 Type 'FixtureTest' annotated with @QuarkusTest must extend \
+             com.example.testing.BaseIntegrationTest: it manages the transactions\n"
+        ),
+        "{out}"
+    );
+    assert_eq!(out.lines().count(), 1, "{out}");
+}
+
+#[test]
+fn required_supertype_option_errors() {
+    let d = Dir::new("required-supertype-errors", &[("A.java", "class A {}\n")]);
+    for (options, error) in [
+        ("rules = [{ annotation = \"@QuarkusTest\", extends = \"a.B\" }]", "`@QuarkusTest` is not a type name"),
+        ("rules = [{ annotation = \"QuarkusTest\", extends = \"a.B<C>\" }]", "`a.B<C>` is not a type name"),
+        ("rules = [{ annotation = \"QuarkusTest\", extends = \"\" }]", "`` is not a type name"),
+        (
+            "rules = [{ annotation = \"QuarkusTest\", extends = \"BaseTest\" }]",
+            "`BaseTest` is not a qualified type name",
+        ),
+        ("rules = [{ annotation = \"QuarkusTest\" }]", "missing field `extends`"),
+        ("rules = [{ annotation = \"A\", extends = \"a.B\", except = [] }]", "unknown field `except`"),
+    ] {
+        let config = format!("[lint]\nselect = [\"X009\"]\n\n[lint.options]\nX009 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{err}");
+    }
+}
+
+#[test]
+fn package_type_constraint_options() {
+    let source = "package com.acme.api;\n\npublic class OrderService {}\n";
+    let config = r#"[lint]
+select = ["X010"]
+
+[lint.options]
+X010 = { rules = [
+  { packages = "**.api", kind = "record", visibility = "public",
+    except-extends = ["AttributeConverter"], except-annotated = ["Path", "ApplicationScoped"] },
+] }
+"#;
+    let d = Dir::new("package-type-constraint", &[("jtk.toml", config), ("A.java", source)]);
+
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+
+    assert!(
+        out.contains(
+            ":3:14: X010 Type 'OrderService' in package 'com.acme.api' must be a public record (rule for '**.api'), \
+             not a public class"
+        ),
+        "{out}"
+    );
+}
+
+#[test]
+fn package_type_constraint_option_errors() {
+    let d = Dir::new("package-type-constraint-errors", &[("A.java", "class A {}\n")]);
+    for (options, error) in [
+        ("rules = [{ packages = \"**.api\" }]", "needs `kind` or `visibility`"),
+        ("rules = [{ packages = \"**.api\", kind = \"dto\" }]", "unknown variant `dto`"),
+        ("rules = [{ packages = \"**.api\", visibility = [\"package\"] }]", "unknown variant `package`"),
+        ("rules = [{ packages = \"**.[api\", kind = \"record\" }]", "**/[api"),
+        ("rules = [{ kind = \"record\" }]", "missing field `packages`"),
+        ("rules = [{ packages = \"**.api\", kind = \"record\", except = [] }]", "unknown field `except`"),
+    ] {
+        let config = format!("[lint]\nselect = [\"X010\"]\n\n[lint.options]\nX010 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{options}: {err}");
+    }
 }

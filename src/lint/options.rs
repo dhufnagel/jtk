@@ -4,6 +4,7 @@
 
 use std::collections::BTreeMap;
 
+use jtk_parser::ast::ClassKind;
 use regex::Regex;
 use serde::{Deserialize, Deserializer, de};
 
@@ -93,6 +94,20 @@ pub struct RuleOptions {
     pub no_final_field: NoFinalField,
     #[serde(rename = "T068")]
     pub parameterized_test_name: ParameterizedTestName,
+    #[serde(rename = "X001")]
+    pub restricted_call: RestrictedCall,
+    #[serde(rename = "X006")]
+    pub annotated_type_name: AnnotatedTypeName,
+    #[serde(rename = "X007")]
+    pub annotation_constraint: AnnotationConstraintRules,
+    #[serde(rename = "X008")]
+    pub annotation_visibility: AnnotationVisibility,
+    #[serde(rename = "X009")]
+    pub required_supertype: RequiredSupertype,
+    #[serde(rename = "X010")]
+    pub package_type_constraint: PackageTypeConstraint,
+    #[serde(rename = "X011")]
+    pub import_control: ImportControl,
 }
 
 impl Default for RuleOptions {
@@ -139,6 +154,13 @@ impl Default for RuleOptions {
             entity_constructor_visibility: EntityConstructorVisibility::default(),
             no_final_field: NoFinalField::default(),
             parameterized_test_name: ParameterizedTestName::default(),
+            restricted_call: RestrictedCall::default(),
+            annotated_type_name: AnnotatedTypeName::default(),
+            annotation_constraint: AnnotationConstraintRules::default(),
+            annotation_visibility: AnnotationVisibility::default(),
+            required_supertype: RequiredSupertype::default(),
+            package_type_constraint: PackageTypeConstraint::default(),
+            import_control: ImportControl::default(),
         }
     }
 }
@@ -533,6 +555,18 @@ pub enum AccessModifier {
     Private,
 }
 
+impl AccessModifier {
+    /// The access as configured and as messages name it, such as `package-private`.
+    pub fn label(self) -> &'static str {
+        match self {
+            AccessModifier::Public => "public",
+            AccessModifier::Protected => "protected",
+            AccessModifier::PackagePrivate => "package-private",
+            AccessModifier::Private => "private",
+        }
+    }
+}
+
 /// A regular expression that a name matches as a whole, as `.*Request` matches `OrderRequest` but not
 /// `OrderRequestRow`. Keeps the pattern as configured, for messages.
 #[derive(Debug, Clone)]
@@ -808,6 +842,212 @@ impl DeclarationKind {
     }
 }
 
+/// The name patterns X006 requires of annotated types.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct AnnotatedTypeName {
+    pub rules: Vec<AnnotatedTypeNameEntry>,
+}
+
+/// The name pattern the types with an annotation must match, and whether the types so named must have it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AnnotatedTypeNameEntry {
+    pub annotation: AnnotationName,
+    /// The pattern the simple names of the annotated types must match as a whole.
+    pub name: NamePattern,
+    /// Whether the types whose names match must have the annotation too.
+    #[serde(default)]
+    pub reverse: bool,
+    /// Why, shown after the default message.
+    pub message: Option<String>,
+}
+
+/// An annotation as a rule option names it, by simple name (`Entity`) or qualified name
+/// (`jakarta.persistence.Entity`), without `@`; anything else is an error of the configuration.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AnnotationName(String);
+
+impl AnnotationName {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl<'de> Deserialize<'de> for AnnotationName {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        let is_identifier = |segment: &str| {
+            let mut chars = segment.chars();
+            chars.next().is_some_and(|c| c.is_alphabetic() || c == '_' || c == '$')
+                && chars.all(|c| c.is_alphanumeric() || c == '_' || c == '$')
+        };
+        if name.split('.').all(is_identifier) {
+            Ok(AnnotationName(name))
+        } else {
+            Err(de::Error::custom(format!("invalid annotation name `{name}`: expected a simple or qualified name")))
+        }
+    }
+}
+
+/// The constraints X007 checks on annotations and the other annotations and attributes of the same element.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AnnotationConstraintRules {
+    pub rules: Vec<AnnotationConstraint>,
+}
+
+/// What an annotation, by simple or qualified name, requires or forbids on the element it annotates.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(try_from = "AnnotationConstraintFields")]
+pub struct AnnotationConstraint {
+    pub annotation: String,
+    /// The annotation that must be present on the element too for the constraint to apply.
+    pub when: Option<String>,
+    /// Annotations of which at least one must be present.
+    pub requires_one_of: Vec<String>,
+    /// Annotations that must all be present.
+    pub requires: Vec<String>,
+    pub forbids: Vec<String>,
+    pub requires_attributes: Vec<String>,
+    pub forbids_attributes: Vec<String>,
+    /// Attribute values as written, trimmed, by attribute name.
+    pub forbids_attribute_values: BTreeMap<String, String>,
+    /// Why, shown after each violation.
+    pub message: Option<String>,
+}
+
+/// An entry of X007 as configured, before it is checked to constrain something.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+struct AnnotationConstraintFields {
+    annotation: String,
+    when: Option<String>,
+    #[serde(default)]
+    requires_one_of: Vec<String>,
+    #[serde(default)]
+    requires: Vec<String>,
+    #[serde(default)]
+    forbids: Vec<String>,
+    #[serde(default)]
+    requires_attributes: Vec<String>,
+    #[serde(default)]
+    forbids_attributes: Vec<String>,
+    #[serde(default)]
+    forbids_attribute_values: BTreeMap<String, AttributeValue>,
+    message: Option<String>,
+}
+
+/// An attribute value as TOML writes it: `"true"` and `true`, `"0"` and `0` stand for the same Java literal.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum AttributeValue {
+    String(String),
+    Bool(bool),
+    Integer(i64),
+}
+
+impl AttributeValue {
+    fn into_text(self) -> String {
+        match self {
+            AttributeValue::String(value) => value.trim().to_string(),
+            AttributeValue::Bool(value) => value.to_string(),
+            AttributeValue::Integer(value) => value.to_string(),
+        }
+    }
+}
+
+/// The visibilities X008 requires of annotated declarations.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct AnnotationVisibility {
+    pub rules: Vec<VisibilityRule>,
+}
+
+/// The visibilities that declarations annotated with `annotation` may have, and why.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VisibilityRule {
+    /// The annotation, by simple name (any annotation of that name) or qualified name.
+    pub annotation: String,
+    /// The access levels allowed, at least one: written as one string or as a list.
+    #[serde(deserialize_with = "allowed_visibilities")]
+    pub visibility: Vec<AccessModifier>,
+    /// The reason, shown after the required visibility.
+    pub message: Option<String>,
+}
+
+/// One access level or a non-empty list of them.
+fn allowed_visibilities<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<AccessModifier>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum OneOrMany {
+        One(String),
+        Many(Vec<String>),
+    }
+    let names = match OneOrMany::deserialize(deserializer)? {
+        OneOrMany::One(name) => vec![name],
+        OneOrMany::Many(names) => names,
+    };
+    if names.is_empty() {
+        return Err(de::Error::custom("`visibility` must name at least one visibility"));
+    }
+    names.iter().map(|name| parse_visibility(name).map_err(de::Error::custom)).collect()
+}
+
+/// The access level spelt as in the options, such as `package-private`, with an error that lists the valid ones.
+fn parse_visibility(name: &str) -> Result<AccessModifier, String> {
+    match name {
+        "public" => Ok(AccessModifier::Public),
+        "protected" => Ok(AccessModifier::Protected),
+        "package-private" => Ok(AccessModifier::PackagePrivate),
+        "private" => Ok(AccessModifier::Private),
+        _ => {
+            Err(format!("unknown visibility `{name}`, expected `public`, `protected`, `package-private` or `private`"))
+        }
+    }
+}
+
+impl TryFrom<AnnotationConstraintFields> for AnnotationConstraint {
+    type Error = String;
+
+    /// The entry, unless it constrains nothing.
+    fn try_from(fields: AnnotationConstraintFields) -> Result<Self, String> {
+        let constrains = [
+            &fields.requires_one_of,
+            &fields.requires,
+            &fields.forbids,
+            &fields.requires_attributes,
+            &fields.forbids_attributes,
+        ]
+        .iter()
+        .any(|names| !names.is_empty())
+            || !fields.forbids_attribute_values.is_empty();
+        if !constrains {
+            return Err(format!(
+                "the rule for `{}` needs a constraint: `requires-one-of`, `requires`, `forbids`, `requires-attributes`, \
+                 `forbids-attributes` or `forbids-attribute-values`",
+                fields.annotation
+            ));
+        }
+        Ok(AnnotationConstraint {
+            annotation: fields.annotation,
+            when: fields.when,
+            requires_one_of: fields.requires_one_of,
+            requires: fields.requires,
+            forbids: fields.forbids,
+            requires_attributes: fields.requires_attributes,
+            forbids_attributes: fields.forbids_attributes,
+            forbids_attribute_values: fields
+                .forbids_attribute_values
+                .into_iter()
+                .map(|(name, value)| (name, value.into_text()))
+                .collect(),
+            message: fields.message,
+        })
+    }
+}
+
 /// The options of R002 and R003, which check REST names (query parameter names, path segments): the pattern names
 /// must match as a whole, and the annotations (qualified) of types that are skipped with their nested types, by
 /// default REST clients, which follow the conventions of the API they call. A missing option takes the rule's default,
@@ -898,6 +1138,11 @@ impl PackagePatterns {
     pub fn matches(&self, package: &str) -> bool {
         !package.is_empty() && self.globs.is_match(package.replace('.', "/"))
     }
+
+    /// The globs as configured, for messages.
+    pub fn as_configured(&self) -> &[String] {
+        &self.configured
+    }
 }
 
 impl PartialEq for PackagePatterns {
@@ -908,7 +1153,7 @@ impl PartialEq for PackagePatterns {
 
 impl<'de> Deserialize<'de> for PackagePatterns {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let configured = Vec::<String>::deserialize(deserializer)?;
+        let configured: Vec<String> = one_or_many(deserializer)?;
         let paths: Vec<String> = configured.iter().map(|pattern| pattern.replace('.', "/")).collect();
         let globs = crate::config::glob_set(&paths).map_err(de::Error::custom)?;
         Ok(PackagePatterns { globs, configured })
@@ -927,5 +1172,454 @@ pub struct EntityConstructorVisibility {
 impl Default for EntityConstructorVisibility {
     fn default() -> Self {
         EntityConstructorVisibility { no_arg_visibility: AccessModifier::Protected, forbid_public: false }
+    }
+}
+
+/// The calls X001 restricts.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct RestrictedCall {
+    pub calls: Vec<RestrictedCallEntry>,
+}
+
+/// A restricted method or constructor, the files that may call it, and why it is restricted.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+pub struct RestrictedCallEntry {
+    /// The restricted method or constructor.
+    pub name: CallPattern,
+    /// The files where the call is allowed.
+    #[serde(default)]
+    pub allowed_in: PathPatterns,
+    /// The reason, or what to call instead, shown after the name.
+    pub message: Option<String>,
+}
+
+/// A qualified method (`java.lang.System.currentTimeMillis`) or constructor (`new java.util.Date`), where `*` matches
+/// any part of a segment between dots (`java.time.Clock.system*`).
+#[derive(Debug, Clone)]
+pub struct CallPattern {
+    whole: Regex,
+    configured: String,
+}
+
+impl CallPattern {
+    /// Whether the pattern matches the call written as a qualified method or constructor name.
+    pub fn matches(&self, call: &str) -> bool {
+        self.whole.is_match(call)
+    }
+
+    /// Whether the method name, the last segment of a method's pattern, has a wildcard (`java.util.UUID.*`).
+    pub fn has_wildcard_member(&self) -> bool {
+        !self.configured.starts_with("new ") && self.configured.rsplit('.').next().is_some_and(|m| m.contains('*'))
+    }
+}
+
+impl PartialEq for CallPattern {
+    fn eq(&self, other: &Self) -> bool {
+        self.configured == other.configured
+    }
+}
+
+impl<'de> Deserialize<'de> for CallPattern {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let configured = String::deserialize(deserializer)?;
+        let (constructor, name) = match configured.strip_prefix("new ") {
+            Some(name) => (true, name),
+            None => (false, configured.as_str()),
+        };
+        let segments: Vec<&str> = name.split('.').collect();
+        let valid_segment =
+            |s: &&str| !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '$' || c == '*');
+        if !segments.iter().all(valid_segment) || (!constructor && segments.len() < 2) {
+            return Err(de::Error::custom(format!(
+                "invalid call `{configured}`: expected a qualified method such as `java.lang.System.currentTimeMillis` \
+                 or a constructor such as `new java.util.Date`"
+            )));
+        }
+        let segments: Vec<String> = segments.iter().map(|s| regex::escape(s).replace(r"\*", "[^.]*")).collect();
+        let prefix = if constructor { "new " } else { "" };
+        let whole = Regex::new(&format!("^{prefix}{}$", segments.join(r"\."))).map_err(de::Error::custom)?;
+        Ok(CallPattern { whole, configured })
+    }
+}
+
+/// Globs of file paths as in `exclude` (`*` does not match `/`, `**` matches any directories), matched against the
+/// path of a file and each of its tails, so that `**/id/**` and `src/main/java/com/acme/Ids.java` match wherever the
+/// project is.
+#[derive(Debug, Clone, Default)]
+pub struct PathPatterns {
+    globs: globset::GlobSet,
+    configured: Vec<String>,
+}
+
+impl PathPatterns {
+    pub fn matches(&self, path: &std::path::Path) -> bool {
+        let components: Vec<_> = path.components().collect();
+        let tails = (0..components.len()).map(|i| components[i..].iter().collect::<std::path::PathBuf>());
+        !self.globs.is_empty() && tails.into_iter().any(|tail| self.globs.is_match(tail))
+    }
+}
+
+impl PartialEq for PathPatterns {
+    fn eq(&self, other: &Self) -> bool {
+        self.configured == other.configured
+    }
+}
+
+impl<'de> Deserialize<'de> for PathPatterns {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let configured = Vec::<String>::deserialize(deserializer)?;
+        let globs = crate::config::glob_set(&configured).map_err(de::Error::custom)?;
+        Ok(PathPatterns { globs, configured })
+    }
+}
+
+/// The supertypes that X009 requires of annotated types.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct RequiredSupertype {
+    pub rules: Vec<SupertypeRule>,
+}
+
+/// A supertype that the types with an annotation must have, and why.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SupertypeRule {
+    /// The annotation, by simple name (`QuarkusTest`) or qualified name (`io.quarkus.test.junit.QuarkusTest`).
+    #[serde(deserialize_with = "type_name")]
+    pub annotation: String,
+    /// The class to extend or the interface to implement, by qualified name.
+    #[serde(deserialize_with = "qualified_type_name")]
+    pub extends: String,
+    /// The reason, shown after the required supertype.
+    pub message: Option<String>,
+}
+
+/// A type name, simple or qualified, such as `a.b.C`: Java identifiers separated by dots.
+fn type_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let name = String::deserialize(deserializer)?;
+    let is_identifier = |segment: &str| {
+        segment.starts_with(|c: char| c.is_alphabetic() || c == '_' || c == '$')
+            && segment.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '$')
+    };
+    if !name.split('.').all(is_identifier) {
+        return Err(de::Error::custom(format!("`{name}` is not a type name such as `a.b.C`")));
+    }
+    Ok(name)
+}
+
+/// A qualified type name such as `a.b.C`.
+fn qualified_type_name<'de, D: Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    let name = type_name(deserializer)?;
+    if !name.contains('.') {
+        return Err(de::Error::custom(format!("`{name}` is not a qualified type name such as `a.b.C`")));
+    }
+    Ok(name)
+}
+
+/// An optional list that may be written as its single element, as [`one_or_many`]: `None` if missing.
+fn some_one_or_many<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<Vec<T>>, D::Error> {
+    one_or_many(deserializer).map(Some)
+}
+
+/// A list that may be written as its single element, as `kind = "record"` for `kind = ["record"]`, with the errors of
+/// the element's type.
+fn one_or_many<'de, D: Deserializer<'de>, T: Deserialize<'de>>(deserializer: D) -> Result<Vec<T>, D::Error> {
+    struct OneOrMany<T>(std::marker::PhantomData<T>);
+
+    impl<'de, T: Deserialize<'de>> de::Visitor<'de> for OneOrMany<T> {
+        type Value = Vec<T>;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
+            formatter.write_str("a string or a list")
+        }
+
+        fn visit_str<E: de::Error>(self, value: &str) -> Result<Vec<T>, E> {
+            T::deserialize(de::value::StrDeserializer::new(value)).map(|one| vec![one])
+        }
+
+        fn visit_seq<A: de::SeqAccess<'de>>(self, seq: A) -> Result<Vec<T>, A::Error> {
+            Vec::deserialize(de::value::SeqAccessDeserializer::new(seq))
+        }
+    }
+
+    deserializer.deserialize_any(OneOrMany(std::marker::PhantomData))
+}
+
+/// The option `rules` of X010: the kinds and access levels the top-level types of packages must have.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct PackageTypeConstraint {
+    pub rules: Vec<PackageTypeRule>,
+}
+
+/// The kinds or access levels (at least one of them) of the top-level types in the packages, except types that extend
+/// or implement one of `except_extends` or are annotated with one of `except_annotated`, by simple or qualified name.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(try_from = "PackageTypeRuleFields")]
+pub struct PackageTypeRule {
+    pub packages: PackagePatterns,
+    /// The kinds allowed, any if empty.
+    pub kind: Vec<TypeKind>,
+    /// The access levels allowed, any if empty.
+    pub visibility: Vec<AccessModifier>,
+    pub except_extends: Vec<String>,
+    pub except_annotated: Vec<String>,
+    /// Why, shown after the message.
+    pub message: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+struct PackageTypeRuleFields {
+    packages: PackagePatterns,
+    #[serde(default, deserialize_with = "one_or_many")]
+    kind: Vec<TypeKind>,
+    #[serde(default, deserialize_with = "one_or_many")]
+    visibility: Vec<AccessModifier>,
+    #[serde(default, deserialize_with = "one_or_many")]
+    except_extends: Vec<String>,
+    #[serde(default, deserialize_with = "one_or_many")]
+    except_annotated: Vec<String>,
+    message: Option<String>,
+}
+
+impl TryFrom<PackageTypeRuleFields> for PackageTypeRule {
+    type Error = String;
+
+    fn try_from(fields: PackageTypeRuleFields) -> Result<Self, String> {
+        if fields.kind.is_empty() && fields.visibility.is_empty() {
+            return Err(format!(
+                "the rule for packages {:?} needs `kind` or `visibility`",
+                fields.packages.as_configured()
+            ));
+        }
+        Ok(PackageTypeRule {
+            packages: fields.packages,
+            kind: fields.kind,
+            visibility: fields.visibility,
+            except_extends: fields.except_extends,
+            except_annotated: fields.except_annotated,
+            message: fields.message,
+        })
+    }
+}
+
+/// The package dependency rules of X011.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct ImportControl {
+    pub rules: Vec<DependencyRule>,
+}
+
+/// A rule on the packages that the files of the packages `from` may reference: none of `forbid`, or only those of
+/// `allow-only`, except those of `except`, and only among the packages of `within`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(try_from = "DependencyRuleFields")]
+pub struct DependencyRule {
+    pub from: PackageMatcher,
+    pub forbid: Vec<PackageMatcher>,
+    pub allow_only: Vec<PackageMatcher>,
+    pub except: Vec<PackageMatcher>,
+    /// The referenced packages the rule checks, all if empty.
+    pub within: Vec<PackageMatcher>,
+    /// Why the rule exists, appended to the message.
+    pub because: Option<String>,
+}
+
+/// Why a [`DependencyRule`] forbids referencing a package.
+pub enum DependencyViolation<'r> {
+    /// The package matches this pattern of `forbid`.
+    Forbidden(&'r PackageMatcher),
+    /// The package matches none of `allow-only`.
+    NotAllowed,
+}
+
+impl DependencyRule {
+    /// Why the rule forbids referencing the package, if it does.
+    pub fn forbids(&self, package: &str) -> Option<DependencyViolation<'_>> {
+        let checked = self.within.is_empty() || first_match(&self.within, package).is_some();
+        if !checked || first_match(&self.except, package).is_some() {
+            return None;
+        }
+        match first_match(&self.forbid, package) {
+            Some(forbidden) => Some(DependencyViolation::Forbidden(forbidden)),
+            None if !self.allow_only.is_empty() && first_match(&self.allow_only, package).is_none() => {
+                Some(DependencyViolation::NotAllowed)
+            }
+            None => None,
+        }
+    }
+}
+
+fn first_match<'p>(patterns: &'p [PackageMatcher], package: &str) -> Option<&'p PackageMatcher> {
+    patterns.iter().find(|pattern| pattern.matches(package))
+}
+
+/// The fields of a [`DependencyRule`] as configured, before checking that it forbids something.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+struct DependencyRuleFields {
+    from: PackageMatcher,
+    #[serde(default, deserialize_with = "one_or_many")]
+    forbid: Vec<PackageMatcher>,
+    #[serde(default, deserialize_with = "one_or_many")]
+    allow_only: Vec<PackageMatcher>,
+    #[serde(default, deserialize_with = "one_or_many")]
+    except: Vec<PackageMatcher>,
+    #[serde(default, deserialize_with = "some_one_or_many")]
+    within: Option<Vec<PackageMatcher>>,
+    because: Option<String>,
+}
+
+impl TryFrom<DependencyRuleFields> for DependencyRule {
+    type Error = String;
+
+    fn try_from(fields: DependencyRuleFields) -> Result<Self, String> {
+        let from = fields.from.as_configured();
+        if fields.forbid.is_empty() && fields.allow_only.is_empty() {
+            return Err(format!("the rule from `{from}` needs `forbid` or `allow-only`"));
+        }
+        let within = match fields.within {
+            Some(within) if within.is_empty() => {
+                return Err(format!("the rule from `{from}` has an empty `within`, which would check nothing"));
+            }
+            Some(within) => within,
+            None => Vec::new(),
+        };
+        Ok(DependencyRule {
+            from: fields.from,
+            forbid: fields.forbid,
+            allow_only: fields.allow_only,
+            except: fields.except,
+            within,
+            because: fields.because,
+        })
+    }
+}
+
+/// The kinds of types, as X010 names them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TypeKind {
+    Class,
+    Record,
+    Enum,
+    Interface,
+    Annotation,
+}
+
+impl TypeKind {
+    /// The kind as messages name it, such as `annotation type`.
+    pub fn label(self) -> &'static str {
+        match self {
+            TypeKind::Class => "class",
+            TypeKind::Record => "record",
+            TypeKind::Enum => "enum",
+            TypeKind::Interface => "interface",
+            TypeKind::Annotation => "annotation type",
+        }
+    }
+}
+
+/// A package name pattern in ArchUnit's syntax (as its `PackageMatcher`): segments separated by `.`, where `*` matches
+/// one or more characters within a segment (`*.api` matches `orders.api`, `api*` matches `apiv2` but not `api`) and
+/// `..` any number of whole segments, none included (`com.example..api..` matches `com.example.api`,
+/// `com.example.orders.api` and `com.example.api.dto`; `..internal..` matches every package with a segment
+/// `internal`). Without wildcards, it matches exactly that package, not its subpackages. Unlike the globs of
+/// [`PackagePatterns`] (`**`), the syntax of ArchUnit rules, which X011's rules mirror.
+#[derive(Debug, Clone)]
+pub struct PackageMatcher {
+    parts: Vec<PatternPart>,
+    configured: String,
+}
+
+#[derive(Debug, Clone)]
+enum PatternPart {
+    /// One segment, as a regular expression matching the whole segment.
+    Segment(Regex),
+    /// Any number of segments.
+    AnySegments,
+}
+
+impl PackageMatcher {
+    fn new(pattern: &str) -> Result<Self, String> {
+        let invalid = |reason: &str| format!("invalid package pattern `{pattern}`: {reason}");
+        if let Some(c) = pattern.chars().find(|&c| !(c.is_alphanumeric() || matches!(c, '_' | '$' | '*' | '.'))) {
+            return Err(invalid(&format!("unexpected `{c}`")));
+        }
+        if pattern.contains("...") {
+            return Err(invalid("`...`"));
+        }
+        let mut parts = Vec::new();
+        for (i, wildcard_separated) in pattern.split("..").enumerate() {
+            if i > 0 {
+                parts.push(PatternPart::AnySegments);
+            }
+            if wildcard_separated.is_empty() {
+                continue;
+            }
+            for segment in wildcard_separated.split('.') {
+                if segment.is_empty() {
+                    return Err(invalid("empty segment"));
+                }
+                let regex = segment.split('*').map(regex::escape).collect::<Vec<_>>().join(r"[^.]+");
+                parts.push(PatternPart::Segment(Regex::new(&format!("^{regex}$")).expect("escaped segment")));
+            }
+        }
+        if parts.is_empty() {
+            return Err(invalid("empty"));
+        }
+        Ok(PackageMatcher { parts, configured: pattern.to_string() })
+    }
+
+    /// Whether the package, `""` for the default package, matches the pattern.
+    pub fn matches(&self, package: &str) -> bool {
+        let segments: Vec<&str> = if package.is_empty() { Vec::new() } else { package.split('.').collect() };
+        matches_parts(&self.parts, &segments)
+    }
+
+    /// The pattern as configured, for messages.
+    pub fn as_configured(&self) -> &str {
+        &self.configured
+    }
+}
+
+fn matches_parts(parts: &[PatternPart], segments: &[&str]) -> bool {
+    match parts.split_first() {
+        None => segments.is_empty(),
+        Some((PatternPart::AnySegments, rest)) => {
+            (0..=segments.len()).any(|skip| matches_parts(rest, &segments[skip..]))
+        }
+        Some((PatternPart::Segment(regex), rest)) => {
+            segments.split_first().is_some_and(|(first, others)| regex.is_match(first) && matches_parts(rest, others))
+        }
+    }
+}
+
+impl From<ClassKind> for TypeKind {
+    fn from(kind: ClassKind) -> Self {
+        match kind {
+            ClassKind::Class => TypeKind::Class,
+            ClassKind::Interface => TypeKind::Interface,
+            ClassKind::Enum => TypeKind::Enum,
+            ClassKind::Annotation => TypeKind::Annotation,
+            ClassKind::Record => TypeKind::Record,
+        }
+    }
+}
+
+impl PartialEq for PackageMatcher {
+    fn eq(&self, other: &Self) -> bool {
+        self.configured == other.configured
+    }
+}
+
+impl<'de> Deserialize<'de> for PackageMatcher {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        PackageMatcher::new(&String::deserialize(deserializer)?).map_err(de::Error::custom)
     }
 }

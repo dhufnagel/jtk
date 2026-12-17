@@ -435,6 +435,16 @@ pub(super) fn member_comment_range(member: &Tree, context: &Context) -> Range<us
     start..end
 }
 
+/// The edit that removes a modifier keyword: its whole line if nothing else is on it, otherwise with the spaces
+/// after it, or the spaces before it if it ends the line, so that annotations, other modifiers and comments stay.
+pub(super) fn modifier_removal(keyword: Range<usize>, text: &str) -> Edit {
+    let mut range = span_removal_range(keyword.clone(), text);
+    if range.end == keyword.end && text[keyword.end..].starts_with(['\n', '\r']) {
+        range.start = text[..keyword.start].trim_end_matches([' ', '\t']).len();
+    }
+    Edit::new(range, "")
+}
+
 /// The range that removes a span of source, such as a declaration with its leading comments: its whole lines if
 /// nothing else is on them, otherwise the span with the spaces after it.
 pub(super) fn span_removal_range(span: Range<usize>, text: &str) -> Range<usize> {

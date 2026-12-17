@@ -535,7 +535,7 @@ pub(super) fn mentions(tree: &Tree, name: &str) -> bool {
 /// trees from the compilation unit down). `None` if no declaration is found in the enclosing code, if the name is
 /// declared with extra array dimensions (`int a[]`), as a lambda parameter without a type or with `var`, and if it
 /// may be a field inherited by an enclosing class (which has a supertype and does not declare the name itself).
-pub(super) fn declared_type<'t>(path: &[&'t Tree], name: &str, text: &'t str) -> Option<&'t str> {
+pub(in crate::lint) fn declared_type<'t>(path: &[&'t Tree], name: &str, text: &'t str) -> Option<&'t str> {
     for pair in path.windows(2).rev() {
         let (parent, child) = (pair[0], pair[1]);
         if let Some(found) = declaration_in(parent, child, name, text) {
