@@ -1,0 +1,33 @@
+README.md
+  s_a00edccc941330::t_2a66ca0f54f3af 93
+docs/regel-erweiterung.md
+  s_a00edccc941330::t_6223210bcc2670 591,593
+src/lint/mod.rs
+  s_a00edccc941330::t_c6cb1eb46241cb 306-307,328,347
+src/lint/modernization.rs
+  s_a00edccc941330::t_b7c067bd755992 30-31,78-79
+src/lint/modernization/file_api.rs
+  s_a00edccc941330::t_5efc59f6d66d88 1-109
+src/lint/modernization/read_write_string.rs
+  s_a00edccc941330::t_c2e65a16eecce4 1-147
+src/lint/names.rs
+  s_a00edccc941330::t_f685a7a076578c 144-154
+tests/lint_m044_m042.rs
+  s_a00edccc941330::t_29e6a2d1182fb4 1-172
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e9d8b04c3261771f986cbe9555f3e5e357792bca",
+  "prompts": {},
+  "sessions": {
+    "s_a00edccc941330": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1c17759f-e79d-489d-a73d-67b0b1334a98",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Dominik Hufnagel <dominik.hufnagel@buchner.de>"
+    }
+  }
+}
