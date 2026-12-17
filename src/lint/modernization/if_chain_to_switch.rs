@@ -6,9 +6,9 @@
 //!
 //! - string literals: `"a".equals(s)` or `s.equals("a")`;
 //! - enum constants: `s == Color.RED`, `s == RED` or `Color.RED == s`, where `Color` is an enum declared in the same
-//!   file with the constant `RED` (unqualified: the only enum of the file with that constant); without a classpath
-//!   the type of other constants (`Type.CONSTANT`) is unknown, and a static field that is no enum constant is no
-//!   valid case label;
+//!   file with the constant `RED` (unqualified only in the body of that enum, where the name is in scope); without
+//!   a classpath the type of other constants (`Type.CONSTANT`) is unknown, and a static field that is no enum
+//!   constant is no valid case label;
 //! - type patterns: `s instanceof Circle c` or a record pattern; a plain `s instanceof Circle` is left out, as its
 //!   `case` needs a pattern variable.
 //!
@@ -174,11 +174,12 @@ fn enum_constant<'t>(tree: &'t Tree, context: &Context<'t>) -> Option<(&'t str, 
             let found = enums.any(|(_, class)| class.name == *type_name && has_constant(class, name));
             found.then_some((type_name.as_str(), name.as_str()))
         }
-        K::Ident(name) => {
-            let matching: Vec<_> = enums.filter(|(_, class)| has_constant(class, name)).collect();
-            let [(_, class)] = matching.as_slice() else { return None };
-            Some((class.name.as_str(), name.as_str()))
-        }
+        K::Ident(name) => context.ancestors.iter().rev().find_map(|ancestor| match &ancestor.kind {
+            K::Class(class) if class.kind == ClassKind::Enum && has_constant(class, name) => {
+                Some((class.name.as_str(), name.as_str()))
+            }
+            _ => None,
+        }),
         _ => None,
     }
 }

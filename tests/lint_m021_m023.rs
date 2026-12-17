@@ -105,11 +105,30 @@ fn enum_chain_of_an_enum_of_the_file() {
             g(1);
         } else if (Color.GREEN == c) {
             g(2);
-        } else if (c == BLUE) {
+        } else if (c == Color.BLUE) {
             g(3);
         } else {
             g(4);
         }
+    }
+    enum Size {
+        S, M, L;
+        int f() {
+            if (this == S) return 1;
+            else if (this.equals(M)) return 2;
+            return 0;
+        }
+        int g(Size size) {
+            if (size == S) return 1;
+            else if (size == M) return 2;
+            else if (size == L) return 3;
+            return 0;
+        }
+    }
+    void outsideEnum(Size size) {
+        if (size == S) g(1);
+        else if (size == M) g(2);
+        else if (size == L) g(3);
     }
     void unknownType(Object o) {
         if (o == Other.RED) g(1);
@@ -136,6 +155,28 @@ fn enum_chain_of_an_enum_of_the_file() {
         }
         }
     }
+    enum Size {
+        S, M, L;
+        int f() {
+            if (this == S) return 1;
+            else if (this.equals(M)) return 2;
+            return 0;
+        }
+        int g(Size size) {
+            switch (size) {
+            case S -> { return 1; }
+            case M -> { return 2; }
+            case L -> { return 3; }
+            case null, default -> {}
+            }
+            return 0;
+        }
+    }
+    void outsideEnum(Size size) {
+        if (size == S) g(1);
+        else if (size == M) g(2);
+        else if (size == L) g(3);
+    }
     void unknownType(Object o) {
         if (o == Other.RED) g(1);
         else if (o == Other.GREEN) g(2);
@@ -144,7 +185,7 @@ fn enum_chain_of_an_enum_of_the_file() {
 }
 "#;
 
-    assert_eq!(violations("M021", source), ["4:9 M021"]);
+    assert_eq!(violations("M021", source), ["4:9 M021", "22:13 M021"]);
     assert_eq!(unsafe_fixed("M021", source), expected);
 }
 
