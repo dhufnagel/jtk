@@ -106,6 +106,8 @@ pub struct RuleOptions {
     pub required_supertype: RequiredSupertype,
     #[serde(rename = "X010")]
     pub package_type_constraint: PackageTypeConstraint,
+    #[serde(rename = "X011")]
+    pub import_control: ImportControl,
 }
 
 impl Default for RuleOptions {
@@ -158,6 +160,7 @@ impl Default for RuleOptions {
             annotation_visibility: AnnotationVisibility::default(),
             required_supertype: RequiredSupertype::default(),
             package_type_constraint: PackageTypeConstraint::default(),
+            import_control: ImportControl::default(),
         }
     }
 }
@@ -1399,6 +1402,98 @@ impl TryFrom<PackageTypeRuleFields> for PackageTypeRule {
     }
 }
 
+/// The package dependency rules of X011.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct ImportControl {
+    pub rules: Vec<DependencyRule>,
+}
+
+/// A rule on the packages that the files of the packages `from` may reference: none of `forbid`, or only those of
+/// `allow-only`, except those of `except`, and only among the packages of `within`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(try_from = "DependencyRuleFields")]
+pub struct DependencyRule {
+    pub from: PackageMatcher,
+    pub forbid: Vec<PackageMatcher>,
+    pub allow_only: Vec<PackageMatcher>,
+    pub except: Vec<PackageMatcher>,
+    /// The referenced packages the rule checks, all if empty.
+    pub within: Vec<PackageMatcher>,
+    /// Why the rule exists, appended to the message.
+    pub because: Option<String>,
+}
+
+/// Why a [`DependencyRule`] forbids referencing a package.
+pub enum DependencyViolation<'r> {
+    /// The package matches this pattern of `forbid`.
+    Forbidden(&'r PackageMatcher),
+    /// The package matches none of `allow-only`.
+    NotAllowed,
+}
+
+impl DependencyRule {
+    /// Why the rule forbids referencing the package, if it does.
+    pub fn forbids(&self, package: &str) -> Option<DependencyViolation<'_>> {
+        let checked = self.within.is_empty() || first_match(&self.within, package).is_some();
+        if !checked || first_match(&self.except, package).is_some() {
+            return None;
+        }
+        match first_match(&self.forbid, package) {
+            Some(forbidden) => Some(DependencyViolation::Forbidden(forbidden)),
+            None if !self.allow_only.is_empty() && first_match(&self.allow_only, package).is_none() => {
+                Some(DependencyViolation::NotAllowed)
+            }
+            None => None,
+        }
+    }
+}
+
+fn first_match<'p>(patterns: &'p [PackageMatcher], package: &str) -> Option<&'p PackageMatcher> {
+    patterns.iter().find(|pattern| pattern.matches(package))
+}
+
+/// The fields of a [`DependencyRule`] as configured, before checking that it forbids something.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "kebab-case")]
+struct DependencyRuleFields {
+    from: PackageMatcher,
+    #[serde(default)]
+    forbid: OneOrMore,
+    #[serde(default)]
+    allow_only: OneOrMore,
+    #[serde(default)]
+    except: OneOrMore,
+    within: Option<OneOrMore>,
+    because: Option<String>,
+}
+
+impl TryFrom<DependencyRuleFields> for DependencyRule {
+    type Error = String;
+
+    fn try_from(fields: DependencyRuleFields) -> Result<Self, String> {
+        let from = fields.from.as_configured();
+        if fields.forbid.0.is_empty() && fields.allow_only.0.is_empty() {
+            return Err(format!("the rule from `{from}` needs `forbid` or `allow-only`"));
+        }
+        let within = match fields.within {
+            Some(OneOrMore(within)) if within.is_empty() => {
+                return Err(format!("the rule from `{from}` has an empty `within`, which would check nothing"));
+            }
+            Some(OneOrMore(within)) => within,
+            None => Vec::new(),
+        };
+        Ok(DependencyRule {
+            from: fields.from,
+            forbid: fields.forbid.0,
+            allow_only: fields.allow_only.0,
+            except: fields.except.0,
+            within,
+            because: fields.because,
+        })
+    }
+}
+
 /// The kinds of types, as X010 names them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -1423,6 +1518,111 @@ impl TypeKind {
     }
 }
 
+/// Package patterns given as one string or a list of them.
+#[derive(Default)]
+struct OneOrMore(Vec<PackageMatcher>);
+
+impl<'de> Deserialize<'de> for OneOrMore {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Visitor;
+        impl<'de> de::Visitor<'de> for Visitor {
+            type Value = OneOrMore;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a package pattern or a list of them")
+            }
+
+            fn visit_str<E: de::Error>(self, pattern: &str) -> Result<OneOrMore, E> {
+                Ok(OneOrMore(vec![PackageMatcher::new(pattern).map_err(E::custom)?]))
+            }
+
+            fn visit_seq<A: de::SeqAccess<'de>>(self, mut seq: A) -> Result<OneOrMore, A::Error> {
+                let mut patterns = Vec::new();
+                while let Some(pattern) = seq.next_element()? {
+                    patterns.push(pattern);
+                }
+                Ok(OneOrMore(patterns))
+            }
+        }
+        deserializer.deserialize_any(Visitor)
+    }
+}
+
+/// A package name pattern in ArchUnit's syntax (as its `PackageMatcher`): segments separated by `.`, where `*` matches
+/// one or more characters within a segment (`*.api` matches `orders.api`, `api*` matches `apiv2` but not `api`) and
+/// `..` any number of whole segments, none included (`com.example..api..` matches `com.example.api`,
+/// `com.example.orders.api` and `com.example.api.dto`; `..internal..` matches every package with a segment
+/// `internal`). Without wildcards, it matches exactly that package, not its subpackages. Unlike the globs of
+/// [`PackagePatterns`] (`**`), the syntax of ArchUnit rules, which X011's rules mirror.
+#[derive(Debug, Clone)]
+pub struct PackageMatcher {
+    parts: Vec<PatternPart>,
+    configured: String,
+}
+
+#[derive(Debug, Clone)]
+enum PatternPart {
+    /// One segment, as a regular expression matching the whole segment.
+    Segment(Regex),
+    /// Any number of segments.
+    AnySegments,
+}
+
+impl PackageMatcher {
+    fn new(pattern: &str) -> Result<Self, String> {
+        let invalid = |reason: &str| format!("invalid package pattern `{pattern}`: {reason}");
+        if let Some(c) = pattern.chars().find(|&c| !(c.is_alphanumeric() || matches!(c, '_' | '$' | '*' | '.'))) {
+            return Err(invalid(&format!("unexpected `{c}`")));
+        }
+        if pattern.contains("...") {
+            return Err(invalid("`...`"));
+        }
+        let mut parts = Vec::new();
+        for (i, wildcard_separated) in pattern.split("..").enumerate() {
+            if i > 0 {
+                parts.push(PatternPart::AnySegments);
+            }
+            if wildcard_separated.is_empty() {
+                continue;
+            }
+            for segment in wildcard_separated.split('.') {
+                if segment.is_empty() {
+                    return Err(invalid("empty segment"));
+                }
+                let regex = segment.split('*').map(regex::escape).collect::<Vec<_>>().join(r"[^.]+");
+                parts.push(PatternPart::Segment(Regex::new(&format!("^{regex}$")).expect("escaped segment")));
+            }
+        }
+        if parts.is_empty() {
+            return Err(invalid("empty"));
+        }
+        Ok(PackageMatcher { parts, configured: pattern.to_string() })
+    }
+
+    /// Whether the package, `""` for the default package, matches the pattern.
+    pub fn matches(&self, package: &str) -> bool {
+        let segments: Vec<&str> = if package.is_empty() { Vec::new() } else { package.split('.').collect() };
+        matches_parts(&self.parts, &segments)
+    }
+
+    /// The pattern as configured, for messages.
+    pub fn as_configured(&self) -> &str {
+        &self.configured
+    }
+}
+
+fn matches_parts(parts: &[PatternPart], segments: &[&str]) -> bool {
+    match parts.split_first() {
+        None => segments.is_empty(),
+        Some((PatternPart::AnySegments, rest)) => {
+            (0..=segments.len()).any(|skip| matches_parts(rest, &segments[skip..]))
+        }
+        Some((PatternPart::Segment(regex), rest)) => {
+            segments.split_first().is_some_and(|(first, others)| regex.is_match(first) && matches_parts(rest, others))
+        }
+    }
+}
+
 impl From<ClassKind> for TypeKind {
     fn from(kind: ClassKind) -> Self {
         match kind {
@@ -1432,5 +1632,17 @@ impl From<ClassKind> for TypeKind {
             ClassKind::Annotation => TypeKind::Annotation,
             ClassKind::Record => TypeKind::Record,
         }
+    }
+}
+
+impl PartialEq for PackageMatcher {
+    fn eq(&self, other: &Self) -> bool {
+        self.configured == other.configured
+    }
+}
+
+impl<'de> Deserialize<'de> for PackageMatcher {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        PackageMatcher::new(&String::deserialize(deserializer)?).map_err(de::Error::custom)
     }
 }

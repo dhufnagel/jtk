@@ -985,6 +985,53 @@ fn forbidden_name_option_errors() {
 }
 
 #[test]
+fn import_control() {
+    let source = "package com.example.publicapi;\n\nimport com.example.internal.api.Store;\n\nclass A {}\n";
+    let config = r#"[lint]
+select = ["X011"]
+
+[lint.options]
+X011 = { rules = [
+  { from = "com.example.publicapi..", forbid = ["com.example..api.."], because = "the public API must not use internals" },
+] }
+"#;
+    let d = Dir::new("import-control", &[("jtk.toml", config), ("A.java", source)]);
+
+    let (_, out, _) = jtk(&d, &["lint", &d.path("A.java")]);
+
+    assert!(
+        out.contains(
+            ":3:8: X011 Forbidden dependency 'com.example.publicapi..' -> 'com.example.internal.api' \
+             (matches 'com.example..api..'): the public API must not use internals"
+        ),
+        "{out}"
+    );
+}
+
+#[test]
+fn import_control_option_errors() {
+    let d = Dir::new("import-control-errors", &[("A.java", "class A {}\n")]);
+    for (options, error) in [
+        ("rules = [{ from = \"app..\" }]", "the rule from `app..` needs `forbid` or `allow-only`"),
+        ("rules = [{ forbid = [\"lib\"] }]", "missing field `from`"),
+        ("rules = [{ from = \"app\", forbid = [\"lib...x\"] }]", "invalid package pattern `lib...x`: `...`"),
+        ("rules = [{ from = \"app.\", forbid = [\"lib\"] }]", "invalid package pattern `app.`: empty segment"),
+        ("rules = [{ from = \"app\", forbid = [\"[a|b]\"] }]", "invalid package pattern `[a|b]`: unexpected `[`"),
+        ("rules = [{ from = \"app\", allow-only = [\"lib\"], within = \"a b\" }]", "invalid package pattern `a b`"),
+        ("rules = [{ from = \"app\", forbid = [\"lib\"], message = \"m\" }]", "unknown field `message`"),
+        ("rules = [{ from = \"app\", allow-only = [\"lib\"], within = [] }]", "empty `within`"),
+    ] {
+        let config = format!("[lint]\nselect = [\"X011\"]\n\n[lint.options]\nX011 = {{ {options} }}\n");
+        std::fs::write(d.path("jtk.toml"), config).unwrap();
+
+        let (code, _, err) = jtk(&d, &["lint", &d.path("A.java")]);
+
+        assert_eq!(code, 2, "{options}");
+        assert!(err.contains(error), "{options}: {err}");
+    }
+}
+
+#[test]
 fn same_return_value_ignore_annotated() {
     let source = r#"import com.fasterxml.jackson.annotation.JsonValue;
 import other.Generated;

@@ -49,6 +49,14 @@ pub fn check(unit: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     }
 }
 
+/// The type names qualified by a package in the places I005 checks, such as `java.util.List` in
+/// `java.util.List<String> names;`, each as the `MemberSelect` selecting the simple name, with the package.
+pub(in crate::lint) fn package_qualified_types<'t>(unit: &'t Tree, text: &str) -> Vec<(&'t Tree, String)> {
+    let mut file = FileTypes::default();
+    file.collect(unit, text, false);
+    file.qualified.into_iter().map(|reference| (reference.tree, reference.package)).collect()
+}
+
 /// A type name qualified by a package, like `java.util.List`.
 struct QualifiedReference<'t> {
     /// The `MemberSelect` selecting the simple name, without type arguments and leading annotations.

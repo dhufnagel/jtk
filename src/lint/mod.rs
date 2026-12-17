@@ -300,6 +300,7 @@ rules! {
     ParameterizedTestName "T068" [] [],
     RestrictedCall "X001" [] [],
     RequiredSupertype "X009" [] [],
+    ImportControl "X011" [] [],
 }
 
 impl Rule {
