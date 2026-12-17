@@ -179,11 +179,14 @@ pub struct ClassCanBeRecord {
 impl Default for ClassCanBeRecord {
     /// JPA entities, embeddables and mapped superclasses, which cannot be records.
     fn default() -> Self {
-        let jpa = ["Entity", "Embeddable", "MappedSuperclass"];
-        let ignore_annotated = ["jakarta.persistence", "javax.persistence"]
-            .iter()
-            .flat_map(|package| jpa.iter().map(move |name| format!("{package}.{name}")))
-            .collect();
+        let ignore_annotated = strings(&[
+            "jakarta.persistence.Entity",
+            "jakarta.persistence.Embeddable",
+            "jakarta.persistence.MappedSuperclass",
+            "javax.persistence.Entity",
+            "javax.persistence.Embeddable",
+            "javax.persistence.MappedSuperclass",
+        ]);
         ClassCanBeRecord { ignore_annotated }
     }
 }

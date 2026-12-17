@@ -8,9 +8,10 @@
 //!   (type parameters are fine);
 //! - declare at least one instance field, all of them `private final` (not `transient`) without initializer;
 //! - have one constructor whose parameter types are those of the fields, in any order (it may validate or normalize
-//!   them, as a record's canonical constructor may); further constructors must start with `this(...)`, as in a
-//!   record. The constructor is at least as accessible as the class: a private constructor behind a factory method
-//!   would become accessible;
+//!   them, as a record's canonical constructor may) and that has no `throws` clause, which a record's canonical
+//!   constructor may not have; further constructors must start with `this(...)`, as in a record. The constructor is
+//!   at least as accessible as the class (member classes of interfaces are public): a private constructor behind a
+//!   factory method would become accessible;
 //! - have, besides static members, member types and constructors, only accessors (`x()`, `getX()` or `isX()` without
 //!   parameters, returning the field `x` of the same type as `return x;` or `return this.x;`), one for every field,
 //!   because a record exposes every component, and `equals(Object)`, `hashCode()` and `toString()`;
@@ -25,6 +26,8 @@
 //! classes.
 
 use crate::lint::names::{extended_class_names, has_annotation};
+use crate::lint::naming::access_modifier;
+use crate::lint::options::AccessModifier;
 use crate::lint::tree::{Context, strip_parens};
 use crate::lint::{Diagnostic, Rule};
 use jtk_parser::ast::{ClassDecl, ClassKind, K, MethodDecl, Modifier, Mods, Tree, VarDecl};
@@ -82,7 +85,7 @@ fn can_be_record(class: &ClassDecl, context: &Context) -> bool {
     }
     !fields.is_empty()
         && fields.iter().all(|field| is_component_field(field))
-        && has_canonical_constructor(&class.mods, &constructors, &fields, context)
+        && has_canonical_constructor(access_modifier(&class.mods, context), &constructors, &fields, context)
         && methods.iter().all(|method| is_record_method(method, &fields, context))
         && fields.iter().all(|field| methods.iter().any(|method| is_accessor_of(method, field, context)))
 }
@@ -97,7 +100,7 @@ fn is_component_field(field: &VarDecl) -> bool {
 
 /// Whether one constructor takes the fields' types and the others delegate with `this(...)`, as in a record.
 fn has_canonical_constructor(
-    class: &Mods,
+    class_access: AccessModifier,
     constructors: &[&MethodDecl],
     fields: &[&VarDecl],
     context: &Context,
@@ -107,7 +110,9 @@ fn has_canonical_constructor(
     let is_canonical = |constructor: &MethodDecl| {
         let mut types: Vec<String> = constructor.params.iter().map(|p| type_text(p, context)).collect();
         types.sort();
-        types == field_types && access(&constructor.mods) >= access(class)
+        types == field_types
+            && constructor.throws.is_empty()
+            && rank(constructor_access(&constructor.mods)) >= rank(class_access)
     };
     let (canonical, others): (Vec<&MethodDecl>, Vec<&MethodDecl>) =
         constructors.iter().copied().partition(|constructor| is_canonical(constructor));
@@ -116,20 +121,33 @@ fn has_canonical_constructor(
 
 /// The declared type of a variable without whitespace; empty for `var` and inferred types.
 fn type_text(var: &VarDecl, context: &Context) -> String {
-    let ty = var.ty.as_deref().map_or("", |ty| context.source(ty));
-    ty.chars().filter(|c| !c.is_whitespace()).collect()
+    var.ty.as_deref().map_or(String::new(), |ty| without_whitespace(context.source(ty)))
 }
 
-/// The access level of a declaration: 0 private, 1 package-private, 2 protected, 3 public.
-fn access(mods: &Mods) -> u8 {
-    if mods.has(Modifier::Public) {
-        3
-    } else if mods.has(Modifier::Protected) {
-        2
-    } else if mods.has(Modifier::Private) {
-        0
-    } else {
-        1
+fn without_whitespace(code: &str) -> String {
+    code.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
+/// The access of a constructor, which a class (not an interface) declares.
+fn constructor_access(mods: &Mods) -> AccessModifier {
+    let keywords = [
+        (Modifier::Public, AccessModifier::Public),
+        (Modifier::Protected, AccessModifier::Protected),
+        (Modifier::Private, AccessModifier::Private),
+    ];
+    keywords
+        .into_iter()
+        .find_map(|(modifier, access)| mods.has(modifier).then_some(access))
+        .unwrap_or(AccessModifier::PackagePrivate)
+}
+
+/// How far an access reaches: private is the least, public the most.
+fn rank(access: AccessModifier) -> u8 {
+    match access {
+        AccessModifier::Private => 0,
+        AccessModifier::PackagePrivate => 1,
+        AccessModifier::Protected => 2,
+        AccessModifier::Public => 3,
     }
 }
 
@@ -145,11 +163,16 @@ fn delegates_to_this(constructor: &MethodDecl) -> bool {
 fn is_record_method(method: &MethodDecl, fields: &[&VarDecl], context: &Context) -> bool {
     let plain = method.type_params.is_empty() && method.receiver.is_none();
     let object_method = match method.name.as_str() {
-        "equals" => method.params.len() == 1,
+        "equals" => matches!(method.params.as_slice(), [param] if is_object(param, context)),
         "hashCode" | "toString" => method.params.is_empty(),
         _ => false,
     };
     plain && object_method || fields.iter().any(|field| is_accessor_of(method, field, context))
+}
+
+/// Whether the parameter is of type `Object`, as that of `equals(Object)`.
+fn is_object(param: &VarDecl, context: &Context) -> bool {
+    matches!(type_text(param, context).as_str(), "Object" | "java.lang.Object")
 }
 
 /// Whether the method is an accessor of the field: named `x`, `getX` or `isX`, without parameters, returning the
@@ -159,9 +182,8 @@ fn is_accessor_of(method: &MethodDecl, field: &VarDecl, context: &Context) -> bo
     let capitalized = name.chars().next().map(|c| c.to_uppercase().collect::<String>() + &name[c.len_utf8()..]);
     let named = method.name == *name
         || capitalized.is_some_and(|c| method.name == format!("get{c}") || method.name == format!("is{c}"));
-    let returns_type = method.ret.as_deref().is_some_and(|ret| {
-        context.source(ret).chars().filter(|c| !c.is_whitespace()).collect::<String>() == type_text(field, context)
-    });
+    let returns_type =
+        method.ret.as_deref().is_some_and(|ret| without_whitespace(context.source(ret)) == type_text(field, context));
     named
         && returns_type
         && method.params.is_empty()

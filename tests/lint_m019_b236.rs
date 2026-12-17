@@ -84,7 +84,7 @@ fn static_and_private_member_classes_count_but_not_inner_local_or_extended_ones(
 interface Api {
     final class Nested {
         private final int x;
-        Nested(int x) { this.x = x; }
+        public Nested(int x) { this.x = x; }
         public int x() { return x; }
     }
 }
@@ -296,4 +296,17 @@ class A {
     ];
 
     assert_eq!(violations_in_project("B236", source, &others), ["8:5 B236", "12:5 B236"]);
+}
+
+#[test]
+fn throwing_constructors_overloaded_equals_and_narrower_constructors_in_interfaces_are_skipped() {
+    let source = "final class Throwing { private final int x; Throwing(int x) throws Exception { this.x = x; } int x() { return x; } }
+final class Overload { private final int x; Overload(int x) { this.x = x; } int x() { return x; } boolean equals(Overload o) { return true; } }
+final class Qualified { private final int x; Qualified(int x) { this.x = x; } int x() { return x; } public boolean equals(java.lang.Object o) { return true; } }
+interface Api {
+    final class Narrow { private final int x; Narrow(int x) { this.x = x; } public int x() { return x; } }
+}
+";
+
+    assert_eq!(violations("M019", source), ["3:13 M019"]);
 }

@@ -133,12 +133,12 @@ const JDK_GENERIC_TYPES: &[&str] = &[
 
 pub fn check(unit: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) {
     let checker = Checker::new(unit, context);
-    let package = package_name(unit);
-    checker.visit(unit, false, &package, diagnostics);
+    checker.visit(unit, false, &checker.package, diagnostics);
 }
 
 struct Checker<'t> {
     unit: &'t Tree,
+    package: String,
     context: &'t Context<'t>,
     /// The top-level and member types of the file, by qualified name, and whether each has type parameters.
     declared: HashMap<String, bool>,
@@ -172,7 +172,7 @@ impl<'t> Checker<'t> {
             }
             true
         });
-        Checker { unit, context, declared, generic_names, shadowing }
+        Checker { unit, package: package_name(unit), context, declared, generic_names, shadowing }
     }
 
     /// Checks the type names below `tree`, where `in_type` tells whether `tree` is (in) a type and `scope` is the
@@ -225,8 +225,7 @@ impl<'t> Checker<'t> {
         if !self.generic_names.contains(simple_name(written)) || self.shadowing.contains(first) {
             return false;
         }
-        let package = package_name(self.unit);
-        let same_package = qualified(&package, written);
+        let same_package = qualified(&self.package, written);
         // The candidates of a name written in a member of `scope`, whose own member types are in scope too.
         let member_scope = qualified(scope, "<member>");
         for candidate in type_name_candidates(written, &member_scope, self.unit) {
