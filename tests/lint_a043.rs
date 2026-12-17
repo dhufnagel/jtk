@@ -13,8 +13,13 @@ const WEAKER_ACCESS: &str = "B285 = { report-weaker-access = true }";
 
 /// The settings that check B285 with the options in a project of `source` and the other files.
 fn project_settings(options: &str, source: &str, others: &[&str]) -> Settings {
+    project_settings_for("B285", options, source, others)
+}
+
+/// The settings that check the rule with the options in a project of `source` and the other files.
+fn project_settings_for(code: &str, options: &str, source: &str, others: &[&str]) -> Settings {
     let options: RuleOptions = toml::from_str(options).unwrap();
-    let selection = Selection::new(vec!["B285".to_string()], vec![]).unwrap();
+    let selection = Selection::new(vec![code.to_string()], vec![]).unwrap();
     let indexes = others.iter().chain([&source]).map(|text| ProjectIndex::of_file(text));
     Settings { options, project: Some(Arc::new(ProjectIndex::merge(indexes))), ..selection.into() }
 }
@@ -292,4 +297,55 @@ fn nested_types_with_a_supertype_stay_public() {
 }
 ";
     assert_eq!(violations("A043", source), ["4:5 A043"]);
+}
+
+#[test]
+fn constructors_of_public_records_stay_public() {
+    // The canonical constructor must be as accessible as the record.
+    let source = "class Outer {
+    public record Point(int x) { public Point {} }
+    record Hidden(int x) { public Hidden {} }
+}
+";
+    assert_eq!(violations("A043", source), ["2:5 A043", "3:28 A043"]);
+}
+
+#[test]
+fn inherited_members_of_extended_or_abstract_types_stay_public() {
+    // Other packages reach the members of `Base` through the public `Mailer`, and `Base.run()` implements `Runnable`
+    // for `Task`.
+    let source = "class Base {
+    public Base() {}
+    public void send() {}
+    public int retries;
+    public static class Line {}
+}
+public class Mailer extends Base {}
+abstract class Template {
+    public void render() {}
+}
+";
+    assert_eq!(violations("A043", source), ["2:5 A043"]);
+    let base = "class Base { public void run() {} }";
+    let task = "class Task extends Base implements Runnable {}";
+    let settings = project_settings_for("A043", "", base, &[task]);
+    assert!(lint_file(base, None, &settings).unwrap().is_empty());
+}
+
+#[test]
+fn weaker_access_skips_interfaces_and_types_extended_in_other_packages() {
+    let source = "package a;
+
+public class Base {
+    public void run() {}
+    public interface Api { public void f(); }
+}
+";
+    let same_package = "package a;\nclass Uses { void f(Base b, Base.Api api) { b.run(); api.f(); } }\n";
+    let subclass = "package b;\nclass Task extends a.Base implements Runnable {}\n";
+    assert_eq!(b285_violations(WEAKER_ACCESS, source, &[same_package, subclass]), Vec::<String>::new());
+    assert_eq!(
+        b285_violations(WEAKER_ACCESS, source, &[same_package]),
+        ["4:17 Public method 'run' is only used in its own package"]
+    );
 }

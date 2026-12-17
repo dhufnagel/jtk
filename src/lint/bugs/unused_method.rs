@@ -30,7 +30,8 @@
 //! own package uses: no Java file of another package calls or references a method of that name, or declares one in a
 //! class with a supertype or an anonymous class (which may override it), and no string literal, resource or JSON
 //! binding names it (their package is unknown). The entry points above are not reported either, nor methods of
-//! classes with a supertype, which may implement an interface's without `@Override`. The unsafe fix removes `public`
+//! interfaces, of classes with a supertype, which may implement an interface's without `@Override`, and of classes
+//! that a class of another package extends, which may implement an interface with an inherited method. The unsafe fix removes `public`
 //! or `protected`: reflection and code outside the project (other modules, other projects) may need it. It is an
 //! option of B285 rather than of A043 or an own rule, because it needs the same project index, entry points and
 //! options (`entry-point-annotations`, `entry-point-patterns`, `used-in`) and reports only methods B285 does not
@@ -38,7 +39,7 @@
 
 use std::collections::HashSet;
 
-use crate::lint::names::package_name;
+use crate::lint::names::{has_supertype, package_name};
 use crate::lint::options::Visibility;
 use crate::lint::project::annotation_names;
 use crate::lint::tree::{Context, for_each_descendant, modifier_removal};
@@ -174,7 +175,9 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
                 && let Some((_, keyword)) =
                     method.mods.keywords.iter().find(|(m, _)| matches!(m, Modifier::Public | Modifier::Protected))
                 && public_types.contains(&std::ptr::from_ref(&**class))
+                && !matches!(class.kind, ClassKind::Interface | ClassKind::Annotation)
                 && !has_supertype(class)
+                && !project.is_extended_outside_package(&class.name, &package)
                 && !project.uses_method_outside_package(&class.name, name, &package)
             {
                 let visibility = if method.mods.has(Modifier::Public) { "Public" } else { "Protected" };
@@ -187,7 +190,7 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     });
 }
 
-/// The classes, enums and records of the compilation unit that code of other packages may access: public top-level
+/// The types of the compilation unit that code of other packages may access: public top-level
 /// types, and their public, protected and interface members, recursively.
 fn effectively_public_types(unit: &Tree) -> HashSet<*const ClassDecl> {
     fn visit(types: &[Tree], in_interface: bool, public: &mut HashSet<*const ClassDecl>) {
@@ -211,10 +214,6 @@ fn effectively_public_types(unit: &Tree) -> HashSet<*const ClassDecl> {
 fn is_implicitly_used(class: &ClassDecl, method: &MethodDecl) -> bool {
     let name = method.name.as_str();
     ALWAYS_USED.contains(&name) || has_supertype(class) && INTERFACE_METHODS.contains(&name)
-}
-
-fn has_supertype(class: &ClassDecl) -> bool {
-    class.extends.is_some() || !class.implements.is_empty()
 }
 
 /// The visibility of a method declared in a type of the kind; `None` if it is private.

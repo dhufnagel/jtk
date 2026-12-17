@@ -5,8 +5,8 @@ use std::collections::{HashMap, HashSet};
 
 use super::bugs::UsedNames;
 use super::names::{
-    declared_type_decls, declared_types, extended_class_names, package_name, qualified_name, simple_name,
-    supertype_candidates,
+    declared_type_decls, declared_types, extended_class_names, has_supertype, package_name, qualified_name,
+    simple_name, supertype_candidates,
 };
 use super::tree::for_each_descendant;
 use jtk_parser::ast::{ClassKind, K, LitKind, Tree};
@@ -71,6 +71,8 @@ pub struct ProjectIndex {
     /// The packages of the Java files that declare a method of each name that may override one: in a class with a
     /// supertype or an anonymous class.
     overriding_packages: HashMap<String, HashSet<String>>,
+    /// The packages of the Java files whose classes extend a class of each simple name.
+    extending_packages: HashMap<String, HashSet<String>>,
 }
 
 impl ProjectIndex {
@@ -87,8 +89,15 @@ impl ProjectIndex {
             };
             let method_packages = in_package(&used_methods);
             let overriding_packages = in_package(&overriding_methods(&unit));
-            let mut index =
-                ProjectIndex { used_methods, types, method_packages, overriding_packages, ..ProjectIndex::default() };
+            let extending_packages = in_package(&extended_class_names(&unit).into_iter().collect());
+            let mut index = ProjectIndex {
+                used_methods,
+                types,
+                method_packages,
+                overriding_packages,
+                extending_packages,
+                ..ProjectIndex::default()
+            };
             index.visit(&unit, text);
             index.foreign_types = foreign_types(&unit, text);
             index.supertypes = declared_type_decls(&unit)
@@ -123,6 +132,7 @@ impl ProjectIndex {
             for (merged, packages) in [
                 (&mut merged.method_packages, index.method_packages),
                 (&mut merged.overriding_packages, index.overriding_packages),
+                (&mut merged.extending_packages, index.extending_packages),
             ] {
                 for (name, package) in packages {
                     merged.entry(name).or_default().extend(package);
@@ -135,9 +145,13 @@ impl ProjectIndex {
     /// Whether the method of the class may be called: by name, as a property of a template, or as an accessor by
     /// JSON binding.
     pub(super) fn uses_method(&self, class: &str, name: &str) -> bool {
+        self.used_methods.contains(name) || self.names_outside_java(class, name)
+    }
+
+    /// Whether a string literal, a resource or JSON binding may name the method of the class.
+    fn names_outside_java(&self, class: &str, name: &str) -> bool {
         let property = accessor_property(name);
-        self.used_methods.contains(name)
-            || self.string_words.contains(name)
+        self.string_words.contains(name)
             || self.resource_words.contains(name)
             || property.as_deref().is_some_and(|p| self.resource_words.contains(p))
             || self.json_types.contains(class) && (property.is_some() || is_setter(name))
@@ -147,16 +161,19 @@ impl ProjectIndex {
     /// calls, references or may override a method of that name, or a string literal, a resource or JSON binding may
     /// name it (see [`ProjectIndex::uses_method`]), whose package is unknown.
     pub(super) fn uses_method_outside_package(&self, class: &str, name: &str, package: &str) -> bool {
-        let in_other_package = |packages: &HashMap<String, HashSet<String>>| {
-            packages.get(name).is_some_and(|packages| packages.iter().any(|p| p != package))
-        };
-        let property = accessor_property(name);
-        in_other_package(&self.method_packages)
-            || in_other_package(&self.overriding_packages)
-            || self.string_words.contains(name)
-            || self.resource_words.contains(name)
-            || property.as_deref().is_some_and(|p| self.resource_words.contains(p))
-            || self.json_types.contains(class) && (property.is_some() || is_setter(name))
+        in_other_package(&self.method_packages, name, package)
+            || in_other_package(&self.overriding_packages, name, package)
+            || self.names_outside_java(class, name)
+    }
+
+    /// Whether a class of the project extends a class of the simple name.
+    pub(super) fn is_extended(&self, simple: &str) -> bool {
+        self.extending_packages.contains_key(simple)
+    }
+
+    /// Whether a class of a Java file outside the package extends a class of the simple name.
+    pub(super) fn is_extended_outside_package(&self, simple: &str, package: &str) -> bool {
+        in_other_package(&self.extending_packages, simple, package)
     }
 
     /// Whether an annotated method without a body has the name, which a method of a class with a supertype may
@@ -237,13 +254,18 @@ impl ProjectIndex {
     }
 }
 
+/// Whether a file of another package than `package` is recorded for the name.
+fn in_other_package(packages: &HashMap<String, HashSet<String>>, name: &str, package: &str) -> bool {
+    packages.get(name).is_some_and(|packages| packages.iter().any(|p| p != package))
+}
+
 /// The names of the methods of the file that may override one: those of classes with a supertype and of anonymous
 /// classes.
 fn overriding_methods(unit: &Tree) -> HashSet<String> {
     let mut names = HashSet::new();
     for_each_descendant(unit, &mut |tree, _| {
         let members = match &tree.kind {
-            K::Class(class) if class.extends.is_some() || !class.implements.is_empty() => &class.members,
+            K::Class(class) if has_supertype(class) => &class.members,
             K::NewClass { body: Some(body), .. } => body,
             _ => return true,
         };

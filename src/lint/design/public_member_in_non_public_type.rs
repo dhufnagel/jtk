@@ -15,6 +15,10 @@
 //! - members with an annotation other than `@Inject`, `@Autowired`, `@Deprecated`, `@SuppressWarnings` and nullness
 //!   annotations (`@Override`, JAX-RS's `@GET`, JUnit 4's `@Test` and `@Rule`, ArchUnit's `@ArchTest`, …), and JUnit 5
 //!   test methods, which T006 reports;
+//! - methods, fields and nested types of abstract classes and of classes that a class of the file or, if the
+//!   project's names are known, of the project extends: a public subclass makes them reachable from other packages,
+//!   and a subclass implementing an interface may implement it with an inherited method;
+//! - constructors of records declared `public` or `protected`, as the canonical one must be as accessible;
 //! - nested types with a supertype, which frameworks may instantiate by reflection (Quarkus test profiles, service
 //!   providers), and the members of `@TemplateData` and `@RegisterForReflection` types.
 //!
@@ -26,7 +30,7 @@
 //! public method may implement an interface of a subclass. With the names of the whole project, B285's option
 //! `report-weaker-access` also reports public and protected methods of public types used only in their own package.
 
-use crate::lint::names::qualified_name;
+use crate::lint::names::{extended_class_names, has_supertype, is_record_accessor, qualified_name};
 use crate::lint::project::annotation_names;
 use crate::lint::tree::{Context, modifier_removal};
 use crate::lint::{Diagnostic, Rule};
@@ -50,16 +54,21 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
     {
         return;
     }
+    let inherited_elsewhere = may_be_inherited(class, context);
+    // The canonical constructor must be as accessible as the record.
+    let public_record = class.kind == ClassKind::Record && is_declared_public(class, None);
     for member in &class.members {
         let (mods, what, name) = match &member.kind {
+            K::Method(method) if method.ret.is_none() && public_record => continue,
             K::Method(method) if method.ret.is_none() => (&method.mods, "constructor", method.name.as_str()),
+            _ if inherited_elsewhere => continue,
             K::Method(method) if must_stay_public(method, class) => continue,
             K::Method(method) => (&method.mods, "method", method.name.as_str()),
             K::Vars(vars) => match vars.first() {
                 Some(var) => (&var.mods, "field", var.name.as_str()),
                 None => continue,
             },
-            K::Class(nested) if nested.extends.is_some() || !nested.implements.is_empty() => continue,
+            K::Class(nested) if has_supertype(nested) => continue,
             K::Class(nested) => (&nested.mods, "type", nested.name.as_str()),
             _ => continue,
         };
@@ -80,12 +89,20 @@ pub fn check(tree: &Tree, context: &Context, diagnostics: &mut Vec<Diagnostic>) 
 fn must_stay_public(method: &MethodDecl, class: &ClassDecl) -> bool {
     let name = method.name.as_str();
     let arity = method.params.len();
-    class.extends.is_some()
-        || !class.implements.is_empty()
+    has_supertype(class)
         || matches!((name, arity), ("toString" | "hashCode" | "clone" | "finalize", 0) | ("equals", 1))
             && !is_equals_of_other_type(method)
-        || arity == 0 && class.record_components.iter().any(|c| c.name == name)
+        || is_record_accessor(method, class)
         || name == "main"
+}
+
+/// Whether a subclass may make the members of the class reachable outside the package, through a public subclass, or
+/// make one of its methods implement an interface: the class is abstract, or a class of the file or, if the project's
+/// names are known, of the project extends a class of its name.
+fn may_be_inherited(class: &ClassDecl, context: &Context) -> bool {
+    class.mods.has(Modifier::Abstract)
+        || context.project.is_some_and(|project| project.is_extended(&class.name))
+        || context.ancestors.first().is_some_and(|unit| extended_class_names(unit).contains(&class.name))
 }
 
 /// Whether the method is `equals` with a parameter of another type than `Object`, which overloads `Object.equals`.
