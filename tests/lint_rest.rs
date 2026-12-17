@@ -536,12 +536,15 @@ class ItemResource {
             @QueryParam("names") String[] names,
             @QueryParam("n") @Nullable String note,
             @QueryParam("limit") Long limit,
-            @QueryParam("all") Collection<String> all) {
+            @QueryParam("all") Collection<String> all,
+            @QueryParam("k") java.lang.@NotBlank String key,
+            @QueryParam("v") String @Size(max = 3) [] values,
+            @QueryParam("j") @org.jetbrains.annotations.NotNull String checked) {
         return null;
     }
 }
 "#;
-    assert_eq!(lines_of("R005", source), [22, 23]);
+    assert_eq!(lines_of("R005", source), [22, 23, 26]);
 }
 
 #[test]

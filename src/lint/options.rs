@@ -832,14 +832,15 @@ fn strings(values: &[&str]) -> Vec<String> {
     values.iter().map(|v| v.to_string()).collect()
 }
 
-/// R005's `record-packages`: the packages whose records' components are checked besides query parameters.
+/// The option `record-packages` of R005, the packages whose records' components are checked besides query
+/// parameters.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
 pub struct ImplicitlyNullable {
     pub record_packages: PackagePatterns,
 }
 
-/// Patterns of package names, segments separated by dots: `*` matches within a segment, and `**` any segments, so
+/// Globs of package names, segments separated by dots: `*` matches within a segment, and `**` any segments, so
 /// `**.api` matches `api` and `com.acme.api`, and `com.acme.*` matches `com.acme.items` but not `com.acme.items.api`.
 #[derive(Debug, Clone, Default)]
 pub struct PackagePatterns {

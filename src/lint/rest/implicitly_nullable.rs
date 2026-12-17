@@ -13,29 +13,35 @@
 //! components are those of bean parameters. With the option `record-packages`, also all components of the records
 //! declared in files whose package matches one of the patterns (request and response bodies, say).
 //!
-//! Not reported, as their value is never implicitly null:
+//! Not reported, as their value is never implicitly null (annotations count on the variable and as type-use
+//! annotations, `java.lang.@NotNull String`):
 //! - primitive types;
 //! - `Optional`, `OptionalInt`, `OptionalLong` and `OptionalDouble` (`java.util`);
 //! - variables annotated with `@NotNull`, `@NotBlank` or `@NotEmpty` (`jakarta.validation.constraints` or
-//!   `javax.validation.constraints`), which make a value required;
+//!   `javax.validation.constraints`), which make a value required; other `@NotNull` annotations (JetBrains, Lombok)
+//!   are reported, as the API does not reject a missing value with them;
 //! - variables annotated with `@DefaultValue` (`jakarta.ws.rs` or `javax.ws.rs`), whose value is never missing;
 //! - variables annotated with `@Nullable` (of Jakarta Annotations, JSR 305, JSpecify, JetBrains, SpotBugs or Spring),
 //!   which are explicitly nullable: the issue asks for a decision, and that is one (an addition to the issue);
 //! - query parameters of the types `List`, `Set` and `SortedSet` (`java.util`) and arrays, which are bound to an empty
-//!   collection or array when the parameter is missing. Record components outside query parameters of these types
-//!   are reported: a JSON body without the property binds null.
+//!   collection or array when the parameter is missing (record components of the `record-packages` with these types
+//!   are reported unless they are query parameters: a JSON body without the property binds null);
 //! - the members of REST clients (types annotated with MicroProfile's `@RegisterRestClient`, and the types nested in
 //!   them), where a null argument omits the parameter and the called API decides what is required (an addition to
 //!   the issue, as in R001).
+//!
+//! Not checked either: `@QueryParam` on setters, and the members of anonymous classes and enum constant bodies.
 //!
 //! Annotations and types match as in [`has_annotation`](crate::lint::names::has_annotation): by their qualified name,
 //! or by their simple name unless a single-type import names another type so. No fix: whether a parameter is
 //! required or optional is the API's decision.
 //!
-//! Option: `record-packages` (default `[]`), patterns of package names whose segments are separated by dots: `*`
+//! Option: `record-packages` (default `[]`), globs of package names whose segments are separated by dots: `*`
 //! matches within a segment and `**` any segments, so `**.api` matches `api` and `com.acme.api` but not
-//! `com.acme.api.v1` (`**.api.**` does). Files without a package declaration never match. Not in the default set: many
-//! APIs use nullable query parameters on purpose, and `Optional` parameters are an anti-pattern elsewhere.
+//! `com.acme.api.v1` (`**.api.**` does); `?`, `[…]` and `{a,b}` work as in the globs of `exclude`. Globs rather than
+//! the regular expressions of other options, as the issue asks for `**.api`. Files without a package declaration
+//! never match. Not in the default set: many APIs use nullable query parameters on purpose, and `Optional` parameters
+//! are an anti-pattern elsewhere.
 
 use super::REGISTER_REST_CLIENT;
 use super::shared::{in_annotated_type, query_param_annotation};
@@ -49,7 +55,7 @@ const OPTIONALS: &[&str] =
 
 /// The annotations that declare a value required (the constraints of Bean Validation that reject null), give it a
 /// value when it is missing (`@DefaultValue`), or declare it nullable.
-const DECLARED: &[&str] = &[
+const DECISIONS: &[&str] = &[
     "jakarta.validation.constraints.NotNull",
     "javax.validation.constraints.NotNull",
     "jakarta.validation.constraints.NotBlank",
@@ -122,11 +128,26 @@ fn variables(class: &ClassDecl) -> impl Iterator<Item = &VarDecl> {
 /// Whether the variable's value may be null without the code saying so.
 fn is_implicitly_nullable(var: &VarDecl, kind: Kind, unit: &Tree) -> bool {
     let Some(ty) = var.ty.as_deref() else { return false };
-    let multi_valued = kind == Kind::QueryParameter;
+    let (type_annotations, ty) = unannotated(ty);
+    let bound_empty_when_missing = kind == Kind::QueryParameter;
     let never_null = match &ty.kind {
         K::Primitive(_) => true,
-        K::ArrayType { .. } => multi_valued,
-        _ => refers_to_one_of(ty, OPTIONALS, unit) || (multi_valued && refers_to_one_of(ty, COLLECTIONS, unit)),
+        K::ArrayType { .. } => bound_empty_when_missing,
+        _ => {
+            refers_to_one_of(ty, OPTIONALS, unit)
+                || (bound_empty_when_missing && refers_to_one_of(ty, COLLECTIONS, unit))
+        }
     };
-    !never_null && !has_annotation(&var.mods.annotations, DECLARED, unit)
+    !never_null
+        && !has_annotation(&var.mods.annotations, DECISIONS, unit)
+        && !has_annotation(type_annotations, DECISIONS, unit)
+}
+
+/// The type-use annotations of the type (`java.lang.@NotNull String`, `String @NotEmpty []`), and the type without
+/// them.
+fn unannotated(ty: &Tree) -> (&[Tree], &Tree) {
+    match &ty.kind {
+        K::Annotated { annotations, base } => (annotations, base),
+        _ => (&[], ty),
+    }
 }
