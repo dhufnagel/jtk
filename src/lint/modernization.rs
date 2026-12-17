@@ -24,6 +24,8 @@ mod when_guard;
 mod path_of;
 mod string_formatted;
 
+pub(super) mod anonymous_class_to_lambda;
+
 use super::Rule;
 use jtk_parser::ast::Tag;
 
@@ -55,4 +57,5 @@ pub(super) const TREE_CHECKS: &[(Rule, &[Tag], super::tree::TreeCheck)] = &[
         no_final_local_variable::check,
     ),
     (Rule::NoFinalField, &[Tag::Vars], no_final_field::check),
+    (Rule::AnonymousClassToLambda, &[Tag::NewClass], anonymous_class_to_lambda::check),
 ];

@@ -258,6 +258,32 @@ pub(in crate::lint) fn declared_type_decls(unit: &Tree) -> Vec<(String, &ClassDe
     found
 }
 
+/// The interfaces annotated `@FunctionalInterface` that the compilation unit declares (top-level and member types)
+/// and that extend no other interface, by qualified name, with the simple names of their members (methods, fields
+/// and member types), which their implementations inherit.
+pub(in crate::lint) fn functional_interface_members(unit: &Tree) -> Vec<(String, Vec<String>)> {
+    let is_functional = |a: &Tree| {
+        matches!(&a.kind, K::Annotation { ty, .. }
+            if matches!(qualified_name(ty).as_deref(), Some("FunctionalInterface" | "java.lang.FunctionalInterface")))
+    };
+    let member_names = |class: &ClassDecl| {
+        let names = class.members.iter().flat_map(|member| match &member.kind {
+            K::Method(method) => vec![method.name.clone()],
+            K::Vars(vars) => vars.iter().map(|v| v.name.clone()).collect(),
+            K::Class(class) => vec![class.name.clone()],
+            _ => vec![],
+        });
+        names.collect()
+    };
+    let declared = declared_type_decls(unit).into_iter().filter(|(_, class)| {
+        class.kind == ClassKind::Interface
+            && class.extends.is_none()
+            && class.implements.is_empty()
+            && class.mods.annotations.iter().any(is_functional)
+    });
+    declared.map(|(name, class)| (name, member_names(class))).collect()
+}
+
 /// Whether a file named after the simple type name is next to the checked file, so that the name may refer to a type
 /// of the file's package, which takes precedence over on-demand imports and `java.lang`.
 pub(in crate::lint) fn has_sibling_type_file(context: &Context, simple: &str) -> bool {
